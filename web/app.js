@@ -503,7 +503,8 @@
     // ステップ2
     h += '<div class="step"><h3><span class="step-label">ステップ2</span>根拠に印をつける</h3>' +
       '<p class="muted">本文の中で、根拠だと思う行をタップしよう（もう一度タップで消える）。</p>' +
-      '<p>印をつけた行：<span data-marks="' + no + '">' + marksText(qs.marks) + '</span></p></div>';
+      '<p>印をつけた行：<span data-marks="' + no + '">' + marksText(qs.marks) + '</span></p>' +
+      (qs.graded ? '' : renderEvidenceHint(L, Q, qs)) + '</div>';
 
     // ステップ3
     h += '<div class="step"><h3><span class="step-label">ステップ3</span>選択肢を区切って○×をつける</h3>' +
@@ -540,6 +541,62 @@
       h += renderExplanation(Q, qs);
     }
     return h + '</div></div>';
+  }
+
+  // ------------------------------------------------------------ 根拠さがしのヒント
+
+  // 「根拠を確かめる」を押すたびにヒントが一段ずつくわしくなる（画面を開いている間だけ覚えておく）
+  var hintLevel = {};
+
+  function evidenceLines(Q) {
+    var lines = {};
+    Q.evidence.forEach(function (e) { for (var n = e.s; n <= e.e; n++) lines[n] = true; });
+    return lines;
+  }
+
+  function renderEvidenceHint(L, Q, qs) {
+    var id = key(L) + "|" + Q.no, lv = hintLevel[id] || 0;
+    var h = '<div class="btn-row"><button class="btn small" data-act="ev-check" data-no="' + Q.no + '">根拠を確かめる</button>' +
+      (lv > 0 && lv < 3 ? '<button class="btn small" data-act="ev-check" data-no="' + Q.no + '" data-more="1">もっとヒント</button>' : '') + '</div>';
+    if (!lv) return h;
+    var ev = evidenceLines(Q), hit = qs.marks.filter(function (n) { return ev[n]; }), miss = qs.marks.length - hit.length;
+    var first = Infinity, last = 0;
+    Object.keys(ev).forEach(function (n) { n = +n; if (n < first) first = n; if (n > last) last = n; });
+    var msg;
+    if (hit.length && !miss) {
+      msg = '<div class="msg ok">よくできました。印をつけた行は根拠になっています。選択肢とくらべて○×をつけよう。</div>';
+    } else if (hit.length) {
+      msg = '<div class="msg ok">根拠になる行に印がついています（' + hit.length + '行）。ほかに' + miss + '行、根拠とはいえない行にも印があります。</div>';
+    } else if (!qs.marks.length) {
+      msg = '<div class="msg ng">まだ印がありません。色のついた範囲の中から、問いに答えている文をさがして行をタップしよう。</div>';
+    } else {
+      msg = '<div class="msg ng">印をつけた行には、まだ根拠がありません。</div>';
+    }
+    var done = hit.length && !miss;
+    if (!done && (!hit.length || lv >= 2)) {
+      var side = last < Q.u[0] ? "傍線部より前" : first > Q.u[1] ? "傍線部よりあと" : "傍線部の前後両方（傍線部をふくむ）";
+      msg += '<div class="msg hint">ヒント1：根拠は<b>' + side + '</b>にあります。' + (Q.kind.indexOf("理由") >= 0 ? '「〜から」「〜ので」「なぜなら」など、理由を表す言葉に注目しよう。' :
+        Q.kind.indexOf("心情") >= 0 ? '人物の動作・表情・せりふに、気持ちが表れています。' : '傍線部の言葉を言いかえている文をさがそう。') + '</div>';
+    }
+    if (lv >= 2 && !done) {
+      msg += '<div class="msg hint">ヒント2：根拠は <b>' + Math.max(Q.window[0], first - 2) + '〜' + Math.min(Q.window[1], last + 2) + '行目</b> のあたりにあります。</div>';
+    }
+    if (lv >= 3 && !done) {
+      msg += '<div class="msg hint">ヒント3：根拠は <b>' + rangesText(ev) + '</b> です。その行に印をつけて、読み直してみよう。</div>';
+    }
+    return h + msg;
+  }
+
+  function rangesText(lines) {
+    // { 12: true, 13: true, 20: true } → 「12〜13行目、20行目」
+    var ns = Object.keys(lines).map(Number).sort(function (a, b) { return a - b; }), out = [], i = 0;
+    while (i < ns.length) {
+      var j = i;
+      while (j + 1 < ns.length && ns[j + 1] === ns[j] + 1) j++;
+      out.push(lineLabel(ns[i], ns[j]));
+      i = j + 1;
+    }
+    return out.join("、");
   }
 
   function marksText(marks) {
@@ -1056,6 +1113,10 @@
         qs.s1 = true;
       }
       save(L, st); render();
+    } else if (act === "ev-check") {
+      var hid = key(L) + "|" + d.no;
+      hintLevel[hid] = Math.min(3, (hintLevel[hid] || 0) + (d.more || !hintLevel[hid] ? 1 : 0));
+      render();
     } else if (act === "part") {
       qs = qState(st, d.no);
       var c = P.questions.filter(function (q) { return q.no === +d.no; })[0].choices[+d.ci];

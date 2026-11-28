@@ -340,3 +340,7 @@ p { margin: 0 0 .8em; }
   .brand-sub { display: none; }
   .fs-btn, .nav-link { font-size: 12px; padding: 5px 9px; }
 }
+
+/* 根拠さがしのヒント */
+.msg.hint { background: #fff8e1; border-color: #f0d68a; }
+.msg.hint { color: var(--ink); }
