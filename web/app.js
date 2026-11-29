@@ -1234,21 +1234,31 @@
     }
     var d = decks[cat], key = lv.key + "/" + cat;
     var left = d.cards.filter(function (c) { return !known[c.id]; });
-    if (cardState.key !== key) cardState = { key: key, order: shuffle(left.map(function (c) { return c.id; })), pos: 0, flipped: false };
+    var opt = cardOpt();
+    if (cardState.key !== key) {
+      var ids = left.map(function (c) { return c.id; });
+      cardState = { key: key, order: opt.order === "seq" ? ids : shuffle(ids), pos: 0, flipped: false };
+    }
     // 覚えたカードを順番から外す
     cardState.order = cardState.order.filter(function (id) { return !known[id]; });
     if (cardState.pos >= cardState.order.length) cardState.pos = 0;
-    h += '<div class="deck-head"><b>' + esc(d.name) + '</b><span>のこり ' + left.length + ' / ' + d.cards.length + '枚</span></div>';
+    h += '<div class="deck-head"><b>' + esc(d.name) + '</b><span>のこり ' + left.length + ' / ' + d.cards.length + '枚</span></div>' +
+      '<div class="card-opts"><label>順番 <select data-act="cardopt" data-f="order"><option value="shuffle"' + (opt.order !== "seq" ? " selected" : "") + '>シャッフル</option>' +
+      '<option value="seq"' + (opt.order === "seq" ? " selected" : "") + '>回の順</option></select></label>' +
+      '<label>向き <select data-act="cardopt" data-f="dir"><option value="fwd"' + (opt.dir !== "rev" ? " selected" : "") + '>問題→答え</option>' +
+      '<option value="rev"' + (opt.dir === "rev" ? " selected" : "") + '>答え→問題</option></select></label></div>';
     if (!cardState.order.length) {
       h += '<div class="panel"><p>この分野のカードは全部「覚えた」になりました。</p>' +
         '<div class="btn-row"><button class="btn" data-act="cards-reset" data-cat="' + cat + '">「覚えた」を消して、もう一度全部やる</button></div></div>';
     } else {
       var c = null;
       d.cards.forEach(function (x) { if (x.id === cardState.order[cardState.pos]) c = x; });
+      var rev = opt.dir === "rev";
       h += '<button class="flashcard' + (cardState.flipped ? " flipped" : "") + '" data-act="card-flip" aria-label="カードをめくる">' +
-        '<span class="fc-q">' + segHTML(c.it.q) + '</span>' +
+        (rev ? '<span class="fc-a">' + esc(c.it.a) + '</span>' : '<span class="fc-q">' + segHTML(c.it.q) + '</span>') +
         (c.it.mean ? '<span class="fc-mean">' + esc(c.it.mean) + '</span>' : '') +
-        (cardState.flipped ? '<span class="fc-a">' + esc(c.it.a) + '</span>' : '<span class="fc-hint">タップして答えを見る</span>') +
+        (cardState.flipped ? (rev ? '<span class="fc-q">' + segHTML(c.it.q) + '</span>' : '<span class="fc-a">' + esc(c.it.a) + '</span>')
+          : '<span class="fc-hint">タップして' + (rev ? "問題" : "答え") + 'を見る</span>') +
         '<span class="fc-from">' + esc(noLabel(c.from)) + '</span></button>' +
         '<div class="btn-row card-btns">' +
         '<button class="btn" data-act="card-again">もう一度</button>' +
@@ -1257,6 +1267,20 @@
     }
     return h + '<div class="pager"><a class="btn" href="#/cards/' + lv.key + '">← 分野の一覧へ</a></div>';
   }
+
+  function cardOpt() {
+    try { return JSON.parse(localStorage.getItem("kokugo:v2:cardopt")) || {}; } catch (e) { return {}; }
+  }
+
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || t.dataset.act !== "cardopt") return;
+    var o = cardOpt();
+    o[t.dataset.f] = t.value;
+    try { localStorage.setItem("kokugo:v2:cardopt", JSON.stringify(o)); } catch (err) { /* 保存できなくても続ける */ }
+    cardState.key = null;   // 順番を作り直す
+    render();
+  });
 
   function shuffle(a) {
     for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
