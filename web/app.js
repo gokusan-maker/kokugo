@@ -630,6 +630,47 @@
 
   // ------------------------------------------------------------ 結果
 
+  // ------------------------------------------------------------ ×の種類の苦手分析（レベルの全回）
+
+  // fell：まちがえて選んだ選択肢の×の種類、missed：区切りの○×で見落とした×の種類
+  function typeStats(lv) {
+    var fell = {}, missed = {}, nQ = 0;
+    lv.lessons.forEach(function (L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) {
+        var qs = st.q[Q.no];
+        if (!qs || !qs.graded) return;
+        nQ++;
+        Q.choices.forEach(function (c, ci) {
+          if (!c.ok && qs.pick === c.kana) fell[c.type] = (fell[c.type] || 0) + 1;
+          var pm = partMarks(qs, ci, c.parts.length);
+          if (!c.ok && pm.some(function (m) { return m; }) && pm[c.bad] !== 2) missed[c.type] = (missed[c.type] || 0) + 1;
+        });
+      });
+    });
+    return { fell: fell, missed: missed, nQ: nQ };
+  }
+
+  function renderTypeStats(lv, title) {
+    var S = typeStats(lv);
+    var h = '<section class="panel type-stats"><h2>' + esc(title) + '</h2>';
+    if (!S.nQ) return h + '<p class="muted">長文の答え合わせをすると、どの×の種類にひっかかりやすいかがここに出ます。</p></section>';
+    var max = 1;
+    D.types.forEach(function (t) { max = Math.max(max, (S.fell[t.code] || 0) + (S.missed[t.code] || 0)); });
+    h += '<p class="muted">答え合わせした長文の設問 ' + S.nQ + '問から集計。赤＝その×の選択肢を答えに選んでしまった回数、うすい赤＝区切りの○×で×を見落とした回数。</p><div class="ts-rows">';
+    var worst = null, wn = 0;
+    D.types.forEach(function (t) {
+      var f = S.fell[t.code] || 0, m = S.missed[t.code] || 0;
+      if (f + m > wn) { wn = f + m; worst = t; }
+      h += '<div class="ts-row"><span class="ts-name"><b>' + t.code + '</b> ' + esc(t.name) + '</span>' +
+        '<span class="ts-bar"><i class="f" style="width:' + (f / max * 100) + '%"></i><i class="m" style="width:' + (m / max * 100) + '%"></i></span>' +
+        '<span class="ts-num">' + f + '／' + m + '</span></div>';
+    });
+    h += '</div>';
+    if (worst) h += '<p class="ts-tip">いちばん多いのは <b>' + worst.code + '　' + esc(worst.name) + '</b>。' + esc(worst.hint) + '</p>';
+    return h + '</section>';
+  }
+
   function renderResult(L, st) {
     var P = L.passage;
     var qOk = 0, judged = 0, judgedOk = 0, missed = {};
@@ -663,7 +704,7 @@
     }
     h += '</div><div class="panel"><h3>プリントで復習</h3><div class="btn-row">' + pdfButtons(L) + '</div></div>' +
       '<button class="btn" data-act="reset-lesson">この回を最初からやり直す</button>';
-    return h;
+    return h + renderTypeStats(levelOf(L.level), "×の種類の苦手分析（" + L.levelName + "・これまでの全回）");
   }
 
   // ------------------------------------------------------------ 先生・保護者の方へ
@@ -751,6 +792,7 @@
       h += '<p class="muted">この端末では、' + esc(lv.name) + 'の学習の記録はまだありません。アプリで答え合わせをすると、ここに点数が表示されます。</p>';
     }
     h += '<p class="muted" style="margin-top:8px">記録は、このブラウザの中だけに保存されています。別の端末やブラウザの記録は表示されません。</p></section>';
+    h += renderTypeStats(lv, "×の種類の苦手分析（この端末・" + lv.name + "）");
     h += '<section class="panel"><h2>記録の書き出し・読みこみ</h2>' +
       '<p class="muted">この端末の学習の記録（全レベル・全回の答え、まちがい直し、学習カレンダー）を1つのファイルに保存できます。' +
       '別の端末でそのファイルを読みこむと、続きから学習できます。読みこむと、その端末の記録は置きかわります。</p>' +

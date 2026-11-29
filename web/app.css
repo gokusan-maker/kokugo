@@ -344,3 +344,14 @@ p { margin: 0 0 .8em; }
 /* 根拠さがしのヒント */
 .msg.hint { background: #fff8e1; border-color: #f0d68a; }
 .msg.hint { color: var(--ink); }
+
+/* ×の種類の苦手分析 */
+.ts-rows { display: grid; gap: 6px; margin: 8px 0; }
+.ts-row { display: grid; grid-template-columns: minmax(9em, 14em) 1fr 3.5em; gap: 8px; align-items: center; font-size: 14px; }
+.ts-name b { color: var(--accent); }
+.ts-bar { display: flex; height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; }
+.ts-bar .f { background: var(--accent); }
+.ts-bar .m { background: var(--accent-soft); }
+.ts-num { text-align: right; color: var(--sub); font-variant-numeric: tabular-nums; }
+.ts-tip { margin: 8px 0 0; font-size: 14px; }
+@media (max-width: 480px) { .ts-row { grid-template-columns: 1fr 3.5em; } .ts-name { grid-column: 1 / -1; } }
