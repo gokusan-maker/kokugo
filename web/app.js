@@ -1331,6 +1331,24 @@
     }
   });
 
+  // ------------------------------------------------------------ Enter で次の入力らんへ
+
+  view.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;   // 日本語入力の確定の Enter は使わない
+    if (!t.matches || !t.matches('input[data-act="ans"], input[data-act="rans"]')) return;
+    e.preventDefault();
+    var all = Array.prototype.slice.call(view.querySelectorAll('input[data-act="' + t.dataset.act + '"]:not([disabled])'));
+    var i = all.indexOf(t);
+    if (i >= 0 && i < all.length - 1) {
+      all[i + 1].focus();
+      all[i + 1].scrollIntoView({ block: "center", behavior: "smooth" });
+    } else {
+      var g = view.querySelector('[data-act="grade"], [data-act="rgrade"]');
+      if (g) { g.focus(); g.scrollIntoView({ block: "center", behavior: "smooth" }); }
+    }
+  });
+
   // ------------------------------------------------------------ 文字の大きさ（小・中・大）
 
   var FS = [["s", "小"], ["m", "中"], ["l", "大"]];
