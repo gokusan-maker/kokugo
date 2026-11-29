@@ -355,3 +355,38 @@ p { margin: 0 0 .8em; }
 .ts-num { text-align: right; color: var(--sub); font-variant-numeric: tabular-nums; }
 .ts-tip { margin: 8px 0 0; font-size: 14px; }
 @media (max-width: 480px) { .ts-row { grid-template-columns: 1fr 3.5em; } .ts-name { grid-column: 1 / -1; } }
+
+/* ダークモード（端末の設定に合わせる） */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #1b1a18;
+    --card: #262420;
+    --ink: #ece6da;
+    --sub: #a8a093;
+    --line: #3d3932;
+    --accent: #ff7a5c;
+    --accent-soft: #4a2a22;
+    --ok: #7fd3a0;
+    --ok-soft: #1f3a2a;
+    --ng: #ff8a70;
+    --win: #3d3620;
+    --mark: #6b5718;
+    --ev: #23384f;
+    color-scheme: dark;
+  }
+  .topbar { background: rgba(27, 26, 24, .94); }
+  .teacher-banner, .num, .choice-row, .part, .type-sel select, .pick, .qitem input, .qitem .text { background: var(--card); }
+  .qitem.ng { background: #3a2420; border-color: #7a3b2e; }
+  .part.x { background: #44261f; border-color: #8a4433; }
+  .ln:hover { background: #2f2c26; }
+  .msg.hint { background: #3a3220; border-color: #6b5a2a; }
+  .num, .type-sel select, .part { border-color: var(--line); }
+  /* 濃い地に白い字の部品は、明るい地に暗い字に入れかえる */
+  .steps a.on, .step-label, .lv-chip, .toast { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .btn.primary, .pick.on { color: #1b1a18; }
+  .cal-day.many i { color: #1b1a18; }
+  .badge, .inst, .types th { background: #33302a; }
+  .qitem.ok { background: #1f2f25; border-color: #3f6b4f; }
+  .part.o { background: #1f3a2a; border-color: #3f6b4f; }
+  img { opacity: .92; }
+}
