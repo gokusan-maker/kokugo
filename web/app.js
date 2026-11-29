@@ -240,7 +240,7 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      resumeBanner() + renderCalendar() + backupBanner() + reviewBanner(lv) +
+      resumeBanner() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
       '<div class="how">' +
@@ -1309,6 +1309,67 @@
       saveKnown(lv, k2); cardState.key = null; render(); return true;
     }
     return false;
+  }
+
+  // ------------------------------------------------------------ ごほうびバッジ
+
+  // これまでの記録から毎回計算する（バッジ用の記録は「見たことがある」一覧だけ）
+  function longestStreak(days) {
+    var ks = Object.keys(days).sort(), best = 0, run = 0, prev = null;
+    ks.forEach(function (k) {
+      var d = new Date(k);
+      run = prev && (d - prev) === 86400000 ? run + 1 : 1;
+      best = Math.max(best, run);
+      prev = d;
+    });
+    return best;
+  }
+
+  function badgeList() {
+    var days = studyDays(), nDays = Object.keys(days).length, best = longestStreak(days);
+    var fixed = 0, cards = 0, chobunFull = false, kanjiFull = false, winterDone = false;
+    D.levels.forEach(function (lv) {
+      var R = loadReview(lv), K = loadKnown(lv);
+      fixed += Object.keys(R.done || {}).length;
+      cards += Object.keys(K).length;
+      var finished = 0;
+      lv.lessons.forEach(function (L) {
+        var st = load(L), qs = L.passage.questions;
+        var all = qs.every(function (Q) { var x = st.q[Q.no]; return x && x.graded; });
+        if (all) finished++;
+        if (all && qs.every(function (Q) { return st.q[Q.no].pick === Q.answer; })) chobunFull = true;
+        if (st.kanji.graded && testScore(L, st, "kanji") === testItems(L.kanji).length) kanjiFull = true;
+      });
+      if (lv.unit && finished >= lv.lessons.length) winterDone = true;
+    });
+    return [
+      { id: "first", icon: "🌱", name: "はじめの一歩", desc: "はじめて答え合わせをした", ok: nDays >= 1 },
+      { id: "streak3", icon: "🔥", name: "3日れんぞく", desc: "3日続けて学習した", ok: best >= 3 },
+      { id: "streak7", icon: "🏅", name: "7日れんぞく", desc: "7日続けて学習した", ok: best >= 7 },
+      { id: "days10", icon: "📅", name: "学習10日", desc: "学習した日が10日になった", ok: nDays >= 10 },
+      { id: "kanji", icon: "✏️", name: "漢字満点", desc: "漢字テストで満点をとった", ok: kanjiFull },
+      { id: "chobun", icon: "📖", name: "長文全問正解", desc: "1回分の長文を全問正解した", ok: chobunFull },
+      { id: "fix10", icon: "🔧", name: "克服10問", desc: "まちがい直しで10問を克服した", ok: fixed >= 10 },
+      { id: "cards100", icon: "🃏", name: "カード100枚", desc: "暗記カードを100枚覚えた", ok: cards >= 100 },
+      { id: "winter", icon: "⛄", name: "冬休み完走", desc: "冬休みコースの20日分の長文を全部解いた", ok: winterDone }
+    ];
+  }
+
+  function renderBadges() {
+    var list = badgeList(), got = list.filter(function (b) { return b.ok; });
+    var seen;
+    try { seen = JSON.parse(localStorage.getItem("kokugo:v2:badges")) || []; } catch (e) { seen = []; }
+    var fresh = got.filter(function (b) { return seen.indexOf(b.id) < 0; });
+    if (fresh.length) {
+      try { localStorage.setItem("kokugo:v2:badges", JSON.stringify(got.map(function (b) { return b.id; }))); } catch (e) { /* 保存できなくても続ける */ }
+      setTimeout(function () { toast("新しいバッジ：" + fresh.map(function (b) { return b.icon + b.name; }).join("、")); }, 300);
+    }
+    if (!got.length) return "";
+    return '<section class="badges-box" aria-label="ごほうびバッジ"><b>バッジ ' + got.length + ' / ' + list.length + '</b><div class="badge-row">' +
+      list.map(function (b) {
+        return '<span class="bdg' + (b.ok ? " got" : "") + (fresh.indexOf(b) >= 0 ? " new" : "") + '" title="' + esc(b.name + "：" + b.desc + (b.ok ? "" : "（まだ）")) + '">' +
+          '<i aria-hidden="true">' + (b.ok ? b.icon : "🔒") + '</i><small>' + esc(b.name) + '</small></span>';
+      }).join("") + '</div></section>';
   }
 
   // ------------------------------------------------------------ つづきから
