@@ -493,3 +493,21 @@ p { margin: 0 0 .8em; }
 .wprog-days a { text-align: center; font-size: 12px; padding: 3px 0; border-radius: 6px; background: var(--paper); color: var(--sub); text-decoration: none; }
 .wprog-days a.on { background: var(--accent); color: #fff; }
 @media (prefers-color-scheme: dark) { .wprog-days a.on { color: #1b1a18; } }
+
+/* 暗記カードの印刷 */
+.cards-print { display: none; }
+@media print {
+  body.printing-cards main > :not(.cards-print) { display: none !important; }
+  body.printing-cards .cards-print { display: block; color: #000; }
+  body.printing-cards { background: #fff; }
+  .cp-page { break-after: page; }
+  .cp-title { font-size: 9pt; color: #555; margin-bottom: 3mm; }
+  .cp-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 42mm; border-top: 1px dashed #999; border-left: 1px dashed #999; }
+  .cp-card { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2mm; padding: 3mm;
+    border-right: 1px dashed #999; border-bottom: 1px dashed #999; text-align: center; overflow: hidden; }
+  .cp-q { font-family: var(--mincho); font-size: 13pt; }
+  .cp-mean { font-size: 7.5pt; color: #333; }
+  .cp-a { font-family: var(--mincho); font-size: 18pt; font-weight: 700; }
+  .cp-from { font-size: 7pt; color: #666; }
+}
+@media print { .cp-page:last-child { break-after: auto; } }

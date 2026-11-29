@@ -1294,7 +1294,32 @@
         '<button class="btn primary" data-act="card-known" data-id="' + esc(c.id) + '">覚えた</button></div>' +
         '<p class="muted small">' + (cardState.pos + 1) + ' / ' + cardState.order.length + ' 枚目　' + esc(d.inst) + '</p>';
     }
+    var printCards = left.length ? left : d.cards;
+    h += '<div class="btn-row" style="margin-top:10px"><button class="btn" data-act="cards-print">カードを印刷する（' + printCards.length + '枚）</button>' +
+      '<span class="muted small">まだ覚えていないカード（全部覚えたときは全部）を、切って使えるカードにします。裏面は両面印刷（長辺とじ）用です。</span></div>';
+    h += renderCardsPrint(d.name, printCards);
     return h + '<div class="pager"><a class="btn" href="#/cards/' + lv.key + '">← 分野の一覧へ</a></div>';
+  }
+
+  // 印刷用：1ページに 3列×6行＝18枚。表のページのすぐあとに、同じ並びを左右反対にした裏のページ
+  function renderCardsPrint(name, cards) {
+    var COLS = 3, PER = 18, h = '<section class="cards-print" aria-hidden="true">';
+    for (var i = 0; i < cards.length; i += PER) {
+      var page = cards.slice(i, i + PER);
+      h += '<div class="cp-page"><div class="cp-title">' + esc(name) + '（表）</div><div class="cp-grid">';
+      page.forEach(function (c) {
+        h += '<div class="cp-card"><span class="cp-q">' + segHTML(c.it.q) + '</span>' + (c.it.mean ? '<span class="cp-mean">' + esc(c.it.mean) + '</span>' : '') + '</div>';
+      });
+      h += '</div></div><div class="cp-page"><div class="cp-title">' + esc(name) + '（裏・答え）</div><div class="cp-grid">';
+      for (var r = 0; r < Math.ceil(page.length / COLS); r++) {
+        for (var cidx = COLS - 1; cidx >= 0; cidx--) {
+          var c2 = page[r * COLS + cidx];
+          h += '<div class="cp-card back">' + (c2 ? '<span class="cp-a">' + esc(c2.it.a) + '</span><span class="cp-from">' + esc(noLabel(c2.from)) + '</span>' : '') + '</div>';
+        }
+      }
+      h += '</div></div>';
+    }
+    return h + '</section>';
   }
 
   function cardOpt() {
@@ -1318,6 +1343,12 @@
 
   function cardsClick(el, r) {
     var lv = levelOf(r.level), act = el.dataset.act;
+    if (act === "cards-print") {
+      document.body.classList.add("printing-cards");
+      window.print();
+      document.body.classList.remove("printing-cards");
+      return true;
+    }
     if (act === "card-flip") { cardState.flipped = !cardState.flipped; render(); return true; }
     if (act === "card-again") { cardState.pos = (cardState.pos + 1) % Math.max(1, cardState.order.length); cardState.flipped = false; render(); return true; }
     if (act === "card-known") {
