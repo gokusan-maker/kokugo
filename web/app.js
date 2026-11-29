@@ -177,8 +177,8 @@
     if (m) return { page: "lesson", level: m[1], n: +m[2], step: m[3] };
     m = location.hash.match(/^#\/lesson\/(\d+)\/(\w+)/);   // レベル導入前のURL（基礎）
     if (m) return { page: "lesson", level: "kiso", n: +m[1], step: m[2] };
-    m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+))?/);
-    if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : +m[2] };
+    m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today))?/);
+    if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : m[2] === "today" ? "today" : +m[2] };
     m = location.hash.match(/^#\/review\/([a-z]+)/);
     if (m) return { page: "review", level: m[1] };
     m = location.hash.match(/^#\/teachers(?:\/([a-z]+))?/);
@@ -1019,11 +1019,27 @@
 
   var cardState = { key: null, order: [], pos: 0, flipped: false };
 
+  // 今日の10枚：まだ「覚えた」になっていないカードから、日付で決まる10枚（同じ日は同じ10枚）
+  function todayDeck(lv, decks, known) {
+    var all = [];
+    decks.forEach(function (d) { d.cards.forEach(function (c) { all.push(c); }); });
+    var seed = 0, t = ymd(new Date()) + lv.key;
+    for (var i = 0; i < t.length; i++) seed = (seed * 31 + t.charCodeAt(i)) >>> 0;
+    function rnd() { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; }
+    var pool = all.filter(function (c) { return !known[c.id] || known[c.id] === ymd(new Date()); });
+    for (var j = pool.length - 1; j > 0; j--) { var k = Math.floor(rnd() * (j + 1)); var x = pool[j]; pool[j] = pool[k]; pool[k] = x; }
+    return { name: "今日の10枚", inst: "いろいろな分野から10枚。毎日入れかわります。", cards: pool.slice(0, 10) };
+  }
+
   function renderCards(lv, cat) {
     var decks = cardDecks(lv), known = loadKnown(lv);
+    if (cat === "today") { decks = decks.concat([todayDeck(lv, decks, known)]); cat = decks.length - 1; }
     var h = '<section class="hero"><h1>暗記カード（' + esc(lv.name) + '）</h1>' +
       '<p class="muted">カードをタップすると答えが出ます。覚えたら「覚えた」、まだなら「もう一度」。「覚えた」カードは次から出ません。</p></section>';
     if (cat === null || !decks[cat]) {
+      var td = todayDeck(lv, decks, known), tdLeft = td.cards.filter(function (c) { return !known[c.id]; }).length;
+      h += '<a class="deck today-deck" href="#/cards/' + lv.key + '/today"><b>今日の10枚</b><span>' +
+        (tdLeft ? 'のこり ' + tdLeft + ' 枚' : '今日の10枚はぜんぶ覚えました！') + '</span></a>';
       h += '<div class="deck-list">';
       decks.forEach(function (d, i) {
         var k = d.cards.filter(function (c) { return known[c.id]; }).length;
@@ -1070,12 +1086,13 @@
     if (act === "card-flip") { cardState.flipped = !cardState.flipped; render(); return true; }
     if (act === "card-again") { cardState.pos = (cardState.pos + 1) % Math.max(1, cardState.order.length); cardState.flipped = false; render(); return true; }
     if (act === "card-known") {
-      var k = loadKnown(lv); k[el.dataset.id] = 1; saveKnown(lv, k);
+      var k = loadKnown(lv); k[el.dataset.id] = ymd(new Date()); saveKnown(lv, k);
       cardState.flipped = false; render(); return true;
     }
     if (act === "cards-reset") {
       var decks = cardDecks(lv), k2 = loadKnown(lv);
-      decks[+el.dataset.cat].cards.forEach(function (c) { delete k2[c.id]; });
+      var deck = decks[+el.dataset.cat] || todayDeck(lv, decks, k2);
+      deck.cards.forEach(function (c) { delete k2[c.id]; });
       saveKnown(lv, k2); cardState.key = null; render(); return true;
     }
     return false;
