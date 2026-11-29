@@ -811,6 +811,9 @@
       if (qs && qs.graded) { done++; if (qs.pick === q.answer) ok++; }
     });
     cells.push(done ? ok + " / " + done + (done < P.questions.length ? "（" + P.questions.length + "問中）" : "") : "―");
+    var tm = timers(), tk = tm[timerId(L, "kanji")], tg = tm[timerId(L, "goku")];
+    var t1 = tk && tk.used != null ? mmss(tk.used) : "―", t2 = tg && tg.used != null ? mmss(tg.used) : "―";
+    cells.push(t1 === "―" && t2 === "―" ? "―" : t1 + "／" + t2);
     return { cells: cells, started: st.kanji.graded || st.goku.graded || done > 0 };
   }
 
@@ -870,7 +873,7 @@
     var rows = lv.lessons.map(function (L) { return { L: L, r: lessonRecord(L) }; }).filter(function (x) { return x.r.started; });
     h += '<section class="panel record"><h2>学習の記録（この端末・' + esc(lv.name) + '）</h2>';
     if (rows.length) {
-      h += '<div class="table-wrap"><table class="dl-table"><thead><tr><th>' + (lv.unit || '回') + '</th><th>漢字</th><th>語句</th><th>長文（正解 / 答え合わせ済み）</th><th></th></tr></thead><tbody>';
+      h += '<div class="table-wrap"><table class="dl-table"><thead><tr><th>' + (lv.unit || '回') + '</th><th>漢字</th><th>語句</th><th>長文（正解 / 答え合わせ済み）</th><th>かかった時間<br><small>漢字／語句</small></th><th></th></tr></thead><tbody>';
       rows.forEach(function (x) {
         h += '<tr><td>' + noLabel(x.L) + '</td><td>' + x.r.cells.join("</td><td>") + '</td>' +
           '<td><a class="btn small" href="' + path(x.L, "result") + '">結果を見る</a></td></tr>';
