@@ -560,7 +560,7 @@
     var seenU = {};
     var h = '<div class="passage-box"><div class="passage-title"><b>' + esc(P.kind) + '「' + esc(P.title) + '」</b>' +
       '<span>' + (opt.note || "右から左へ読みます。上の数字は行番号。") + '</span></div>' +
-      '<div class="passage" lang="ja">';
+      '<div class="passage" lang="ja" tabindex="0" role="region" aria-label="' + esc(P.kind + "「" + P.title + "」の本文（横にスクロールできます）") + '">';
     P.lines.forEach(function (line, i) {
       var no = i + 1;
       var cls = "ln";
@@ -712,9 +712,9 @@
 
     // ステップ1
     h += '<div class="step"><h3><span class="step-label">ステップ1</span>範囲を決める</h3>' +
-      '<div class="inline-form">傍線部' + circ + 'は <input class="num" inputmode="numeric" data-act="qf" data-f="line" data-no="' + no + '" value="' + esc(qs.line) + '"' + dis + '> 行目。' +
-      '　範囲は <input class="num" inputmode="numeric" data-act="qf" data-f="lo" data-no="' + no + '" value="' + esc(qs.lo) + '"' + dis + '> 〜 ' +
-      '<input class="num" inputmode="numeric" data-act="qf" data-f="hi" data-no="' + no + '" value="' + esc(qs.hi) + '"' + dis + '> 行目' +
+      '<div class="inline-form">傍線部' + circ + 'は <input class="num" inputmode="numeric" aria-label="傍線部' + circ + 'の行番号" data-act="qf" data-f="line" data-no="' + no + '" value="' + esc(qs.line) + '"' + dis + '> 行目。' +
+      '　範囲は <input class="num" inputmode="numeric" aria-label="範囲のはじめの行" data-act="qf" data-f="lo" data-no="' + no + '" value="' + esc(qs.lo) + '"' + dis + '> 〜 ' +
+      '<input class="num" inputmode="numeric" aria-label="範囲のおわりの行" data-act="qf" data-f="hi" data-no="' + no + '" value="' + esc(qs.hi) + '"' + dis + '> 行目' +
       (qs.graded ? '' : ' <button class="btn small" data-act="s1" data-no="' + no + '">確認</button>') + '</div>';
     if (qs.s1 === true || qs.graded) {
       h += '<div class="msg ok">傍線部' + circ + 'は' + lineLabel(Q.u[0], Q.u[1]) + '。前後10行の <b>' + Q.window[0] + '〜' + Q.window[1] + '行目</b> に色をつけました。この中から根拠をさがそう。</div>';
@@ -738,7 +738,7 @@
       c.parts.forEach(function (p, pi) {
         var s = pm[pi];
         var truthBad = qs.graded && !c.ok && pi === c.bad;
-        h += '<button class="part' + (s === 1 ? " o" : s === 2 ? " x" : "") + (truthBad ? " truth-bad" : "") + '" data-act="part" data-no="' + no + '" data-ci="' + ci + '" data-pi="' + pi + '"' + dis + ' aria-label="' + esc(p) + '">' +
+        h += '<button class="part' + (s === 1 ? " o" : s === 2 ? " x" : "") + (truthBad ? " truth-bad" : "") + '" data-act="part" data-no="' + no + '" data-ci="' + ci + '" data-pi="' + pi + '"' + dis + ' aria-label="' + esc(p) + '（' + (s === 1 ? "○" : s === 2 ? "×" : "まだ") + '）">' +
           '<span class="st">' + (s === 1 ? "○" : s === 2 ? "×" : "・") + '</span>' + esc(p) + '</button>';
       });
       h += '</div>';
