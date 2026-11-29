@@ -718,6 +718,43 @@
 
   // ------------------------------------------------------------ 結果
 
+  // ------------------------------------------------------------ 点数の推移グラフ
+
+  function renderTrend(lv) {
+    var pts = [];   // { no, k, g, c }（正答率 0〜100、未実施は null）
+    lv.lessons.forEach(function (L) {
+      var st = load(L), P = L.passage, done = 0, ok = 0;
+      P.questions.forEach(function (q) { var x = st.q[q.no]; if (x && x.graded) { done++; if (x.pick === q.answer) ok++; } });
+      var k = st.kanji.graded ? testScore(L, st, "kanji") / testItems(L.kanji).length * 100 : null;
+      var g = st.goku.graded ? testScore(L, st, "goku") / testItems(L.goku).length * 100 : null;
+      var c = done ? ok / done * 100 : null;
+      if (k !== null || g !== null || c !== null) pts.push({ no: L.no, k: k, g: g, c: c });
+    });
+    var h = '<section class="panel trend"><h2>点数の推移（' + esc(lv.name) + '）</h2>';
+    if (pts.length < 2) return h + '<p class="muted">2回以上答え合わせをすると、回ごとの正答率がグラフになります。</p></section>';
+    var W = 640, H = 240, L0 = 44, R0 = 12, T0 = 12, B0 = 30, n = pts.length;
+    function x(i) { return L0 + (n === 1 ? 0 : i * (W - L0 - R0) / (n - 1)); }
+    function y(v) { return T0 + (100 - v) * (H - T0 - B0) / 100; }
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="回ごとの正答率のグラフ">';
+    [0, 50, 100].forEach(function (v) {
+      svg += '<line x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + y(v) + '" y2="' + y(v) + '" class="grid"/><text x="' + (L0 - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + v + '</text>';
+    });
+    pts.forEach(function (p, i) {
+      if (n <= 16 || i % Math.ceil(n / 16) === 0) svg += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + p.no + '</text>';
+    });
+    [["k", "s-k", "漢字"], ["g", "s-g", "語句"], ["c", "s-c", "長文"]].forEach(function (sr) {
+      var d = "", dots = "";
+      pts.forEach(function (p, i) {
+        if (p[sr[0]] === null) return;
+        d += (d ? " L" : "M") + x(i).toFixed(1) + " " + y(p[sr[0]]).toFixed(1);
+        dots += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p[sr[0]]).toFixed(1) + '" r="5" class="' + sr[1] + '"><title>' + (lv.unit ? "第" + p.no + "日" : "第" + p.no + "回") + " " + sr[2] + " " + Math.round(p[sr[0]]) + '%</title></circle>';
+      });
+      if (d) svg += '<path d="' + d + '" class="' + sr[1] + '" fill="none"/>' + dots;
+    });
+    svg += '</svg>';
+    return h + '<div class="trend-legend"><span class="s-k">漢字</span><span class="s-g">語句</span><span class="s-c">長文</span><span class="muted small">（正答率％・横は' + (lv.unit || "回") + '）</span></div>' + svg + '</section>';
+  }
+
   // ------------------------------------------------------------ ×の種類の苦手分析（レベルの全回）
 
   // fell：まちがえて選んだ選択肢の×の種類、missed：区切りの○×で見落とした×の種類
@@ -883,6 +920,7 @@
       h += '<p class="muted">この端末では、' + esc(lv.name) + 'の学習の記録はまだありません。アプリで答え合わせをすると、ここに点数が表示されます。</p>';
     }
     h += '<p class="muted" style="margin-top:8px">記録は、このブラウザの中だけに保存されています。別の端末やブラウザの記録は表示されません。</p></section>';
+    h += renderTrend(lv);
     h += renderTypeStats(lv, "×の種類の苦手分析（この端末・" + lv.name + "）");
     h += '<section class="panel"><h2>記録の書き出し・読みこみ</h2>' +
       '<p class="muted">この端末の学習の記録（全レベル・全回の答え、まちがい直し、学習カレンダー）を1つのファイルに保存できます。' +
