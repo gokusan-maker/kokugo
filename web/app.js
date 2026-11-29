@@ -712,7 +712,8 @@
     h += '</div>';
     if (!qs.graded) {
       h += '<div class="score-line"><button class="btn primary" data-act="qgrade" data-no="' + no + '"' + (qs.pick ? "" : " disabled") + '>答え合わせ</button>' +
-        (qs.pick ? '' : '<span class="muted">答えをえらぶと答え合わせできます。</span>') + '</div>';
+        (qs.pick ? '' : '<span class="muted">答えをえらぶと答え合わせできます。</span>') +
+        '<span class="muted small key-hint">キーボードの 1〜4 でも選べます</span></div>';
     } else {
       h += renderExplanation(Q, qs);
     }
@@ -1564,6 +1565,24 @@
         save(L, blankState());
         location.hash = path(L, "cover");
       }
+    }
+  });
+
+  // ------------------------------------------------------------ 長文の答えをキーで選ぶ（1〜4／ア〜エ）
+
+  document.addEventListener("keydown", function (e) {
+    var r = route();
+    if (r.page !== "lesson" || r.step[0] !== "q" || e.ctrlKey || e.metaKey || e.altKey) return;
+    var t = e.target;
+    if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;   // 入力中は使わない
+    var map = { "1": "ア", "2": "イ", "3": "ウ", "4": "エ", "ア": "ア", "イ": "イ", "ウ": "ウ", "エ": "エ" };
+    var k = map[e.key];
+    if (k) {
+      var b = view.querySelector('[data-act="pick"][data-k="' + k + '"]:not([disabled])');
+      if (b) { e.preventDefault(); b.click(); }
+    } else if (e.key === "Enter") {
+      var g = view.querySelector('[data-act="qgrade"]:not([disabled])');
+      if (g && document.activeElement === document.body) { e.preventDefault(); g.click(); }
     }
   });
 

@@ -464,3 +464,6 @@ p { margin: 0 0 .8em; }
 /* 暗記カードの順番・向き */
 .card-opts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 10px; font-size: 14px; color: var(--sub); }
 .card-opts select { padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
+
+/* キーで選ぶ（スマホでは説明を出さない） */
+@media (hover: none) { .key-hint { display: none; } }
