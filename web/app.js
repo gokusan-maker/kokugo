@@ -226,7 +226,7 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      renderCalendar() + reviewBanner(lv) +
+      renderCalendar() + backupBanner() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
       '<div class="how">' +
@@ -1081,6 +1081,21 @@
     return false;
   }
 
+  // ------------------------------------------------------------ 記録のバックアップのお知らせ
+
+  // 学習の記録があり、最後にファイルへ保存してから14日以上たっていたら、保存をすすめる
+  function backupBanner() {
+    var days = studyDays(), first = Object.keys(days).sort()[0], last = "";
+    try { last = localStorage.getItem("kokugo:v2:lastExport") || ""; } catch (e) { return ""; }
+    if (!first) return "";
+    var since = last || first;
+    var n = Math.floor((new Date(ymd(new Date())) - new Date(since)) / 86400000);
+    if (n < 14) return "";
+    return '<a class="teacher-banner backup-banner" href="#/teachers/' + esc(lastLevel()) + '"><b>記録をファイルに保存しませんか？</b>' +
+      '<span>' + (last ? '最後に保存してから' + n + '日たちました。' : 'まだ一度も保存していません。') +
+      'ブラウザの記録は、消えてしまうことがあります。先生・保護者ページの「記録をファイルに保存」で残しておけます。</span></a>';
+  }
+
   // ------------------------------------------------------------ 記録の書き出し・読みこみ
 
   var PREFIX = "kokugo:";
@@ -1100,6 +1115,7 @@
     document.body.appendChild(a);
     a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    try { localStorage.setItem("kokugo:v2:lastExport", ymd(new Date())); } catch (e) { /* 保存できなくても続ける */ }
     toast("記録を保存しました（" + Object.keys(data).length + "件）");
   }
 
