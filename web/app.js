@@ -189,6 +189,8 @@
     if (m) return { page: "lesson", level: "kiso", n: +m[1], step: m[2] };
     m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today))?/);
     if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : m[2] === "today" ? "today" : +m[2] };
+    m = location.hash.match(/^#\/class\/([a-z]+)/);
+    if (m) return { page: "class", level: m[1] };
     m = location.hash.match(/^#\/review\/([a-z]+)/);
     if (m) return { page: "review", level: m[1] };
     m = location.hash.match(/^#\/teachers(?:\/([a-z]+))?/);
@@ -211,6 +213,8 @@
       view.innerHTML = renderHome(levelOf(r.level));
     } else if (r.page === "teachers") {
       view.innerHTML = renderTeachers(levelOf(r.level));
+    } else if (r.page === "class") {
+      view.innerHTML = renderClass(levelOf(r.level));
     } else if (r.page === "cards") {
       view.innerHTML = renderCards(levelOf(r.level), r.cat);
     } else if (r.page === "review") {
@@ -1064,6 +1068,8 @@
     h += renderWeekly(lv);
     h += renderTrend(lv);
     h += renderTypeStats(lv, "×の種類の苦手分析（この端末・" + lv.name + "）");
+    h += '<a class="teacher-banner" href="#/class/' + lv.key + '"><b>クラスの記録をまとめて見る（先生用）</b>' +
+      '<span>生徒が「記録をファイルに保存」したファイルを何人分でも読みこんで、点数と苦手な×の種類を一覧で比べられます。</span></a>';
     h += '<section class="panel"><h2>記録の書き出し・読みこみ</h2>' +
       '<p class="muted">この端末の学習の記録（全レベル・全回の答え、まちがい直し、学習カレンダー）を1つのファイルに保存できます。' +
       '別の端末でそのファイルを読みこむと、続きから学習できます。読みこむと、その端末の記録は置きかわります。</p>' +
@@ -1322,6 +1328,101 @@
       (label && !allDone ? '・' + esc(label) : '') + '</span><i>→</i></a>';
   }
 
+  // ------------------------------------------------------------ クラスの記録をまとめて見る（先生用）
+
+  // 読みこんだファイルは、この画面を開いている間だけメモリに置く（保存も送信もしない）
+  var classFiles = [];
+
+  function studentSummary(lv, data) {
+    function get(L) {
+      try { var st = JSON.parse(data[key(L)]); return st && st.kanji ? st : null; } catch (e) { return null; }
+    }
+    var rows = [], tk = 0, nk = 0, tg = 0, ng = 0, tc = 0, nc = 0, fell = {};
+    lv.lessons.forEach(function (L) {
+      var st = get(L), cell = null;
+      if (st) {
+        var k = st.kanji.graded ? testScore(L, st, "kanji") : null, g = st.goku.graded ? testScore(L, st, "goku") : null, ok = 0, done = 0;
+        L.passage.questions.forEach(function (Q) {
+          var q = st.q[Q.no];
+          if (!q || !q.graded) return;
+          done++;
+          if (q.pick === Q.answer) ok++;
+          Q.choices.forEach(function (c) { if (!c.ok && q.pick === c.kana) fell[c.type] = (fell[c.type] || 0) + 1; });
+        });
+        if (k !== null) { tk += k; nk += testItems(L.kanji).length; }
+        if (g !== null) { tg += g; ng += testItems(L.goku).length; }
+        tc += ok; nc += done;
+        if (k !== null || g !== null || done) cell = { k: k, g: g, ok: ok, done: done };
+      }
+      rows.push(cell);
+    });
+    var worst = Object.keys(fell).sort(function (a, b) { return fell[b] - fell[a]; })[0];
+    return { cells: rows, k: nk ? tk / nk : null, g: ng ? tg / ng : null, c: nc ? tc / nc : null,
+      n: rows.filter(Boolean).length, worst: worst ? worst + "（" + fell[worst] + "回）" : "―" };
+  }
+
+  function pct(v) { return v === null ? "―" : Math.round(v * 100) + "%"; }
+
+  function renderClass(lv) {
+    var h = '<section class="hero"><h1>クラスの記録（' + esc(lv.name) + '）</h1>' +
+      '<p class="muted">生徒が先生・保護者ページの「記録をファイルに保存」で作ったファイル（.json）を、まとめて選んでください。' +
+      'ファイルはこの画面の中だけで読み、どこにも送りません。画面を閉じると消えます。</p></section>' +
+      '<div class="btn-row" style="margin-bottom:14px"><label class="btn primary file-btn">記録ファイルを選ぶ（何人分でも）' +
+      '<input type="file" accept=".json,application/json" multiple data-act="class-files" hidden></label>' +
+      (classFiles.length ? '<button class="btn" data-act="class-clear">読みこんだファイルを消す</button>' : '') + '</div>';
+    if (!classFiles.length) return h + '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+    var sums = classFiles.map(function (f) { return { name: f.name, s: studentSummary(lv, f.data) }; });
+    h += '<section class="panel record"><h2>まとめ（' + sums.length + '人）</h2><div class="table-wrap"><table class="dl-table"><thead><tr>' +
+      '<th>生徒（ファイル名）</th><th>取り組んだ' + (lv.unit || "回") + '</th><th>漢字</th><th>語句</th><th>長文</th><th>いちばん多い×</th></tr></thead><tbody>';
+    sums.forEach(function (x) {
+      h += '<tr><td>' + esc(x.name) + '</td><td>' + x.s.n + '</td><td>' + pct(x.s.k) + '</td><td>' + pct(x.s.g) + '</td><td>' + pct(x.s.c) + '</td><td>' +
+        (x.s.worst !== "―" ? esc(x.s.worst.charAt(0) + " " + TYPE[x.s.worst.charAt(0)].name + x.s.worst.slice(1)) : "―") + '</td></tr>';
+    });
+    h += '</tbody></table></div></section>';
+    // 回ごと：長文の正解数／答え合わせ数
+    var used = [];
+    lv.lessons.forEach(function (L, i) { if (sums.some(function (x) { return x.s.cells[i]; })) used.push(i); });
+    h += '<section class="panel record"><h2>' + (lv.unit || "回") + 'ごとの点数</h2><p class="muted small">各らんは「漢字／語句／長文の正解数」。― は未実施。</p>' +
+      '<div class="table-wrap"><table class="dl-table class-grid"><thead><tr><th>生徒</th>' +
+      used.map(function (i) { return '<th>' + lv.lessons[i].no + '</th>'; }).join("") + '</tr></thead><tbody>';
+    sums.forEach(function (x) {
+      h += '<tr><td>' + esc(x.name) + '</td>' + used.map(function (i) {
+        var c = x.s.cells[i];
+        return '<td>' + (c ? (c.k === null ? "―" : c.k) + "／" + (c.g === null ? "―" : c.g) + "／" + (c.done ? c.ok + "/" + c.done : "―") : "") + '</td>';
+      }).join("") + '</tr>';
+    });
+    h += '</tbody></table></div></section>';
+    return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button></div>' +
+      '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+  }
+
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || t.dataset.act !== "class-files" || !t.files) return;
+    var files = Array.prototype.slice.call(t.files), left = files.length, bad = 0;
+    files.forEach(function (file) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var obj = null;
+        try { obj = JSON.parse(fr.result); } catch (err) { obj = null; }
+        if (obj && obj.app === "kokugo" && obj.data && typeof obj.data === "object") {
+          var name = file.name.replace(/\.json$/i, "");
+          classFiles = classFiles.filter(function (f) { return f.name !== name; });
+          classFiles.push({ name: name, data: obj.data });
+        } else {
+          bad++;
+        }
+        if (--left === 0) {
+          classFiles.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+          render();
+          toast(files.length - bad + "人分を読みこみました" + (bad ? "（" + bad + "件は記録ファイルではありません）" : ""));
+        }
+      };
+      fr.readAsText(file);
+    });
+    t.value = "";
+  });
+
   // ------------------------------------------------------------ 記録のバックアップのお知らせ
 
   // 学習の記録があり、最後にファイルへ保存してから14日以上たっていたら、保存をすすめる
@@ -1432,6 +1533,7 @@
 
   view.addEventListener("click", function (e) {
     var el = e.target.closest("[data-act]");
+    if (el && el.dataset.act === "class-clear") { classFiles = []; render(); return; }
     if (el && el.dataset.act === "showmean") {
       el.nextElementSibling.hidden = false;
       el.hidden = true;

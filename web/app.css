@@ -467,3 +467,7 @@ p { margin: 0 0 .8em; }
 
 /* キーで選ぶ（スマホでは説明を出さない） */
 @media (hover: none) { .key-hint { display: none; } }
+
+/* クラスの記録 */
+.class-grid td, .class-grid th { white-space: nowrap; text-align: center; font-size: 13px; }
+.class-grid td:first-child, .class-grid th:first-child { text-align: left; position: sticky; left: 0; background: var(--card); }
