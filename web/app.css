@@ -451,3 +451,8 @@ p { margin: 0 0 .8em; }
 .goline { border: 0; padding: 0 2px; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font: inherit; }
 @keyframes flashline { 0%, 60% { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: none; } }
 .ln.flash { animation: flashline 2.2s ease-out; }
+
+/* 長文の読み上げ */
+.tts { align-items: center; margin-bottom: 8px; }
+.tts select { padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); }
+.ln.reading { background: var(--ev); }

@@ -543,8 +543,71 @@
 
   function renderRead(L) {
     return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' +
-      renderPassage(L.passage, {});
+      renderTTS() + renderPassage(L.passage, {});
   }
+
+  // ------------------------------------------------------------ 長文の読み上げ（端末の音声読み上げ）
+
+  var tts = { on: false, rate: 1, line: 0 };
+
+  function ttsOK() { return "speechSynthesis" in window && "SpeechSynthesisUtterance" in window; }
+
+  function renderTTS() {
+    if (!ttsOK()) return "";
+    return '<div class="tts btn-row"><button class="btn small" data-act="tts">' + (tts.on ? "■ 読み上げを止める" : "▶ 本文を読み上げる") + '</button>' +
+      '<label class="muted small">速さ <select data-act="tts-rate">' +
+      [[0.8, "ゆっくり"], [1, "ふつう"], [1.3, "はやい"]].map(function (r) {
+        return '<option value="' + r[0] + '"' + (tts.rate === r[0] ? " selected" : "") + '>' + r[1] + '</option>';
+      }).join("") + '</select></label><span class="muted small">読んでいる行が光ります。</span></div>';
+  }
+
+  function ttsStop() {
+    tts.on = false;
+    if (ttsOK()) window.speechSynthesis.cancel();
+    view.querySelectorAll(".ln.reading").forEach(function (el) { el.classList.toggle("reading", false); });
+  }
+
+  // 本文を文（。！？まで）ごとに区切って読む。読んでいる文の行を光らせる
+  function ttsChunks(lines) {
+    var chunks = [], cur = { text: "", lines: [] };
+    lines.forEach(function (el) {
+      var text = el.textContent.replace(/^\d+/, "");   // 先頭の行番号は読まない
+      for (var i = 0; i < text.length; i++) {
+        var ch = text[i];
+        cur.text += ch;
+        if (cur.lines[cur.lines.length - 1] !== el) cur.lines.push(el);
+        var nx = text[i + 1];
+        if (/[。！？]/.test(ch) && nx !== "」" && nx !== "』" || (ch === "」" && /[。！？]/.test(text[i - 1] || ""))) {
+          chunks.push(cur); cur = { text: "", lines: [] };
+        }
+      }
+    });
+    if (cur.text.trim()) chunks.push(cur);
+    return chunks;
+  }
+
+  function ttsStart() {
+    var lines = Array.prototype.slice.call(view.querySelectorAll('.passage [data-act="line"]'));
+    if (!lines.length) return;
+    tts.on = true;
+    var voice = (window.speechSynthesis.getVoices() || []).filter(function (v) { return /^ja/i.test(v.lang); })[0];
+    var chunks = ttsChunks(lines), i = 0;
+    function next() {
+      if (!tts.on || i >= chunks.length) { ttsStop(); render(); return; }
+      var c = chunks[i];
+      lines.forEach(function (x) { x.classList.toggle("reading", c.lines.indexOf(x) >= 0); });
+      c.lines[0].scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+      var u = new SpeechSynthesisUtterance(c.text.replace(/[\s　]/g, ""));
+      u.lang = "ja-JP"; u.rate = tts.rate;
+      if (voice) u.voice = voice;
+      u.onend = function () { i++; next(); };
+      u.onerror = function () { ttsStop(); };
+      window.speechSynthesis.speak(u);
+    }
+    next();
+  }
+
+  window.addEventListener("hashchange", ttsStop);
 
   // ------------------------------------------------------------ 問題（消去法ワークシート）
 
@@ -1247,6 +1310,7 @@
 
   view.addEventListener("change", function (e) {
     var t = e.target;
+    if (t.dataset && t.dataset.act === "tts-rate") { tts.rate = +t.value; return; }
     if (t.dataset && t.dataset.act === "import" && t.files && t.files[0]) {
       importRecords(t.files[0]);
       t.value = "";
@@ -1290,6 +1354,11 @@
 
   view.addEventListener("click", function (e) {
     var el = e.target.closest("[data-act]");
+    if (el && el.dataset.act === "tts") {
+      if (tts.on) ttsStop(); else ttsStart();
+      el.textContent = tts.on ? "■ 読み上げを止める" : "▶ 本文を読み上げる";
+      return;
+    }
     if (el && el.dataset.act === "goline") { gotoLines(+el.dataset.s, +el.dataset.e); return; }
     if (el && el.dataset.act === "export") { exportRecords(); return; }
     if (el && el.dataset.act === "print") {
