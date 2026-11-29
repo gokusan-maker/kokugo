@@ -429,7 +429,9 @@
 
   function renderTest(L, st, kind) {
     var T = L[kind], s = st[kind], i = -1;
-    var h = '<h2>' + (kind === "kanji" ? "1　" : "2　") + esc(T.title) + '</h2>' + renderTimer(L, kind, s.graded);
+    var hasMean = testItems(T).some(function (it) { return it.mean; });
+    var h = '<h2>' + (kind === "kanji" ? "1　" : "2　") + esc(T.title) + '</h2>' + renderTimer(L, kind, s.graded) +
+      (hasMean && !s.graded ? '<label class="hide-mean-toggle"><input type="checkbox" data-act="hidemean"' + (hideMean() ? " checked" : "") + '> 意味をかくす（上級）<span class="muted small">　意味を見ずに答え、わからないときだけ「意味を見る」</span></label>' : '');
     T.sections.forEach(function (sec) {
       h += '<h3>■' + esc(sec.name) + '</h3><div class="inst">' + esc(sec.inst) + '</div><div class="qlist">';
       sec.items.forEach(function (it) {
@@ -448,6 +450,17 @@
     }
     return h + '</div>';
   }
+
+  // ------------------------------------------------------------ 意味をかくすモード（語句テスト）
+
+  function hideMean() { try { return localStorage.getItem("kokugo:v2:hidemean") === "1"; } catch (e) { return false; } }
+
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || t.dataset.act !== "hidemean") return;
+    try { localStorage.setItem("kokugo:v2:hidemean", t.checked ? "1" : "0"); } catch (err) { /* 保存できなくても続ける */ }
+    render();
+  });
 
   // ------------------------------------------------------------ テストのタイマー（目標10分）
 
@@ -493,7 +506,8 @@
     var cls = s.graded ? (ok ? " ok" : " ng") : "";
     h += '<div class="qitem' + cls + '"><span class="no">' + (i + 1) + '</span>' +
       '<div class="text">' + segHTML(it.q) + '</div>' +
-      (it.mean ? '<div class="mean">意味：' + esc(it.mean) + '</div>' : '') +
+      (it.mean ? (hideMean() && !s.graded ? '<div class="mean"><button class="btn small" data-act="showmean">意味を見る</button><span hidden>意味：' + esc(it.mean) + '</span></div>'
+        : '<div class="mean">意味：' + esc(it.mean) + '</div>') : '') +
       '<div class="ans"><input type="text" autocomplete="off" aria-label="(' + (i + 1) + ')の答え" data-act="ans" data-kind="' + kind + '" data-i="' + i + '" value="' + esc(s.ans[i] || "") + '"' + (s.graded ? " disabled" : "") + '>';
     if (s.graded) {
       h += ok ? '<span class="mark-ok">○</span>' : '<span class="mark-ng">×</span><span class="correct">' + esc(it.a) + '</span>';
@@ -1393,6 +1407,11 @@
 
   view.addEventListener("click", function (e) {
     var el = e.target.closest("[data-act]");
+    if (el && el.dataset.act === "showmean") {
+      el.nextElementSibling.hidden = false;
+      el.hidden = true;
+      return;
+    }
     if (el && el.dataset.act === "tts") {
       if (tts.on) ttsStop(); else ttsStart();
       el.textContent = tts.on ? "■ 読み上げを止める" : "▶ 本文を読み上げる";
