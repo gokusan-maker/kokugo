@@ -390,3 +390,11 @@ p { margin: 0 0 .8em; }
   .part.o { background: #1f3a2a; border-color: #3f6b4f; }
   img { opacity: .92; }
 }
+
+/* 回のさがし方 */
+.filter { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-bottom: 12px; }
+.kind-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); cursor: pointer; font-size: 14px; }
+.chip.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.fq { flex: 1 1 220px; min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.lesson-card[hidden] { display: none; }

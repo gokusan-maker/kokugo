@@ -241,12 +241,12 @@
         return '<a href="#/level/' + x.key + '" class="' + (x.key === lv.key ? "on" : "") + '"' + (x.key === lv.key ? ' aria-current="page"' : '') + '>' +
           '<b>' + esc(x.name) + '</b><span>' + esc(x.desc) + '</span></a>';
       }).join("") +
-      '</nav><div class="lessons">';
+      '</nav>' + renderFilter(lv) + '<div class="lessons">';
     lv.lessons.forEach(function (L) {
       var st = load(L), P = L.passage;
       var qDone = P.questions.filter(function (q) { return st.q[q.no] && st.q[q.no].graded; }).length;
       var qOk = P.questions.filter(function (q) { return st.q[q.no] && st.q[q.no].graded && st.q[q.no].pick === q.answer; }).length;
-      h += '<article class="lesson-card">' +
+      h += '<article class="lesson-card" data-kind="' + esc(P.kind) + '" data-text="' + esc(P.title + " " + P.about + " " + noLabel(L)) + '"' + (filterHides(P, L) ? " hidden" : "") + '>' +
         '<h2><span class="lv-chip">' + esc(L.levelName) + '</span>' + noLabel(L) + '</h2>' +
         '<p class="about">長文：' + esc(P.kind) + '「' + esc(P.title) + '」<br>' + esc(P.about) + '</p>' +
         '<div class="badges">' +
@@ -265,6 +265,46 @@
   function noLabel(L) {
     return "第" + L.no + (L.unit || "回");
   }
+
+  // ------------------------------------------------------------ 回のさがし方（長文の種類・ことば）
+
+  var filter = { kind: "", q: "" };
+
+  function filterHides(P, L) {
+    if (filter.kind && P.kind !== filter.kind) return true;
+    if (filter.q && (P.title + " " + P.about + " " + noLabel(L)).indexOf(filter.q) < 0) return true;
+    return false;
+  }
+
+  function renderFilter(lv) {
+    var kinds = [];
+    lv.lessons.forEach(function (L) { if (kinds.indexOf(L.passage.kind) < 0) kinds.push(L.passage.kind); });
+    var h = '<div class="filter" role="search"><div class="kind-chips">' +
+      '<button class="chip' + (!filter.kind ? " on" : "") + '" data-act="fkind" data-k="">すべて</button>';
+    kinds.forEach(function (k) { h += '<button class="chip' + (filter.kind === k ? " on" : "") + '" data-act="fkind" data-k="' + esc(k) + '">' + esc(k) + '</button>'; });
+    return h + '</div><input class="fq" type="search" placeholder="題名・ことばでさがす（例：ネコ、祖母）" aria-label="題名・ことばでさがす" value="' + esc(filter.q) + '">' +
+      '<span class="fcount muted small"></span></div>';
+  }
+
+  function applyFilter() {
+    var cards = view.querySelectorAll(".lesson-card"), n = 0;
+    cards.forEach(function (c) {
+      var hide = (filter.kind && c.dataset.kind !== filter.kind) || (filter.q && c.dataset.text.indexOf(filter.q) < 0);
+      c.hidden = !!hide;
+      if (!hide) n++;
+    });
+    var fc = view.querySelector(".fcount");
+    if (fc) fc.textContent = (filter.kind || filter.q) ? n + "回が見つかりました" : "";
+    view.querySelectorAll('[data-act="fkind"]').forEach(function (b) { b.classList.toggle("on", b.dataset.k === filter.kind); });
+  }
+
+  view.addEventListener("input", function (e) {
+    if (e.target.classList && e.target.classList.contains("fq")) { filter.q = e.target.value.trim(); applyFilter(); }
+  });
+  view.addEventListener("click", function (e) {
+    var b = e.target.closest('[data-act="fkind"]');
+    if (b) { filter.kind = b.dataset.k; applyFilter(); }
+  });
 
   function goName(L) {
     return L.goku.sections.map(function (s) { return s.name; }).join("・");
