@@ -511,3 +511,7 @@ p { margin: 0 0 .8em; }
   .cp-from { font-size: 7pt; color: #666; }
 }
 @media print { .cp-page:last-child { break-after: auto; } }
+
+/* 設問ごとの時間 */
+.qtimes { margin: 6px 0; padding-left: 1.2em; }
+.qtimes b { font-variant-numeric: tabular-nums; }

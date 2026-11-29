@@ -674,10 +674,31 @@
 
   function eliminated(qs, ci, n) { return partMarks(qs, ci, n).indexOf(2) >= 0; }
 
+  // ------------------------------------------------------------ 設問ごとの時間
+
+  // 設問を最初に開いた時刻と、答え合わせまでの時間を kokugo:v2:qtime に { "<回のキー>|<問>": { start, used } } で保存
+  function qtimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:qtime")) || {}; } catch (e) { return {}; } }
+  function saveQtimes(t) { try { localStorage.setItem("kokugo:v2:qtime", JSON.stringify(t)); } catch (e) { /* 保存できなくても続ける */ } }
+
+  function qtimeStart(L, no) {
+    var t = qtimes(), k = key(L) + "|" + no;
+    if (!t[k]) { t[k] = { start: Date.now() }; saveQtimes(t); }
+  }
+
+  function qtimeStop(L, no) {
+    var t = qtimes(), k = key(L) + "|" + no;
+    if (t[k] && t[k].start && t[k].used == null) { t[k].used = (Date.now() - t[k].start) / 1000; saveQtimes(t); }
+  }
+
+  function qtimeReset(L, no) { var t = qtimes(); delete t[key(L) + "|" + no]; saveQtimes(t); }
+
+  function qtimeUsed(L, no) { var x = qtimes()[key(L) + "|" + no]; return x && x.used != null ? x.used : null; }
+
   function renderQuestion(L, st, no) {
     var P = L.passage, Q = null;
     P.questions.forEach(function (q) { if (q.no === no) Q = q; });
     var qs = qState(st, no);
+    if (!qs.graded) qtimeStart(L, no);
     var showWin = qs.s1 === true || qs.graded;
     var ev = qs.graded ? Q.evidence.map(function (e) { return e.tag; }) : [];
     var dis = qs.graded ? " disabled" : "";
@@ -741,6 +762,7 @@
         (qs.pick ? '' : '<span class="muted">答えをえらぶと答え合わせできます。</span>') +
         '<span class="muted small key-hint">キーボードの 1〜4 でも選べます</span></div>';
     } else {
+      Q.usedTime = qtimeUsed(L, no);
       h += renderExplanation(Q, qs);
     }
     return h + '</div></div>';
@@ -834,6 +856,7 @@
   function renderExplanation(Q, qs) {
     var right = qs.pick === Q.answer;
     var h = '<div class="result-box ' + (right ? "ok" : "ng") + '"><div class="big">' + (right ? "○ 正解！" : "× ざんねん") + '　答えは ' + Q.answer + '</div>' +
+      (Q.usedTime != null ? '<p class="small">この問題にかかった時間：<b>' + mmss(Q.usedTime) + '</b></p>' : '') +
       '<p>範囲：' + Q.window[0] + '〜' + Q.window[1] + '行目（本文で黄色の部分）</p>' +
       '<p>根拠（本文で青い部分）：<br>' + Q.evidence.map(function (e) { return "・" + lineLinks(lineLabel(e.s, e.e)) + "「" + esc(e.text) + "」"; }).join("<br>") + '</p>' +
       '<p><b>ポイント</b>　' + esc(Q.point) + '</p></div><div class="expl">';
@@ -993,6 +1016,16 @@
       h += '<ul>' + keys.map(function (k) { return '<li><b>' + k + '　' + esc(TYPE[k].name) + '</b>（' + missed[k] + 'か所）<br><span class="muted">' + esc(TYPE[k].hint) + '</span></li>'; }).join("") + '</ul>';
     } else {
       h += '<p class="muted">答え合わせした問題では、見落としはありませんでした。</p>';
+    }
+    var times = P.questions.map(function (Q) { return { Q: Q, t: qtimeUsed(L, Q.no), st: st.q[Q.no] }; }).filter(function (x) { return x.t != null; });
+    if (times.length) {
+      var sum = 0;
+      h += '</div><div class="panel"><h3>設問ごとにかかった時間</h3><ul class="qtimes">';
+      times.forEach(function (x) {
+        sum += x.t;
+        h += '<li>問' + x.Q.kanji + '（' + esc(x.Q.kind) + '）　<b>' + mmss(x.t) + '</b>' + (x.st && x.st.graded ? (x.st.pick === x.Q.answer ? '　○' : '　×') : '') + '</li>';
+      });
+      h += '</ul><p class="muted small">合計 ' + mmss(sum) + '。1問あたりの目安は、基礎で8分、発展で10分です。長くかかった問題は、根拠さがしのステップを見直そう。</p>';
     }
     h += '</div><div class="panel"><h3>プリントで復習</h3><div class="btn-row">' + pdfButtons(L) + '</div></div>' +
       '<button class="btn" data-act="reset-lesson">この回を最初からやり直す</button>';
@@ -1767,6 +1800,7 @@
       qs = qState(st, d.no);
       if (!qs.pick) return;
       qs.graded = true;
+      qtimeStop(L, +d.no);
       markStudied();
       var Qg = P.questions.filter(function (q) { return q.no === +d.no; })[0];
       logGrade({ lv: L.level, no: L.no, k: "長文", ok: qs.pick === Qg.answer ? 1 : 0, n: 1 });
@@ -1775,6 +1809,7 @@
       toast(qs.pick === Q2.answer ? "正解！ 解説を読んで根拠を確かめよう" : "答えは " + Q2.answer + "。解説で×の部分を確かめよう");
     } else if (act === "qreset") {
       delete st.q[d.no];
+      qtimeReset(L, d.no);
       save(L, st); render();
     } else if (act === "reset-lesson") {
       if (window.confirm(L.levelName + "　" + noLabel(L) + "の答えと結果をすべて消して、最初からやり直しますか？")) {
