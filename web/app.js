@@ -913,6 +913,19 @@
         '<button class="btn" data-act="rclear">次へ（正解した問題を外し、まちがえた問題をもう一度）</button></div>';
     }
     h += '</section>';
+    if (todo.length) {
+      h += '<div class="btn-row" style="margin:-4px 0 14px"><button class="btn" data-act="rprint">まちがい直しプリントを印刷する</button></div>';
+      // 印刷用（画面には出さない）：問題と、最後に解答
+      h += '<section class="review-print" aria-hidden="true"><h1>まちがい直しプリント（' + esc(lv.name) + '）</h1>' +
+        '<p class="rp-sub">' + ymd(new Date()) + '　' + todo.length + '問　名前（　　　　　　　　）</p><ol class="rp-list">';
+      todo.forEach(function (x) {
+        h += '<li><span class="rp-q">' + segHTML(x.it.q) + '</span>' + (x.it.mean ? '<span class="rp-mean">' + esc(x.it.mean) + '</span>' : '') +
+          '<span class="rp-from">' + esc(noLabel(x.L)) + '・' + esc(x.sec.name) + '</span><span class="rp-box"></span></li>';
+      });
+      h += '</ol><h2 class="rp-ans-h">解答</h2><ol class="rp-ans">';
+      todo.forEach(function (x) { h += '<li>' + esc(x.it.a) + '</li>'; });
+      h += '</ol></section>';
+    }
     h += '<section class="panel"><h2>長文（' + M.qs.length + '問）</h2>';
     if (!M.qs.length) {
       h += '<p class="muted">まちがえた長文の設問はありません。</p>';
@@ -1125,6 +1138,12 @@
     if (el && rr.page === "cards" && cardsClick(el, rr)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
+      if (el.dataset.act === "rprint") {
+        document.body.classList.add("printing-review");
+        window.print();
+        document.body.classList.remove("printing-review");
+        return;
+      }
       if (el.dataset.act === "rgrade") {
         markStudied();
         R.graded = R.graded || {};
