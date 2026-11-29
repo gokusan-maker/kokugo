@@ -300,8 +300,30 @@
     return '<span class="day-date' + (today ? " today" : "") + '">' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + "日月火水木金土"[d.getDay()] + '）' + (today ? '・今日' : '') + '</span>';
   }
 
+  // 終わった日＝漢字・語句の答え合わせと、長文の全設問の答え合わせがすんだ日
+  function dayDone(L) {
+    var st = load(L);
+    return st.kanji.graded && st.goku.graded && L.passage.questions.every(function (Q) { var x = st.q[Q.no]; return x && x.graded; });
+  }
+
+  function winterProgress(lv, start) {
+    var total = lv.lessons.length, done = lv.lessons.filter(dayDone).length, pctv = Math.round(done / total * 100);
+    var note = "";
+    if (start) {
+      var end = dateOfDay(start, total), left = Math.floor((new Date(ymd(end)) - new Date(ymd(new Date()))) / 86400000);
+      var planned = Math.min(total, Math.max(0, Math.floor((new Date(ymd(new Date())) - new Date(start)) / 86400000) + 1));
+      note = left >= 0 ? '最終日（' + (end.getMonth() + 1) + '/' + end.getDate() + '）まで あと' + left + '日' : 'コースの期間は終わりました';
+      if (planned > done && left >= 0) note += '・予定より ' + (planned - done) + '日分おくれています';
+      else if (planned && done >= planned) note += '・予定どおり進んでいます';
+    }
+    return '<div class="wprog"><div class="wprog-head"><b>' + done + ' / ' + total + '日 終わった</b><span class="muted small">' + note + '</span></div>' +
+      '<div class="wprog-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '"><i style="width:' + pctv + '%"></i></div>' +
+      '<div class="wprog-days">' + lv.lessons.map(function (L) { return '<a href="' + path(L, "cover") + '" class="' + (dayDone(L) ? "on" : "") + '" title="第' + L.no + '日">' + L.no + '</a>'; }).join("") + '</div></div>';
+  }
+
   function renderWinterDates(lv) {
-    var start = getStart(lv), h = '<div class="panel winter-dates"><label>冬休みの学習を始める日 <input type="date" class="start-date" data-level="' + lv.key + '" value="' + esc(start) + '"></label>';
+    var start = getStart(lv), h = '<div class="panel winter-dates">' + winterProgress(lv, start) +
+      '<label>冬休みの学習を始める日 <input type="date" class="start-date" data-level="' + lv.key + '" value="' + esc(start) + '"></label>';
     if (start) {
       var n = Math.floor((new Date(ymd(new Date())) - new Date(start)) / 86400000) + 1;
       if (n >= 1 && n <= lv.lessons.length) {
