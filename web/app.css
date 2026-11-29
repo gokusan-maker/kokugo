@@ -415,3 +415,9 @@ p { margin: 0 0 .8em; }
   .rp-ans-h { break-before: page; font-size: 14pt; }
   .rp-ans { columns: 4; font-size: 10pt; }
 }
+
+/* 冬休みコースの日付 */
+.winter-dates { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.winter-dates input[type=date] { padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.day-date { margin-left: 8px; font-size: 14px; color: var(--sub); font-family: var(--gothic); font-weight: 500; }
+.day-date.today { color: var(--accent); font-weight: 700; }

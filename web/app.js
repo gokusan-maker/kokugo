@@ -241,13 +241,13 @@
         return '<a href="#/level/' + x.key + '" class="' + (x.key === lv.key ? "on" : "") + '"' + (x.key === lv.key ? ' aria-current="page"' : '') + '>' +
           '<b>' + esc(x.name) + '</b><span>' + esc(x.desc) + '</span></a>';
       }).join("") +
-      '</nav>' + renderFilter(lv) + '<div class="lessons">';
+      '</nav>' + (lv.unit ? renderWinterDates(lv) : renderFilter(lv)) + '<div class="lessons">';
     lv.lessons.forEach(function (L) {
       var st = load(L), P = L.passage;
       var qDone = P.questions.filter(function (q) { return st.q[q.no] && st.q[q.no].graded; }).length;
       var qOk = P.questions.filter(function (q) { return st.q[q.no] && st.q[q.no].graded && st.q[q.no].pick === q.answer; }).length;
       h += '<article class="lesson-card" data-kind="' + esc(P.kind) + '" data-text="' + esc(P.title + " " + P.about + " " + noLabel(L)) + '"' + (filterHides(P, L) ? " hidden" : "") + '>' +
-        '<h2><span class="lv-chip">' + esc(L.levelName) + '</span>' + noLabel(L) + '</h2>' +
+        '<h2><span class="lv-chip">' + esc(L.levelName) + '</span>' + noLabel(L) + dayDate(L) + '</h2>' +
         '<p class="about">長文：' + esc(P.kind) + '「' + esc(P.title) + '」<br>' + esc(P.about) + '</p>' +
         '<div class="badges">' +
         badge(st.kanji.graded, "漢字", testScore(L, st, "kanji"), testItems(L.kanji).length) +
@@ -265,6 +265,54 @@
   function noLabel(L) {
     return "第" + L.no + (L.unit || "回");
   }
+
+  // ------------------------------------------------------------ 冬休みコースの日付
+
+  // 開始日（YYYY-MM-DD）を kokugo:v2:start:<コース> に保存し、第N日に日付をつける
+  function startKey(lv) { return "kokugo:v2:start:" + lv.key; }
+  function getStart(lv) { try { return localStorage.getItem(startKey(lv)) || ""; } catch (e) { return ""; } }
+
+  function dateOfDay(start, n) {
+    var p = start.split("-").map(Number), d = new Date(p[0], p[1] - 1, p[2]);
+    d.setDate(d.getDate() + n - 1);
+    return d;
+  }
+
+  function dayDate(L) {
+    if (!L.unit) return "";
+    var start = getStart(levelOf(L.level));
+    if (!start) return "";
+    var d = dateOfDay(start, L.no), today = ymd(new Date()) === ymd(d);
+    return '<span class="day-date' + (today ? " today" : "") + '">' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + "日月火水木金土"[d.getDay()] + '）' + (today ? '・今日' : '') + '</span>';
+  }
+
+  function renderWinterDates(lv) {
+    var start = getStart(lv), h = '<div class="panel winter-dates"><label>冬休みの学習を始める日 <input type="date" class="start-date" data-level="' + lv.key + '" value="' + esc(start) + '"></label>';
+    if (start) {
+      var n = Math.floor((new Date(ymd(new Date())) - new Date(start)) / 86400000) + 1;
+      if (n >= 1 && n <= lv.lessons.length) {
+        var L = lv.lessons[n - 1];
+        h += '<a class="btn primary" href="' + path(L, "cover") + '">今日の分（第' + n + '日）を開く</a>';
+      } else if (n < 1) {
+        h += '<span class="muted small">開始まで あと' + (1 - n) + '日です。</span>';
+      } else {
+        h += '<span class="muted small">冬休みコースの期間は終わりました。のこった日の分を進めよう。</span>';
+      }
+    } else {
+      h += '<span class="muted small">開始日を決めると、各日に日付が入り、「今日の分」をすぐ開けます。</span>';
+    }
+    return h + '</div>';
+  }
+
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.classList || !t.classList.contains("start-date")) return;
+    try {
+      if (t.value) localStorage.setItem("kokugo:v2:start:" + t.dataset.level, t.value);
+      else localStorage.removeItem("kokugo:v2:start:" + t.dataset.level);
+    } catch (err) { /* 保存できなくても続ける */ }
+    render();
+  });
 
   // ------------------------------------------------------------ 回のさがし方（長文の種類・ことば）
 
