@@ -51,6 +51,16 @@
     try { return JSON.parse(localStorage.getItem(DAYS_KEY)) || {}; } catch (e) { return {}; }
   }
 
+  // 答え合わせの記録：kokugo:v2:log に [{ d: 日付, lv, no, k: 漢字/語句/長文/直し, ok, n }] を追加する（最新500件）
+  function logGrade(entry) {
+    var log;
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    entry.d = ymd(new Date());
+    log.push(entry);
+    if (log.length > 500) log = log.slice(-500);
+    try { localStorage.setItem("kokugo:v2:log", JSON.stringify(log)); } catch (e) { /* 保存できなくても続ける */ }
+  }
+
   function markStudied() {
     var days = studyDays(), t = ymd(new Date());
     days[t] = (days[t] || 0) + 1;
@@ -806,6 +816,34 @@
 
   // ------------------------------------------------------------ 結果
 
+  // ------------------------------------------------------------ 週間レポート（この7日間）
+
+  function renderWeekly(lv) {
+    var log;
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    var today = new Date(), from = new Date(today); from.setDate(today.getDate() - 6);
+    var f = ymd(from), t = ymd(today);
+    var week = log.filter(function (x) { return x.d >= f && x.d <= t; });
+    var days = studyDays(), nDays = 0;
+    for (var d = new Date(from); ymd(d) <= t; d.setDate(d.getDate() + 1)) if (days[ymd(d)]) nDays++;
+    var h = '<section class="panel weekly record"><h2>週間レポート（' + (from.getMonth() + 1) + '/' + from.getDate() + '〜' + (today.getMonth() + 1) + '/' + today.getDate() + '）</h2>';
+    if (!week.length) return h + '<p class="muted">この7日間の答え合わせの記録はまだありません。' + (nDays ? '（学習した日：' + nDays + '日）' : '') + '</p></section>';
+    var by = {};
+    week.forEach(function (x) { var b = by[x.k] = by[x.k] || { ok: 0, n: 0, c: 0 }; b.ok += x.ok; b.n += x.n; b.c++; });
+    var lessons = {};
+    week.forEach(function (x) { if (x.no) lessons[x.lv + ":" + x.no] = x; });
+    var names = Object.keys(lessons).map(function (k) {
+      var x = lessons[k], L = lessonOf(x.lv, x.no);
+      return L ? L.levelName + " " + noLabel(L) : "";
+    }).filter(Boolean);
+    h += '<div class="scores"><div>学習した日<b>' + nDays + '</b>/ 7日</div><div>答え合わせ<b>' + week.length + '</b>回</div>';
+    ["漢字", "語句", "長文", "直し"].forEach(function (k) {
+      if (by[k]) h += '<div>' + k + (k === "長文" ? "（設問）" : "") + '<b>' + Math.round(by[k].ok / by[k].n * 100) + '%</b>' + by[k].ok + ' / ' + by[k].n + '</div>';
+    });
+    h += '</div><p class="small">取り組んだ回：' + (names.length ? esc(names.join("、")) : "―") + '</p>';
+    return h + '<p class="muted small">この端末で答え合わせをした記録から集計しています（全レベル）。</p></section>';
+  }
+
   // ------------------------------------------------------------ 点数の推移グラフ
 
   function renderTrend(lv) {
@@ -1008,6 +1046,7 @@
       h += '<p class="muted">この端末では、' + esc(lv.name) + 'の学習の記録はまだありません。アプリで答え合わせをすると、ここに点数が表示されます。</p>';
     }
     h += '<p class="muted" style="margin-top:8px">記録は、このブラウザの中だけに保存されています。別の端末やブラウザの記録は表示されません。</p></section>';
+    h += renderWeekly(lv);
     h += renderTrend(lv);
     h += renderTypeStats(lv, "×の種類の苦手分析（この端末・" + lv.name + "）");
     h += '<section class="panel"><h2>記録の書き出し・読みこみ</h2>' +
@@ -1388,6 +1427,7 @@
           if (isRight(x.it, R.ans[x.id])) ok++;
         });
         saveReview(lvR, R); render();
+        logGrade({ lv: lvR.key, no: 0, k: "直し", ok: ok, n: n });
         toast(ok + " / " + n + " 問正解");
       } else if (el.dataset.act === "rclear") {
         M.items.forEach(function (x) {
@@ -1408,6 +1448,7 @@
     if (act === "grade") {
       st[d.kind].graded = true;
       markStudied();
+      logGrade({ lv: L.level, no: L.no, k: d.kind === "kanji" ? "漢字" : "語句", ok: testScore(L, st, d.kind), n: testItems(L[d.kind]).length });
       var tm = timers(), tk = timerId(L, d.kind);
       if (tm[tk] && tm[tk].start) { tm[tk] = { used: (Date.now() - tm[tk].start) / 1000 }; saveTimers(tm); }
       save(L, st);
@@ -1467,6 +1508,8 @@
       if (!qs.pick) return;
       qs.graded = true;
       markStudied();
+      var Qg = P.questions.filter(function (q) { return q.no === +d.no; })[0];
+      logGrade({ lv: L.level, no: L.no, k: "長文", ok: qs.pick === Qg.answer ? 1 : 0, n: 1 });
       save(L, st); render();
       var Q2 = P.questions.filter(function (q) { return q.no === +d.no; })[0];
       toast(qs.pick === Q2.answer ? "正解！ 解説を読んで根拠を確かめよう" : "答えは " + Q2.answer + "。解説で×の部分を確かめよう");
