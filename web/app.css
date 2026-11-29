@@ -435,3 +435,14 @@ p { margin: 0 0 .8em; }
 .trend-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; margin-bottom: 4px; }
 .trend-legend span[class^="s-"]::before { content: ""; display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
 .trend-legend .s-k::before { background: #2f6fb5; } .trend-legend .s-g::before { background: #2f7d4f; } .trend-legend .s-c::before { background: var(--accent); }
+
+/* つづきから */
+.resume, .resume:visited { color: #fff; }
+.resume { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 12px 16px; margin-bottom: 14px;
+  border-radius: 14px; background: var(--accent); color: #fff; text-decoration: none; }
+.resume b { font-size: 17px; }
+.resume span:not(.lv-chip), .resume b, .resume i { color: inherit; }
+.resume span:not(.lv-chip) { font-size: 14px; flex: 1 1 auto; }
+.resume .lv-chip { background: #fff; color: var(--accent); }
+.resume i { font-style: normal; font-size: 20px; }
+@media (prefers-color-scheme: dark) { .resume, .resume:visited { color: #1b1a18; } .resume .lv-chip { background: #1b1a18; color: var(--accent); } }

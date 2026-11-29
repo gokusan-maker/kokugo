@@ -226,7 +226,7 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      renderCalendar() + backupBanner() + reviewBanner(lv) +
+      resumeBanner() + renderCalendar() + backupBanner() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
       '<div class="how">' +
@@ -378,6 +378,7 @@
     var idx = 0;
     list.forEach(function (s, i) { if (s.key === step) idx = i; });
     step = list[idx].key;
+    try { localStorage.setItem("kokugo:v2:last", JSON.stringify({ level: L.level, no: L.no, step: step })); } catch (e) { /* 保存できなくても続ける */ }
     if (step === "guide" && !st.guide) { st.guide = true; save(L, st); }
     if (step === "read" && !st.read) { st.read = true; save(L, st); }
 
@@ -1137,6 +1138,23 @@
       saveKnown(lv, k2); cardState.key = null; render(); return true;
     }
     return false;
+  }
+
+  // ------------------------------------------------------------ つづきから
+
+  function resumeBanner() {
+    var last;
+    try { last = JSON.parse(localStorage.getItem("kokugo:v2:last")); } catch (e) { last = null; }
+    if (!last) return "";
+    var L = lessonOf(last.level, last.no);
+    if (!L) return "";
+    var st = load(L), list = steps(L), label = "", step = last.step;
+    if (step === "result" || isDone(st, step)) step = resumeStep(L, st);
+    list.forEach(function (x) { if (x.key === step) label = x.label; });
+    var allDone = step === "result";
+    return '<a class="resume" href="' + path(L, step) + '"><span class="lv-chip">' + esc(L.levelName) + '</span>' +
+      '<b>' + (allDone ? '前回の結果を見る' : 'つづきから') + '</b><span>' + noLabel(L) + '　' + esc(L.passage.kind) + '「' + esc(L.passage.title) + '」' +
+      (label && !allDone ? '・' + esc(label) : '') + '</span><i>→</i></a>';
   }
 
   // ------------------------------------------------------------ 記録のバックアップのお知らせ
