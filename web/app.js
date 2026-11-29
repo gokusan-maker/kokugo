@@ -693,11 +693,35 @@
     return marks.slice().sort(function (a, b) { return a - b; }).map(function (n) { return n + "行目"; }).join("、");
   }
 
+  // 「12行目」「16〜17行目」をタップできるボタンにする（本文のその行へスクロールして光らせる）
+  function lineLinks(html) {
+    return html.replace(/(\d+)(?:〜(\d+))?行目/g, function (m, a, b) {
+      return '<button class="goline" data-act="goline" data-s="' + a + '" data-e="' + (b || a) + '">' + m + '</button>';
+    });
+  }
+
+  function gotoLines(s, e) {
+    var lines = [];
+    for (var n = s; n <= e; n++) {
+      var el = view.querySelector('.passage [data-act="line"][data-no="' + n + '"]');
+      if (el) lines.push(el);
+    }
+    if (!lines.length) return;
+    var box = view.querySelector(".passage-box");
+    if (box) box.scrollIntoView({ block: "start", behavior: "smooth" });
+    lines[0].scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+    lines.forEach(function (el) {
+      el.classList.toggle("flash", false);
+      void el.offsetWidth;   // アニメーションをもう一度始めるため
+      el.classList.toggle("flash", true);
+    });
+  }
+
   function renderExplanation(Q, qs) {
     var right = qs.pick === Q.answer;
     var h = '<div class="result-box ' + (right ? "ok" : "ng") + '"><div class="big">' + (right ? "○ 正解！" : "× ざんねん") + '　答えは ' + Q.answer + '</div>' +
       '<p>範囲：' + Q.window[0] + '〜' + Q.window[1] + '行目（本文で黄色の部分）</p>' +
-      '<p>根拠（本文で青い部分）：<br>' + Q.evidence.map(function (e) { return "・" + lineLabel(e.s, e.e) + "「" + esc(e.text) + "」"; }).join("<br>") + '</p>' +
+      '<p>根拠（本文で青い部分）：<br>' + Q.evidence.map(function (e) { return "・" + lineLinks(lineLabel(e.s, e.e)) + "「" + esc(e.text) + "」"; }).join("<br>") + '</p>' +
       '<p><b>ポイント</b>　' + esc(Q.point) + '</p></div><div class="expl">';
     Q.choices.forEach(function (c, ci) {
       var pm = partMarks(qs, ci, c.parts.length);
@@ -712,7 +736,7 @@
         yours = "正解の選択肢に×をつけていたよ。本文の言いかえに注意。";
       }
       h += '<div class="choice-row' + (c.ok ? " right" : "") + '"><span class="kana">' + c.kana + '</span>' + verdict +
-        (yours ? '<div class="yours">' + yours + '</div>' : '') + '<div class="why">' + esc(c.why) + '</div></div>';
+        (yours ? '<div class="yours">' + yours + '</div>' : '') + '<div class="why">' + lineLinks(esc(c.why)) + '</div></div>';
     });
     return h + '</div><div class="btn-row"><button class="btn" data-act="qreset" data-no="' + Q.no + '">この問題をやり直す</button></div>';
   }
@@ -1266,6 +1290,7 @@
 
   view.addEventListener("click", function (e) {
     var el = e.target.closest("[data-act]");
+    if (el && el.dataset.act === "goline") { gotoLines(+el.dataset.s, +el.dataset.e); return; }
     if (el && el.dataset.act === "export") { exportRecords(); return; }
     if (el && el.dataset.act === "print") {
       // 学習の記録だけを印刷する

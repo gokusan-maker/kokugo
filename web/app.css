@@ -446,3 +446,8 @@ p { margin: 0 0 .8em; }
 .resume .lv-chip { background: #fff; color: var(--accent); }
 .resume i { font-style: normal; font-size: 20px; }
 @media (prefers-color-scheme: dark) { .resume, .resume:visited { color: #1b1a18; } .resume .lv-chip { background: #1b1a18; color: var(--accent); } }
+
+/* 解説から本文の行へ */
+.goline { border: 0; padding: 0 2px; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font: inherit; }
+@keyframes flashline { 0%, 60% { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: none; } }
+.ln.flash { animation: flashline 2.2s ease-out; }
