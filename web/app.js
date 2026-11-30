@@ -754,7 +754,7 @@
   }
 
   function partMarks(qs, ci, n) {
-    var a = qs.parts[ci] || [];
+    var a = (qs.parts && qs.parts[ci]) || [];   // 読みこんだ古い記録などで parts がなくても動くように
     while (a.length < n) a.push(0);
     return a;
   }
@@ -1007,7 +1007,37 @@
       if (by[k]) h += '<div>' + k + (k === "長文" ? "（設問）" : "") + '<b>' + Math.round(by[k].ok / by[k].n * 100) + '%</b>' + by[k].ok + ' / ' + by[k].n + '</div>';
     });
     h += '</div><p class="small">取り組んだ回：' + (names.length ? esc(names.join("、")) : "―") + '</p>';
+    h += weeklyAdvice(lv, log, week, by, nDays);
     return h + '<p class="muted small">この端末で答え合わせをした記録から集計しています（全レベル）。</p></section>';
+  }
+
+  // 週間レポートの「今週のおすすめ」：先週とのくらべ・苦手な×の種類・学習日数から1〜3行
+  function weeklyAdvice(lv, log, week, by, nDays) {
+    var t = new Date(), f2 = new Date(t), t2 = new Date(t);
+    f2.setDate(t.getDate() - 13); t2.setDate(t.getDate() - 7);
+    var prev = log.filter(function (x) { return x.d >= ymd(f2) && x.d <= ymd(t2); });
+    function rate(list, k) {
+      var ok = 0, n = 0;
+      list.forEach(function (x) { if (x.k === k) { ok += x.ok; n += x.n; } });
+      return n ? ok / n : null;
+    }
+    var tips = [];
+    ["漢字", "長文"].forEach(function (k) {
+      var a = rate(week, k), b = rate(prev, k);
+      if (a !== null && b !== null) {
+        var d = Math.round((a - b) * 100);
+        if (d >= 10) tips.push(k + "の正答率が先週より " + d + " ポイント上がりました。この調子です。");
+        else if (d <= -10) tips.push(k + "の正答率が先週より " + (-d) + " ポイント下がっています。" + (k === "漢字" ? "まちがい直しのページで、まちがえた漢字を書き直すのがおすすめです。" : "解説の「見落とした根拠」を本文で確かめる時間をとりましょう。"));
+      }
+    });
+    var S = typeStats(lv), worst = null, wn = 0;
+    D.types.forEach(function (ty) { var n = (S.fell[ty.code] || 0) + (S.missed[ty.code] || 0); if (n > wn) { wn = n; worst = ty; } });
+    if (worst && wn >= 2) tips.push("長文では「" + worst.code + " " + worst.name + "」の×にひっかかりやすいようです。" + worst.hint);
+    if (nDays <= 2) tips.push("この1週間の学習は " + nDays + " 日でした。1日10分でも、毎日続けると力がつきます。ホームの「今日のメニュー」から始めましょう。");
+    else if (nDays >= 5) tips.push("この1週間で " + nDays + " 日学習しました。よく続いています。");
+    if (by["長文"] && by["長文"].ok / by["長文"].n >= 0.8) tips.push("長文の正答率が高いので、次は発展レベルの長文にも挑戦してみましょう。");
+    if (!tips.length) return "";
+    return '<div class="advice"><b>今週のおすすめ</b><ul>' + tips.slice(0, 3).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ul></div>';
   }
 
   // ------------------------------------------------------------ 点数の推移グラフ

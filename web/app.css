@@ -581,3 +581,8 @@ p { margin: 0 0 .8em; }
 .ondoku-text { font-family: var(--mincho); font-size: 20px; line-height: 1.9; margin: 8px 0 12px; }
 .ondoku-miss { padding-left: 1.4em; font-size: 14px; }
 .ondoku-miss li { margin-bottom: 4px; }
+
+/* 今週のおすすめ */
+.advice { margin: 10px 0 6px; padding: 10px 12px; border-radius: 10px; background: var(--paper); border-left: 4px solid var(--accent); }
+.advice b { font-size: 14px; }
+.advice ul { margin: 4px 0 0; padding-left: 1.2em; font-size: 14px; }
