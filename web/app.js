@@ -263,7 +263,7 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      resumeBanner() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
+      resumeBanner() + renderGoal() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
       '<div class="how">' +
@@ -1525,6 +1525,76 @@
     return false;
   }
 
+  // ------------------------------------------------------------ 学習のめあて（1週間）
+
+  // めあては kokugo:v2:goal に { days, tests, chobun } で保存。週は月曜〜日曜
+  var GOAL_ITEMS = [
+    { k: "days", label: "学習する日", unit: "日", choices: [3, 4, 5, 6, 7] },
+    { k: "tests", label: "漢字・語句テスト", unit: "回", choices: [2, 4, 6, 8, 10] },
+    { k: "chobun", label: "長文の設問", unit: "問", choices: [3, 6, 9, 12, 15] }
+  ];
+  var goalEditing = false;
+
+  function getGoal() { try { return JSON.parse(localStorage.getItem("kokugo:v2:goal")); } catch (e) { return null; } }
+
+  function weekRange() {
+    var t = new Date(), mon = new Date(t); mon.setDate(t.getDate() - ((t.getDay() + 6) % 7));
+    var sun = new Date(mon); sun.setDate(mon.getDate() + 6);
+    return { from: ymd(mon), to: ymd(sun), mon: mon, sun: sun };
+  }
+
+  function weekProgress() {
+    var w = weekRange(), days = studyDays(), log;
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    var inWeek = log.filter(function (x) { return x.d >= w.from && x.d <= w.to; });
+    return {
+      days: Object.keys(days).filter(function (d) { return d >= w.from && d <= w.to; }).length,
+      tests: inWeek.filter(function (x) { return x.k === "漢字" || x.k === "語句"; }).length,
+      chobun: inWeek.filter(function (x) { return x.k === "長文"; }).length
+    };
+  }
+
+  function renderGoal() {
+    var g = getGoal(), w = weekRange();
+    if (!g || goalEditing) {
+      if (!g && !goalEditing) {
+        return '<div class="goal-box goal-empty"><span>今週のめあてを決めよう（例：5日学習・長文9問）</span><button class="btn small" data-act="goal-edit">めあてを決める</button></div>';
+      }
+      var cur = g || { days: 5, tests: 4, chobun: 9 };
+      return '<section class="goal-box"><b>今週のめあて</b><div class="goal-form">' + GOAL_ITEMS.map(function (it) {
+        return '<label>' + it.label + ' <select data-goal="' + it.k + '">' + it.choices.map(function (c) {
+          return '<option value="' + c + '"' + (cur[it.k] === c ? " selected" : "") + '>' + c + it.unit + '</option>';
+        }).join("") + '</select></label>';
+      }).join("") + '</div><div class="btn-row"><button class="btn primary small" data-act="goal-save">決める</button>' +
+        (g ? '<button class="btn small" data-act="goal-cancel">やめる</button><button class="btn small" data-act="goal-clear">めあてを消す</button>' : '<button class="btn small" data-act="goal-cancel">やめる</button>') + '</div></section>';
+    }
+    var pr = weekProgress(), all = true;
+    var h = '<section class="goal-box"><div class="goal-head"><b>今週のめあて</b><span class="muted small">' + (w.mon.getMonth() + 1) + '/' + w.mon.getDate() + '〜' + (w.sun.getMonth() + 1) + '/' + w.sun.getDate() + '</span>' +
+      '<button class="btn small" data-act="goal-edit">変える</button></div>';
+    GOAL_ITEMS.forEach(function (it) {
+      var v = pr[it.k], t = g[it.k], ok = v >= t;
+      if (!ok) all = false;
+      h += '<div class="goal-row' + (ok ? " ok" : "") + '"><span>' + it.label + '</span><span class="goal-bar"><i style="width:' + Math.min(100, Math.round(v / t * 100)) + '%"></i></span>' +
+        '<span class="goal-num">' + v + ' / ' + t + it.unit + (ok ? ' ✓' : '') + '</span></div>';
+    });
+    if (all) h += '<p class="goal-done">今週のめあてを全部たっせいしました！</p>';
+    return h + '</section>';
+  }
+
+  function goalClick(el) {
+    var act = el.dataset.act;
+    if (act === "goal-edit") { goalEditing = true; render(); return true; }
+    if (act === "goal-cancel") { goalEditing = false; render(); return true; }
+    if (act === "goal-clear") { try { localStorage.removeItem("kokugo:v2:goal"); } catch (e) { /* 続ける */ } goalEditing = false; render(); return true; }
+    if (act === "goal-save") {
+      var g = {};
+      GOAL_ITEMS.forEach(function (it) { g[it.k] = +view.querySelector('[data-goal="' + it.k + '"]').value; });
+      try { localStorage.setItem("kokugo:v2:goal", JSON.stringify(g)); } catch (e) { /* 続ける */ }
+      goalEditing = false; render(); toast("今週のめあてを決めました"); return true;
+    }
+    return false;
+  }
+
   // ------------------------------------------------------------ ごほうびバッジ
 
   // これまでの記録から毎回計算する（バッジ用の記録は「見たことがある」一覧だけ）
@@ -1873,6 +1943,7 @@
 
   view.addEventListener("click", function (e) {
     var el = e.target.closest("[data-act]");
+    if (el && /^goal-/.test(el.dataset.act) && goalClick(el)) return;
     if (el && el.dataset.act === "class-clear") { classFiles = []; render(); return; }
     if (el && el.dataset.act === "showmean") {
       el.nextElementSibling.hidden = false;
