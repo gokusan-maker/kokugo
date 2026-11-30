@@ -157,7 +157,26 @@
 
   function isRight(it, ans) {
     var a = norm(ans);
-    return !!a && it.accept.some(function (x) { return norm(x) === a; });
+    if (!a) return false;
+    if (it.accept.some(function (x) { return norm(x) === a; })) return true;
+    // 送りがなのゆるい判定：漢字で答える問題で、傍線部のあとの送りがな（ひらがな）まで書いた答えも正解にする
+    //   例）「サ」める → 答え「覚」。「覚める」「覚め」も○
+    var after = okuri(it);
+    return !!after && it.accept.some(function (x) {
+      var k = norm(x);
+      if (!/[一-龯々]/.test(k) || a.indexOf(k) !== 0) return false;
+      var rest = a.slice(k.length);
+      return rest.length > 0 && after.indexOf(rest) === 0;
+    });
+  }
+
+  // 傍線部のすぐあとに続くひらがな（送りがなの候補）
+  function okuri(it) {
+    var i = -1;
+    it.q.forEach(function (g, j) { if (g.u && i < 0) i = j; });
+    if (i < 0 || !it.q[i + 1]) return "";
+    var m = it.q[i + 1].t.match(/^[ぁ-ゖー]+/);
+    return m ? m[0] : "";
   }
 
   function testScore(L, st, kind) {
