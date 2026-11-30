@@ -622,7 +622,65 @@
 
   function renderRead(L) {
     return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' +
-      renderTTS() + renderPassage(L.passage, {});
+      renderTTS() + renderOndoku(L) + renderPassage(L.passage, {});
+  }
+
+  // ------------------------------------------------------------ 音読チェック（1文ずつ「読めた／つかえた」）
+
+  // 結果は kokugo:v2:ondoku に { "<回のキー>": { d: 日付, n: 文の数, miss: [つかえた文の番号] } } で保存
+  var ondoku = null;   // { key, pos, miss: [] }
+
+  function ondokuSaved() { try { return JSON.parse(localStorage.getItem("kokugo:v2:ondoku")) || {}; } catch (e) { return {}; } }
+
+  function passageSentences(P) {
+    // 読み上げと同じ区切り。行のかわりに本文データから作る（画面を描く前でも使える）
+    var fake = P.lines.map(function (line, i) { return { textContent: line.map(function (g) { return g.t; }).join(""), no: i + 1 }; });
+    return ttsChunks(fake).map(function (c) { return { text: c.text.replace(/[\s　]/g, ""), lines: c.lines.map(function (x) { return x.no; }) }; });
+  }
+
+  function renderOndoku(L) {
+    var k = key(L), last = ondokuSaved()[k];
+    if (!ondoku || ondoku.key !== k) {
+      return '<div class="ondoku-start btn-row"><button class="btn small" data-act="ondoku-start">🎤 音読チェックをする</button>' +
+        (last ? '<span class="muted small">前回（' + esc(last.d) + '）：' + last.n + '文中 つかえた文 ' + last.miss.length + '</span>' : '<span class="muted small">1文ずつ声に出して読み、「読めた／つかえた」をつけます。</span>') + '</div>';
+    }
+    var S = passageSentences(L.passage);
+    if (ondoku.pos >= S.length) {
+      var h = '<div class="panel ondoku"><h3>音読チェックの結果</h3><p><b>' + S.length + '文中 ' + (S.length - ondoku.miss.length) + '文</b> をすらすら読めました。</p>';
+      if (ondoku.miss.length) {
+        h += '<p class="small">つかえた文（もう一度読んでみよう）：</p><ol class="ondoku-miss">' + ondoku.miss.map(function (i) {
+          return '<li><button class="goline" data-act="goline" data-s="' + S[i].lines[0] + '" data-e="' + S[i].lines[S[i].lines.length - 1] + '">' + lineLabel(S[i].lines[0], S[i].lines[S[i].lines.length - 1]) + '</button>　' + esc(S[i].text) + '</li>';
+        }).join("") + '</ol>';
+      }
+      return h + '<div class="btn-row"><button class="btn small" data-act="ondoku-start">もう一度</button><button class="btn small" data-act="ondoku-close">とじる</button></div></div>';
+    }
+    var cur = S[ondoku.pos];
+    return '<div class="panel ondoku"><div class="muted small">音読チェック　' + (ondoku.pos + 1) + ' / ' + S.length + '文　（' + lineLabel(cur.lines[0], cur.lines[cur.lines.length - 1]) + '）</div>' +
+      '<p class="ondoku-text">' + esc(cur.text) + '</p>' +
+      '<div class="btn-row"><button class="btn primary" data-act="ondoku-ok">○ 読めた</button><button class="btn" data-act="ondoku-ng">△ つかえた</button>' +
+      '<button class="btn small" data-act="ondoku-close">やめる</button></div></div>';
+  }
+
+  function ondokuClick(el, L) {
+    var act = el.dataset.act, k = key(L);
+    if (act === "ondoku-start") { ondoku = { key: k, pos: 0, miss: [] }; render(); return true; }
+    if (act === "ondoku-close") { ondoku = null; render(); return true; }
+    if ((act === "ondoku-ok" || act === "ondoku-ng") && ondoku) {
+      if (act === "ondoku-ng") ondoku.miss.push(ondoku.pos);
+      ondoku.pos++;
+      var S = passageSentences(L.passage);
+      if (ondoku.pos >= S.length) {
+        var all = ondokuSaved();
+        all[k] = { d: ymd(new Date()), n: S.length, miss: ondoku.miss };
+        try { localStorage.setItem("kokugo:v2:ondoku", JSON.stringify(all)); } catch (e) { /* 保存できなくても続ける */ }
+        markStudied();
+      }
+      render();
+      // 読んでいる文の行を本文で光らせる
+      if (ondoku.pos < S.length) gotoLines(S[ondoku.pos].lines[0], S[ondoku.pos].lines[S[ondoku.pos].lines.length - 1]);
+      return true;
+    }
+    return false;
   }
 
   // ------------------------------------------------------------ 長文の読み上げ（端末の音声読み上げ）
@@ -2035,6 +2093,7 @@
     }
     var L = current();
     if (!el || !L) return;
+    if (/^ondoku-/.test(el.dataset.act) && ondokuClick(el, L)) return;
     var act = el.dataset.act, st = load(L), d = el.dataset, qs;
     var P = L.passage;
 
