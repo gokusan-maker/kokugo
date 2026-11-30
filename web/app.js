@@ -622,8 +622,48 @@
 
   function renderRead(L) {
     return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' +
-      renderTTS() + renderOndoku(L) + renderPassage(L.passage, {});
+      renderTTS() + renderOndoku(L) + renderPassage(L.passage, {}) + renderMemo(L);
   }
+
+  // ------------------------------------------------------------ 長文の要約メモ（段落ごとに一言）
+
+  // 段落：行の頭が全角スペースか「」で始まる行から、次の段落の前まで
+  function paragraphs(P) {
+    var out = [];
+    P.lines.forEach(function (line, i) {
+      var t = line.map(function (g) { return g.t; }).join("");
+      if (i === 0 || /^[　「『]/.test(t)) out.push({ s: i + 1, e: i + 1, head: t.replace(/^[　\s]+/, "") });
+      else out[out.length - 1].e = i + 1;
+    });
+    return out;
+  }
+
+  function memoKey(L) { return "kokugo:v2:memo:" + key(L).replace(/^kokugo:v2:/, ""); }
+  function loadMemo(L) { try { return JSON.parse(localStorage.getItem(memoKey(L))) || { p: [], all: "" }; } catch (e) { return { p: [], all: "" }; } }
+
+  function renderMemo(L) {
+    var M = loadMemo(L), paras = paragraphs(L.passage);
+    var h = '<details class="panel memo"' + (M.all || M.p.some(Boolean) ? " open" : "") + '><summary><b>要約メモ</b><span class="muted small">　段落ごとに、何が書いてあるかを一言でまとめよう</span></summary><ol class="memo-list">';
+    paras.forEach(function (pa, i) {
+      h += '<li><div class="memo-head"><button class="goline" data-act="goline" data-s="' + pa.s + '" data-e="' + pa.e + '">' + lineLabel(pa.s, pa.e) + '</button>' +
+        '<span class="muted small">' + esc(pa.head.slice(0, 18)) + (pa.head.length > 18 ? "…" : "") + '</span></div>' +
+        '<input type="text" class="memo-in" data-memo="' + i + '" aria-label="第' + (i + 1) + '段落のメモ" value="' + esc(M.p[i] || "") + '" placeholder="例：〜について書いている"></li>';
+    });
+    h += '</ol><label class="memo-all">全体の要約（筆者がいちばん言いたいこと・話の中心）<textarea data-memo="all" rows="3">' + esc(M.all || "") + '</textarea></label>' +
+      '<div class="btn-row"><button class="btn small" data-act="memo-print">メモを印刷する</button><span class="muted small">書いたメモはこの端末に自動で保存されます。</span></div>' +
+      '<section class="memo-print" aria-hidden="true"><h1>要約メモ　' + esc(L.levelName + " " + noLabel(L) + "　" + L.passage.kind + "「" + L.passage.title + "」") + '</h1><ol>' +
+      paras.map(function (pa, i) { return '<li><b>' + lineLabel(pa.s, pa.e) + '</b>　' + esc(M.p[i] || "") + '</li>'; }).join("") +
+      '</ol><p><b>全体の要約</b><br>' + esc(M.all || "").replace(/\n/g, "<br>") + '</p></section></details>';
+    return h;
+  }
+
+  view.addEventListener("input", function (e) {
+    var t = e.target, L = current();
+    if (!L || !t.dataset || t.dataset.memo === undefined) return;
+    var M = loadMemo(L);
+    if (t.dataset.memo === "all") M.all = t.value; else M.p[+t.dataset.memo] = t.value;
+    try { localStorage.setItem(memoKey(L), JSON.stringify(M)); } catch (err) { /* 保存できなくても続ける */ }
+  });
 
   // ------------------------------------------------------------ 音読チェック（1文ずつ「読めた／つかえた」）
 
@@ -2124,6 +2164,13 @@
     var L = current();
     if (!el || !L) return;
     if (/^ondoku-/.test(el.dataset.act) && ondokuClick(el, L)) return;
+    if (el.dataset.act === "memo-print") {
+      render();   // 入力した内容を印刷用の欄に反映するため描き直す
+      document.body.classList.add("printing-memo");
+      window.print();
+      document.body.classList.remove("printing-memo");
+      return;
+    }
     var act = el.dataset.act, st = load(L), d = el.dataset, qs;
     var P = L.passage;
 

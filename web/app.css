@@ -586,3 +586,17 @@ p { margin: 0 0 .8em; }
 .advice { margin: 10px 0 6px; padding: 10px 12px; border-radius: 10px; background: var(--paper); border-left: 4px solid var(--accent); }
 .advice b { font-size: 14px; }
 .advice ul { margin: 4px 0 0; padding-left: 1.2em; font-size: 14px; }
+
+/* 要約メモ */
+.memo summary { cursor: pointer; }
+.memo-list { padding-left: 1.6em; display: grid; gap: 8px; margin: 10px 0; }
+.memo-head { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
+.memo-in, .memo-all textarea { width: 100%; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; }
+.memo-all { display: block; font-size: 14px; margin-bottom: 8px; }
+.memo-print { display: none; }
+@media print {
+  body.printing-memo main * { visibility: hidden; }
+  body.printing-memo .memo-print, body.printing-memo .memo-print * { visibility: visible; }
+  body.printing-memo .memo-print { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; }
+  .memo-print h1 { font-size: 15pt; } .memo-print li { margin-bottom: 6pt; }
+}
