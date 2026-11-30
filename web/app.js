@@ -589,6 +589,11 @@
       var cls = "ln";
       if (win && no >= win[0] && no <= win[1]) cls += " win";
       if (marks.indexOf(no) >= 0) cls += " mark";
+      if (opt.evLines) {
+        // 答え合わせのあと：印と正解の根拠のくらべ（重なった行／見落とした根拠の行）
+        if (opt.evLines[no] && marks.indexOf(no) >= 0) cls += " hit";
+        else if (opt.evLines[no]) cls += " missev";
+      }
       h += '<div class="' + cls + '" data-act="line" data-no="' + no + '">' + (no % 5 === 0 ? '<span class="no">' + no + '</span>' : '');
       line.forEach(function (seg) {
         var c = [], label = "";
@@ -609,7 +614,8 @@
     if (opt.legend) {
       h += '<div class="legend"><span><i style="background:var(--win)"></i>前後10行の範囲</span>' +
         '<span><i style="background:var(--mark)"></i>あなたが印をつけた行</span>' +
-        (show.length ? '<span><i style="background:var(--ev)"></i>正解の根拠</span>' : '') + '</div>';
+        (show.length ? '<span><i style="background:var(--ev)"></i>正解の根拠</span>' : '') +
+        (opt.evLines ? '<span><i class="lg-hit"></i>印と根拠が重なった行</span><span><i class="lg-miss"></i>見落とした根拠の行</span>' : '') + '</div>';
     }
     return h + '</div>';
   }
@@ -728,6 +734,7 @@
     var circ = CIRCLED[no];
 
     var h = renderPassage(P, { active: no, window: showWin ? Q.window : null, marks: qs.marks, evidence: ev, legend: true,
+      evLines: qs.graded ? evidenceLines(Q) : null,
       note: "行をタップすると印をつけられます。" });
     h += '<div class="panel ws"><h2>問' + Q.kanji + '　' + esc(Q.kind) + '</h2><p>' + esc(Q.prompt) + '</p><div class="choices-read">';
     Q.choices.forEach(function (c) { h += '<p><b>' + c.kana + '</b>　' + esc(c.parts.join("")) + '</p>'; });
@@ -835,6 +842,19 @@
     return h + msg;
   }
 
+  // 自分の印と正解の根拠のくらべ（解説の上に出す）
+  function evidenceCompare(Q, qs) {
+    var ev = evidenceLines(Q), hit = [], extra = [], miss = {};
+    Object.keys(ev).forEach(function (n) { miss[n] = true; });
+    qs.marks.forEach(function (n) { if (ev[n]) { hit.push(n); delete miss[n]; } else extra.push(n); });
+    if (!qs.marks.length) return '<p class="small cmp">根拠の行に印をつけていませんでした。根拠は ' + lineLinks(rangesText(ev)) + ' です。次は印をつけてから選ぼう。</p>';
+    var h = '<p class="small cmp">あなたの印：' + qs.marks.length + '行のうち、根拠と重なったのは <b>' + hit.length + '行</b>。';
+    if (Object.keys(miss).length) h += '見落とした根拠：' + lineLinks(rangesText(miss)) + '。';
+    if (extra.length) h += '根拠ではない行への印：' + extra.length + '行。';
+    if (hit.length && !Object.keys(miss).length) h += 'ばっちりです！';
+    return h + '</p>';
+  }
+
   function rangesText(lines) {
     // { 12: true, 13: true, 20: true } → 「12〜13行目、20行目」
     var ns = Object.keys(lines).map(Number).sort(function (a, b) { return a - b; }), out = [], i = 0;
@@ -880,6 +900,7 @@
     var right = qs.pick === Q.answer;
     var h = '<div class="result-box ' + (right ? "ok" : "ng") + '"><div class="big">' + (right ? "○ 正解！" : "× ざんねん") + '　答えは ' + Q.answer + '</div>' +
       (Q.usedTime != null ? '<p class="small">この問題にかかった時間：<b>' + mmss(Q.usedTime) + '</b></p>' : '') +
+      evidenceCompare(Q, qs) +
       '<p>範囲：' + Q.window[0] + '〜' + Q.window[1] + '行目（本文で黄色の部分）</p>' +
       '<p>根拠（本文で青い部分）：<br>' + Q.evidence.map(function (e) { return "・" + lineLinks(lineLabel(e.s, e.e)) + "「" + esc(e.text) + "」"; }).join("<br>") + '</p>' +
       '<p><b>ポイント</b>　' + esc(Q.point) + '</p></div><div class="expl">';
