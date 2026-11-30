@@ -208,6 +208,8 @@
     if (m) return { page: "lesson", level: "kiso", n: +m[1], step: m[2] };
     m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today))?/);
     if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : m[2] === "today" ? "today" : +m[2] };
+    m = location.hash.match(/^#\/quiz\/([a-z]+)/);
+    if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
     m = location.hash.match(/^#\/review\/([a-z]+)/);
@@ -232,6 +234,8 @@
       view.innerHTML = renderHome(levelOf(r.level));
     } else if (r.page === "teachers") {
       view.innerHTML = renderTeachers(levelOf(r.level));
+    } else if (r.page === "quiz") {
+      view.innerHTML = renderQuiz(levelOf(r.level));
     } else if (r.page === "class") {
       view.innerHTML = renderClass(levelOf(r.level));
     } else if (r.page === "cards") {
@@ -920,7 +924,7 @@
       return L ? L.levelName + " " + noLabel(L) : "";
     }).filter(Boolean);
     h += '<div class="scores"><div>学習した日<b>' + nDays + '</b>/ 7日</div><div>答え合わせ<b>' + week.length + '</b>回</div>';
-    ["漢字", "語句", "長文", "直し"].forEach(function (k) {
+    ["漢字", "語句", "長文", "直し", "クイズ"].forEach(function (k) {
       if (by[k]) h += '<div>' + k + (k === "長文" ? "（設問）" : "") + '<b>' + Math.round(by[k].ok / by[k].n * 100) + '%</b>' + by[k].ok + ' / ' + by[k].n + '</div>';
     });
     h += '</div><p class="small">取り組んだ回：' + (names.length ? esc(names.join("、")) : "―") + '</p>';
@@ -1303,6 +1307,7 @@
       var td = todayDeck(lv, decks, known), tdLeft = td.cards.filter(function (c) { return !known[c.id]; }).length;
       h += '<a class="deck today-deck" href="#/cards/' + lv.key + '/today"><b>今日の10枚</b><span>' +
         (tdLeft ? 'のこり ' + tdLeft + ' 枚' : '今日の10枚はぜんぶ覚えました！') + '</span></a>';
+      h += '<a class="deck today-deck quiz-deck" href="#/quiz/' + lv.key + '"><b>意味クイズ（4択）</b><span>ことわざ・慣用句・四字熟語・故事成語の意味を4つから選ぶ（10問）</span></a>';
       h += '<div class="deck-list">';
       decks.forEach(function (d, i) {
         var k = d.cards.filter(function (c) { return known[c.id]; }).length;
@@ -1372,6 +1377,88 @@
       h += '</div></div>';
     }
     return h + '</section>';
+  }
+
+  // ------------------------------------------------------------ 意味クイズ（4択）
+
+  // 語句（意味がついているもの）から10問。まちがえた語は kokugo:v2:quizmiss:<レベル> に残し、次の回で先に出す
+  var quiz = null;
+
+  function phraseOf(it) {
+    var q = it.q.map(function (g) { return g.t; }).join("");
+    if (/（[\s　]*）/.test(q)) return q.replace(/（[\s　]*）/, it.a);
+    if (/□/.test(q)) return it.a;
+    return q;
+  }
+
+  function quizMiss(lv) { try { return JSON.parse(localStorage.getItem("kokugo:v2:quizmiss:" + lv.key)) || []; } catch (e) { return []; } }
+  function saveQuizMiss(lv, m) { try { localStorage.setItem("kokugo:v2:quizmiss:" + lv.key, JSON.stringify(m)); } catch (e) { /* 保存できなくても続ける */ } }
+
+  function newQuiz(lv) {
+    var pool = [];
+    cardDecks(lv).forEach(function (d) { d.cards.forEach(function (c) { if (c.it.mean) pool.push({ id: c.id, phrase: phraseOf(c.it), mean: c.it.mean, deck: d.name }); }); });
+    if (pool.length < 4) return null;
+    var miss = quizMiss(lv), first = pool.filter(function (x) { return miss.indexOf(x.id) >= 0; });
+    var rest = shuffle(pool.filter(function (x) { return miss.indexOf(x.id) < 0; }));
+    var qs = shuffle(first).concat(rest).slice(0, 10).map(function (x) {
+      var others = shuffle(pool.filter(function (y) { return y.mean !== x.mean && y.deck === x.deck; }));
+      if (others.length < 3) others = others.concat(shuffle(pool.filter(function (y) { return y.mean !== x.mean && y.deck !== x.deck; })));
+      return { x: x, opts: shuffle([x.mean].concat(others.slice(0, 3).map(function (y) { return y.mean; }))), pick: null };
+    });
+    return { lv: lv.key, qs: qs, pos: 0, fromMiss: first.length };
+  }
+
+  function renderQuiz(lv) {
+    if (!quiz || quiz.lv !== lv.key) quiz = newQuiz(lv);
+    var h = '<section class="hero"><h1>意味クイズ（' + esc(lv.name) + '）</h1>' +
+      '<p class="muted">ことばの意味を、4つの中から選ぼう。まちがえたことばは、次のクイズで先に出ます。</p></section>';
+    if (!quiz) return h + '<p class="muted">意味つきのことばがまだありません。</p>';
+    if (quiz.pos >= quiz.qs.length) {
+      var ok = quiz.qs.filter(function (q) { return q.pick === q.x.mean; }).length;
+      h += '<div class="panel"><h2>結果　' + ok + ' / ' + quiz.qs.length + '</h2><ul class="quiz-review">';
+      quiz.qs.forEach(function (q) {
+        var right = q.pick === q.x.mean;
+        h += '<li class="' + (right ? "ok" : "ng") + '"><b>' + (right ? "○" : "×") + ' ' + esc(q.x.phrase) + '</b><span>' + esc(q.x.mean) + '</span></li>';
+      });
+      h += '</ul><div class="btn-row"><button class="btn primary" data-act="quiz-new">もう一度（新しい10問）</button></div></div>';
+      return h + '<div class="pager"><a class="btn" href="#/cards/' + lv.key + '">← 暗記カードへ</a></div>';
+    }
+    var q = quiz.qs[quiz.pos], answered = q.pick !== null;
+    h += '<div class="quiz-head muted small">' + (quiz.pos + 1) + ' / ' + quiz.qs.length + '問　' + esc(q.x.deck) + (quiz.pos < quiz.fromMiss ? '　<span class="tag-miss">前にまちがえた</span>' : '') + '</div>' +
+      '<div class="quiz-phrase">' + esc(q.x.phrase) + '</div><div class="quiz-opts">';
+    q.opts.forEach(function (o, i) {
+      var cls = !answered ? "" : o === q.x.mean ? " right" : o === q.pick ? " wrong" : "";
+      h += '<button class="quiz-opt' + cls + '" data-act="quiz-pick" data-i="' + i + '"' + (answered ? " disabled" : "") + '><b>' + "アイウエ"[i] + '</b>' + esc(o) + '</button>';
+    });
+    h += '</div>';
+    if (answered) {
+      h += '<p class="quiz-msg ' + (q.pick === q.x.mean ? "ok" : "ng") + '">' + (q.pick === q.x.mean ? "○ 正解！" : "× 正しい意味は「" + esc(q.x.mean) + "」") + '</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="quiz-next">' + (quiz.pos + 1 < quiz.qs.length ? "次の問題 →" : "結果を見る") + '</button></div>';
+    }
+    return h + '<div class="pager"><a class="btn" href="#/cards/' + lv.key + '">← 暗記カードへ</a></div>';
+  }
+
+  function quizClick(el, r) {
+    var lv = levelOf(r.level), act = el.dataset.act;
+    if (act === "quiz-pick" && quiz) {
+      var q = quiz.qs[quiz.pos];
+      if (q.pick !== null) return true;
+      q.pick = q.opts[+el.dataset.i];
+      var miss = quizMiss(lv), i = miss.indexOf(q.x.id);
+      if (q.pick === q.x.mean) { if (i >= 0) miss.splice(i, 1); } else if (i < 0) miss.push(q.x.id);
+      saveQuizMiss(lv, miss.slice(-200));
+      render(); return true;
+    }
+    if (act === "quiz-next" && quiz) {
+      quiz.pos++;
+      if (quiz.pos >= quiz.qs.length) {
+        markStudied();
+        logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: quiz.qs.filter(function (x) { return x.pick === x.x.mean; }).length, n: quiz.qs.length });
+      }
+      render(); return true;
+    }
+    if (act === "quiz-new") { quiz = newQuiz(lv); render(); return true; }
+    return false;
   }
 
   function cardOpt() {
@@ -1721,6 +1808,7 @@
     }
     var rr = route();
     if (el && rr.page === "cards" && cardsClick(el, rr)) return;
+    if (el && rr.page === "quiz" && quizClick(el, rr)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
       if (el.dataset.act === "rprint") {
@@ -1842,6 +1930,11 @@
 
   document.addEventListener("keydown", function (e) {
     var r = route();
+    if (r.page === "quiz" && /^[1-4]$/.test(e.key)) {
+      var qb = view.querySelectorAll('[data-act="quiz-pick"]:not([disabled])')[+e.key - 1];
+      if (qb) { e.preventDefault(); qb.click(); }
+      return;
+    }
     if (r.page !== "lesson" || r.step[0] !== "q" || e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target;
     if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;   // 入力中は使わない
