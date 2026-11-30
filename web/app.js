@@ -263,7 +263,7 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      resumeBanner() + renderGoal() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
+      resumeBanner() + renderTodayMenu(lv) + renderGoal() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
       '<div class="how">' +
@@ -1523,6 +1523,40 @@
       saveKnown(lv, k2); cardState.key = null; render(); return true;
     }
     return false;
+  }
+
+  // ------------------------------------------------------------ 今日のメニュー
+
+  function renderTodayMenu(lv) {
+    var today = ymd(new Date()), log;
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    var todayLog = log.filter(function (x) { return x.d === today; });
+    var rows = [];
+    // 1. 授業：まだ終わっていない最初の回
+    var next = null;
+    lv.lessons.forEach(function (L) { if (!next && !dayDone(L)) next = L; });
+    var lessonDone = todayLog.some(function (x) { return x.lv === lv.key && x.no; });
+    if (next) rows.push({ done: lessonDone, html: '<a href="' + path(next, resumeStep(next, load(next))) + '">' + noLabel(next) + '「' + esc(next.passage.title) + '」を進める</a>' });
+    // 2. 今日の10枚
+    var decks = cardDecks(lv), known = loadKnown(lv), td = todayDeck(lv, decks, known);
+    var tdLeft = td.cards.filter(function (c) { return !known[c.id]; }).length;
+    if (td.cards.length) rows.push({ done: !tdLeft, html: '<a href="#/cards/' + lv.key + '/today">暗記カード 今日の10枚</a>' + (tdLeft ? '（のこり' + tdLeft + '枚）' : '') });
+    // 3. まちがい直し
+    var M = mistakes(lv), R = loadReview(lv);
+    var left = M.items.filter(function (x) { return !R.done[x.id]; }).length + M.qs.length;
+    if (left) rows.push({ done: false, html: '<a href="#/review/' + lv.key + '">まちがい直し</a>（のこり' + left + '問）' });
+    // 4. めあて
+    var g = getGoal();
+    if (g) {
+      var pr = weekProgress(), need = [];
+      GOAL_ITEMS.forEach(function (it) { if (pr[it.k] < g[it.k]) need.push(it.label + "あと" + (g[it.k] - pr[it.k]) + it.unit); });
+      rows.push({ done: !need.length, html: '今週のめあて' + (need.length ? '：' + esc(need.join("・")) : '：たっせい！') });
+    }
+    if (!rows.length) return "";
+    var n = rows.filter(function (r) { return r.done; }).length;
+    return '<section class="today-menu" aria-label="今日のメニュー"><div class="tm-head"><b>今日のメニュー</b><span class="muted small">' + n + ' / ' + rows.length + ' できた</span></div><ul>' +
+      rows.map(function (r) { return '<li class="' + (r.done ? "done" : "") + '"><span class="tm-check" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span>' + r.html + '</span></li>'; }).join("") +
+      '</ul></section>';
   }
 
   // ------------------------------------------------------------ 学習のめあて（1週間）
