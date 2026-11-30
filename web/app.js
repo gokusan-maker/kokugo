@@ -1125,6 +1125,7 @@
       '<div class="btn-row" style="margin-bottom:10px">' +
       dl(D2.zip.student.file, D2.zip.student.download, "まとめてダウンロード（生徒用 ZIP）", "btn primary") +
       dl(D2.zip.full.file, D2.zip.full.download, "まとめてダウンロード（解答つき ZIP）", "btn") + '</div>' +
+      renderRangeDl(lv) +
       '<div class="table-wrap"><table class="dl-table"><thead><tr><th>' + (lv.unit || '回') + '</th><th>長文</th><th>語句テスト</th><th>PDF</th></tr></thead><tbody>';
     lv.lessons.forEach(function (L) {
       h += '<tr><td>' + noLabel(L) + '</td><td>' + esc(L.passage.kind) + '「' + esc(L.passage.title) + '」' +
@@ -1712,6 +1713,71 @@
       'ブラウザの記録は、消えてしまうことがあります。先生・保護者ページの「記録をファイルに保存」で残しておけます。</span></a>';
   }
 
+  // ------------------------------------------------------------ 範囲を選んでまとめてダウンロード（ブラウザの中で ZIP を作る）
+
+  function renderRangeDl(lv) {
+    var u = lv.unit || "回", opts = lv.lessons.map(function (L) { return '<option value="' + L.no + '">第' + L.no + u + '</option>'; }).join("");
+    return '<div class="range-dl"><b>範囲を選んでダウンロード</b>' +
+      '<label><select data-rf="from">' + opts + '</select></label>〜' +
+      '<label><select data-rf="to">' + opts.replace('value="' + Math.min(lv.lessons.length, 5) + '"', 'value="' + Math.min(lv.lessons.length, 5) + '" selected') + '</select></label>' +
+      '<label><select data-rf="kind"><option value="student">生徒用</option><option value="full">解答つき</option></select></label>' +
+      '<button class="btn small" data-act="range-dl" data-level="' + lv.key + '">ZIPでダウンロード</button>' +
+      '<span class="muted small range-msg"></span></div>';
+  }
+
+  // CRC32（ZIP に必要）
+  var CRC_TABLE = (function () {
+    var t = [], c;
+    for (var n = 0; n < 256; n++) { c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
+    return t;
+  })();
+  function crc32(u8) { var c = 0xFFFFFFFF; for (var i = 0; i < u8.length; i++) c = CRC_TABLE[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+
+  // 圧縮しない ZIP（PDF はすでに圧縮されているので十分）。ファイル名は UTF-8
+  function makeZip(files) {
+    var enc = new TextEncoder(), parts = [], central = [], offset = 0;
+    function u16(v) { return [v & 255, (v >>> 8) & 255]; }
+    function u32(v) { return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; }
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
+      var head = [].concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(size), u32(size), u16(name.length), u16(0));
+      parts.push(new Uint8Array(head), name, f.data);
+      central.push(new Uint8Array([].concat(u32(0x02014b50), u16(20), u16(20), u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(size), u32(size),
+        u16(name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(offset))), name);
+      offset += head.length + name.length + size;
+    });
+    var cSize = central.reduce(function (n, x) { return n + x.length; }, 0);
+    var end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0), u16(files.length), u16(files.length), u32(cSize), u32(offset), u16(0)));
+    return new Blob(parts.concat(central, [end]), { type: "application/zip" });
+  }
+
+  function rangeDownload(el) {
+    var box = el.closest(".range-dl"), lv = levelOf(el.dataset.level), msg = box.querySelector(".range-msg");
+    var a = +box.querySelector('[data-rf="from"]').value, b = +box.querySelector('[data-rf="to"]').value, kind = box.querySelector('[data-rf="kind"]').value;
+    if (a > b) { var t = a; a = b; b = t; }
+    var list = lv.lessons.filter(function (L) { return L.no >= a && L.no <= b; });
+    if (location.protocol === "file:") { msg.textContent = "この機能は、公開したサイト（https）で使えます。"; return; }
+    el.disabled = true;
+    var done = 0, files = [];
+    msg.textContent = "準備中… 0 / " + list.length;
+    Promise.all(list.map(function (L) {
+      return fetch(L.pdf[kind]).then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(function (buf) {
+        files.push({ no: L.no, name: L.download[kind], data: new Uint8Array(buf) });
+        msg.textContent = "準備中… " + (++done) + " / " + list.length;
+      });
+    })).then(function () {
+      files.sort(function (x, y) { return x.no - y.no; });
+      var link = document.createElement("a");
+      link.href = URL.createObjectURL(makeZip(files));
+      link.download = "kokugo-" + lv.key + "-" + a + "-" + b + "-" + kind + ".zip";
+      document.body.appendChild(link); link.click();
+      setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 2000);
+      msg.textContent = "第" + a + "〜" + b + (lv.unit || "回") + "（" + files.length + "ファイル）をダウンロードしました。";
+    }).catch(function () {
+      msg.textContent = "ダウンロードに失敗しました。通信を確かめて、もう一度ためしてください。";
+    }).then(function () { el.disabled = false; });
+  }
+
   // ------------------------------------------------------------ 記録の書き出し・読みこみ
 
   var PREFIX = "kokugo:";
@@ -1820,6 +1886,7 @@
     }
     if (el && el.dataset.act === "goline") { gotoLines(+el.dataset.s, +el.dataset.e); return; }
     if (el && el.dataset.act === "export") { exportRecords(); return; }
+    if (el && el.dataset.act === "range-dl") { rangeDownload(el); return; }
     if (el && el.dataset.act === "print") {
       // 学習の記録だけを印刷する
       document.body.classList.add("printing-record");

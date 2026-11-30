@@ -544,3 +544,9 @@ p { margin: 0 0 .8em; }
 .legend i.lg-hit { box-shadow: inset 0 0 0 2px var(--ok); }
 .legend i.lg-miss { box-shadow: inset 0 0 0 2px var(--ng); }
 .cmp b { color: var(--ok); }
+
+/* 範囲を選んでダウンロード */
+.range-dl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.range-dl b { flex: 1 1 100%; font-size: 14px; }
+.range-dl select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); }
+.range-msg { flex: 1 1 100%; }
