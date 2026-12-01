@@ -280,7 +280,7 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      resumeBanner() + renderTodayMenu(lv) +
+      resumeBanner() + renderLastWeek() + renderTodayMenu(lv) +
       (allBookmarks().length ? '<p class="small bm-home"><a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a></p>' : '') + renderGoal() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
@@ -1978,6 +1978,46 @@
     ];
   }
 
+  function badgeDates() { try { return JSON.parse(localStorage.getItem("kokugo:v2:badgedates")) || {}; } catch (e) { return {}; } }
+
+  // ------------------------------------------------------------ 先週のふり返り（月曜日にホームに出す）
+
+  function lastWeekSummary() {
+    var w = weekRange(), from = new Date(w.mon), to = new Date(w.mon);
+    from.setDate(from.getDate() - 7); to.setDate(to.getDate() - 1);
+    var f = ymd(from), t = ymd(to), log;
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    var week = log.filter(function (x) { return x.d >= f && x.d <= t; });
+    var days = Object.keys(studyDays()).filter(function (d) { return d >= f && d <= t; }).length;
+    var by = {};
+    week.forEach(function (x) { var b = by[x.k] = by[x.k] || { ok: 0, n: 0 }; b.ok += x.ok; b.n += x.n; });
+    var bd = badgeDates(), list = badgeList();
+    var badges = list.filter(function (b) { return bd[b.id] && bd[b.id] >= f && bd[b.id] <= t; });
+    var lessons = {};
+    week.forEach(function (x) { if (x.no) lessons[x.lv + ":" + x.no] = 1; });
+    return { from: from, to: to, f: f, days: days, tests: week.length, by: by, badges: badges, lessons: Object.keys(lessons).length };
+  }
+
+  function renderLastWeek() {
+    if (new Date().getDay() !== 1) return "";   // 月曜日だけ
+    var S = lastWeekSummary(), closed = "";
+    try { closed = localStorage.getItem("kokugo:v2:lastweekclosed") || ""; } catch (e) { /* 続ける */ }
+    if (closed === S.f || (!S.days && !S.tests)) return "";
+    var md = function (d) { return (d.getMonth() + 1) + "/" + d.getDate(); };
+    var parts = [];
+    ["漢字", "語句", "長文"].forEach(function (k) {
+      if (S.by[k] && S.by[k].n) parts.push(k + ' <b>' + Math.round(S.by[k].ok / S.by[k].n * 100) + '%</b>');
+    });
+    var msg = S.days >= 5 ? "よくがんばりました！ 今週もこの調子で。" : S.days >= 3 ? "いいペースです。今週はもう1日ふやしてみよう。" : "今週は学習する日を少しふやしてみよう。";
+    return '<section class="lastweek" aria-label="先週のふり返り"><div class="lw-head"><b>先週のふり返り（' + md(S.from) + '〜' + md(S.to) + '）</b>' +
+      '<button class="btn small" data-act="lastweek-close" data-f="' + S.f + '" aria-label="先週のふり返りを閉じる">閉じる</button></div>' +
+      '<p class="lw-nums"><span>学習した日 <b>' + S.days + '</b>/7日</span><span>答え合わせ <b>' + S.tests + '</b>回</span>' +
+      (S.lessons ? '<span>取り組んだ回 <b>' + S.lessons + '</b></span>' : '') + '</p>' +
+      (parts.length ? '<p class="lw-nums"><span>正答率</span>' + parts.map(function (x) { return '<span>' + x + '</span>'; }).join("") + '</p>' : '') +
+      (S.badges.length ? '<p class="lw-badges">もらったバッジ：' + S.badges.map(function (b) { return '<span>' + b.icon + esc(b.name) + '</span>'; }).join("") + '</p>' : '') +
+      '<p class="muted small">' + msg + '</p></section>';
+  }
+
   function renderBadges() {
     var list = badgeList(), got = list.filter(function (b) { return b.ok; });
     var seen;
@@ -1985,6 +2025,9 @@
     var fresh = got.filter(function (b) { return seen.indexOf(b.id) < 0; });
     if (fresh.length) {
       try { localStorage.setItem("kokugo:v2:badges", JSON.stringify(got.map(function (b) { return b.id; }))); } catch (e) { /* 保存できなくても続ける */ }
+      var bd = badgeDates();
+      fresh.forEach(function (b) { if (!bd[b.id]) bd[b.id] = ymd(new Date()); });
+      try { localStorage.setItem("kokugo:v2:badgedates", JSON.stringify(bd)); } catch (e) { /* 保存できなくても続ける */ }
       setTimeout(function () { toast("新しいバッジ：" + fresh.map(function (b) { return b.icon + b.name; }).join("、")); }, 300);
     }
     if (!got.length) return "";
@@ -2336,6 +2379,10 @@
     var el = e.target.closest("[data-act]");
     if (el && /^goal-/.test(el.dataset.act) && goalClick(el)) return;
     if (el && el.dataset.act === "class-clear") { classFiles = []; render(); return; }
+    if (el && el.dataset.act === "lastweek-close") {
+      try { localStorage.setItem("kokugo:v2:lastweekclosed", el.dataset.f); } catch (err) { /* 続ける */ }
+      render(); return;
+    }
     if (el && el.dataset.act === "class-csv") { var cr = route(); var clv = levelOf(cr.level); if (clv) downloadClassCsv(clv); return; }
     if (el && el.dataset.act === "showmean") {
       el.nextElementSibling.hidden = false;

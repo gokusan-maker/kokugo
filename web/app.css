@@ -625,3 +625,12 @@ p { margin: 0 0 .8em; }
 .drill-choice.right { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
 .drill-choice.wrong { border-color: var(--ng); box-shadow: inset 0 0 0 1px var(--ng); }
 .drill-choice:disabled { cursor: default; opacity: 1; }
+
+/* 先週のふり返り */
+.lastweek { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; }
+.lw-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lw-nums { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 0; }
+.lw-nums b { font-size: 1.15em; }
+.lw-badges { margin: 6px 0 0; }
+.lw-badges span { display: inline-block; margin-right: 8px; }
+.lastweek .muted { margin: 6px 0 0; }
