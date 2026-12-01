@@ -1971,8 +1971,60 @@
       }).join("") + '</tr>';
     });
     h += '</tbody></table></div></section>';
-    return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button></div>' +
+    return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
+      '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
       '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+  }
+
+  // クラスの記録を CSV に（Excel で文字化けしないよう BOM つき UTF-8、改行は CRLF）
+  function csvCell(v) {
+    v = v === null || v === undefined ? "" : String(v);
+    if (/^[=+\-@\t\r]/.test(v)) v = "'" + v;   // 数式として読まれないように
+    return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+  function pctNum(v) { return v === null ? "" : Math.round(v * 100); }
+
+  function classCsv(lv) {
+    var unit = lv.unit || "回", rows = [];
+    var sums = classFiles.map(function (f) { return { name: f.name, s: studentSummary(lv, f.data) }; });
+    rows.push(["クラスの記録（" + lv.name + "）", "作成日 " + ymd(new Date())]);
+    rows.push([]);
+    rows.push(["まとめ"]);
+    rows.push(["生徒（ファイル名）", "取り組んだ" + unit, "漢字(%)", "語句(%)", "長文(%)", "いちばん多い×", "その回数"]);
+    sums.forEach(function (x) {
+      var w = x.s.worst !== "―" ? x.s.worst.charAt(0) : "";
+      var wn = w ? (x.s.worst.match(/（(\d+)回）/) || [])[1] : "";
+      rows.push([x.name, x.s.n, pctNum(x.s.k), pctNum(x.s.g), pctNum(x.s.c), w ? w + " " + TYPE[w].name : "", wn || ""]);
+    });
+    var used = [];
+    lv.lessons.forEach(function (L, i) { if (sums.some(function (x) { return x.s.cells[i]; })) used.push(i); });
+    rows.push([]);
+    rows.push([unit + "ごとの点数（空らんは未実施。長文は正解数と答え合わせした設問数）"]);
+    var head = ["生徒"];
+    used.forEach(function (i) {
+      var L = lv.lessons[i], t = "第" + L.no + unit;
+      head.push(t + " 漢字", t + " 語句", t + " 長文正解", t + " 長文設問数");
+    });
+    rows.push(head);
+    sums.forEach(function (x) {
+      var r = [x.name];
+      used.forEach(function (i) {
+        var c = x.s.cells[i];
+        r.push(c && c.k !== null ? c.k : "", c && c.g !== null ? c.g : "", c && c.done ? c.ok : "", c && c.done ? c.done : "");
+      });
+      rows.push(r);
+    });
+    return "\ufeff" + rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n") + "\r\n";
+  }
+
+  function downloadClassCsv(lv) {
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([classCsv(lv)], { type: "text/csv;charset=utf-8" }));
+    a.download = "kokugo-class-" + lv.key + "-" + ymd(new Date()) + ".csv";   // 日本語名はブラウザによって無視されるため英字
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast("CSVを保存しました（" + classFiles.length + "人分）");
   }
 
   view.addEventListener("change", function (e) {
@@ -2179,6 +2231,7 @@
     var el = e.target.closest("[data-act]");
     if (el && /^goal-/.test(el.dataset.act) && goalClick(el)) return;
     if (el && el.dataset.act === "class-clear") { classFiles = []; render(); return; }
+    if (el && el.dataset.act === "class-csv") { var cr = route(); var clv = levelOf(cr.level); if (clv) downloadClassCsv(clv); return; }
     if (el && el.dataset.act === "showmean") {
       el.nextElementSibling.hidden = false;
       el.hidden = true;
