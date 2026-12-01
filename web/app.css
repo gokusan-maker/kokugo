@@ -641,3 +641,7 @@ p { margin: 0 0 .8em; }
 .td-types .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .td-types .btn.right { box-shadow: 0 0 0 2px var(--ok); }
 @media (prefers-color-scheme: dark) { .td-types .btn.on { color: #1b1a18; } }
+
+/* にがてカード */
+.nigate-deck { border-color: var(--ng); }
+.fc-nigate { color: var(--ng); font-weight: 600; }

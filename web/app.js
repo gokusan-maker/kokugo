@@ -206,8 +206,8 @@
     if (m) return { page: "lesson", level: m[1], n: +m[2], step: m[3] };
     m = location.hash.match(/^#\/lesson\/(\d+)\/(\w+)/);   // レベル導入前のURL（基礎）
     if (m) return { page: "lesson", level: "kiso", n: +m[1], step: m[2] };
-    m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today))?/);
-    if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : m[2] === "today" ? "today" : +m[2] };
+    m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today|nigate))?/);
+    if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : /^\d+$/.test(m[2]) ? +m[2] : m[2] };
     m = location.hash.match(/^#\/bookmarks/);
     if (m) return { page: "bookmarks", level: lastLevel() };
     m = location.hash.match(/^#\/quiz\/([a-z]+)/);
@@ -1738,6 +1738,16 @@
 
   var cardState = { key: null, order: [], pos: 0, flipped: false };
 
+  // にがてカード：「もう一度」を押した回数を kokugo:v2:cardmiss:<レベル> に { カードid: 回数 } で保存
+  function loadMiss(lv) { try { return JSON.parse(localStorage.getItem("kokugo:v2:cardmiss:" + lv.key)) || {}; } catch (e) { return {}; } }
+  function saveMiss(lv, m) { try { localStorage.setItem("kokugo:v2:cardmiss:" + lv.key, JSON.stringify(m)); } catch (e) { /* 続ける */ } }
+  function nigateDeck(lv, decks, known) {
+    var miss = loadMiss(lv), all = [];
+    decks.forEach(function (d) { d.cards.forEach(function (c) { if ((miss[c.id] || 0) >= 2 && !known[c.id]) all.push(c); }); });
+    all.sort(function (a, b) { return miss[b.id] - miss[a.id]; });
+    return { name: "にがてカード", inst: "「もう一度」を何度も押したカード。多い順に出ます。", cards: all };
+  }
+
   // 今日の10枚：まだ「覚えた」になっていないカードから、日付で決まる10枚（同じ日は同じ10枚）
   function todayDeck(lv, decks, known) {
     var all = [];
@@ -1752,13 +1762,17 @@
 
   function renderCards(lv, cat) {
     var decks = cardDecks(lv), known = loadKnown(lv);
+    var nigateMode = cat === "nigate";
     if (cat === "today") { decks = decks.concat([todayDeck(lv, decks, known)]); cat = decks.length - 1; }
+    else if (nigateMode) { decks = decks.concat([nigateDeck(lv, decks, known)]); cat = decks.length - 1; }
     var h = '<section class="hero"><h1>暗記カード（' + esc(lv.name) + '）</h1>' +
       '<p class="muted">カードをタップすると答えが出ます。覚えたら「覚えた」、まだなら「もう一度」。「覚えた」カードは次から出ません。</p></section>';
     if (cat === null || !decks[cat]) {
       var td = todayDeck(lv, decks, known), tdLeft = td.cards.filter(function (c) { return !known[c.id]; }).length;
       h += '<a class="deck today-deck" href="#/cards/' + lv.key + '/today"><b>今日の10枚</b><span>' +
         (tdLeft ? 'のこり ' + tdLeft + ' 枚' : '今日の10枚はぜんぶ覚えました！') + '</span></a>';
+      var ng = nigateDeck(lv, decks, known);
+      if (ng.cards.length) h += '<a class="deck today-deck nigate-deck" href="#/cards/' + lv.key + '/nigate"><b>にがてカード</b><span>「もう一度」を2回以上押したカード ' + ng.cards.length + ' 枚</span></a>';
       h += '<a class="deck today-deck quiz-deck" href="#/quiz/' + lv.key + '"><b>意味クイズ（4択）</b><span>ことわざ・慣用句・四字熟語・故事成語の意味を4つから選ぶ（10問）</span></a>';
       h += '<div class="deck-list">';
       decks.forEach(function (d, i) {
@@ -1770,12 +1784,15 @@
       h += '</div>';
       return h + '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
     }
-    var d = decks[cat], key = lv.key + "/" + cat;
+    var d = decks[cat], key = lv.key + "/" + (nigateMode ? "nigate" : cat);
     var left = d.cards.filter(function (c) { return !known[c.id]; });
     var opt = cardOpt();
     if (cardState.key !== key) {
       var ids = left.map(function (c) { return c.id; });
-      cardState = { key: key, order: opt.order === "seq" ? ids : shuffle(ids), pos: 0, flipped: false };
+      var order = opt.order === "seq" ? ids : shuffle(ids), miss = loadMiss(lv);
+      // にがてカード（「もう一度」2回以上）を先に。にがて同士・それ以外同士の並びはそのまま
+      order = order.filter(function (id) { return (miss[id] || 0) >= 2; }).concat(order.filter(function (id) { return (miss[id] || 0) < 2; }));
+      cardState = { key: key, order: order, pos: 0, flipped: false };
     }
     // 覚えたカードを順番から外す
     cardState.order = cardState.order.filter(function (id) { return !known[id]; });
@@ -1785,7 +1802,9 @@
       '<option value="seq"' + (opt.order === "seq" ? " selected" : "") + '>回の順</option></select></label>' +
       '<label>向き <select data-act="cardopt" data-f="dir"><option value="fwd"' + (opt.dir !== "rev" ? " selected" : "") + '>問題→答え</option>' +
       '<option value="rev"' + (opt.dir === "rev" ? " selected" : "") + '>答え→問題</option></select></label></div>';
-    if (!cardState.order.length) {
+    if (!cardState.order.length && nigateMode) {
+      h += '<div class="panel"><p>にがてカードはありません。「もう一度」を2回以上押したカードがここに集まります。</p></div>';
+    } else if (!cardState.order.length) {
       h += '<div class="panel"><p>この分野のカードは全部「覚えた」になりました。</p>' +
         '<div class="btn-row"><button class="btn" data-act="cards-reset" data-cat="' + cat + '">「覚えた」を消して、もう一度全部やる</button></div></div>';
     } else {
@@ -1797,9 +1816,9 @@
         (c.it.mean ? '<span class="fc-mean">' + esc(c.it.mean) + '</span>' : '') +
         (cardState.flipped ? (rev ? '<span class="fc-q">' + segHTML(c.it.q) + '</span>' : '<span class="fc-a">' + esc(c.it.a) + '</span>')
           : '<span class="fc-hint">タップして' + (rev ? "問題" : "答え") + 'を見る</span>') +
-        '<span class="fc-from">' + esc(noLabel(c.from)) + '</span></button>' +
+        '<span class="fc-from">' + esc(noLabel(c.from)) + ((loadMiss(lv)[c.id] || 0) >= 2 ? '　<span class="fc-nigate">にがて（もう一度 ' + loadMiss(lv)[c.id] + '回）</span>' : '') + '</span></button>' +
         '<div class="btn-row card-btns">' +
-        '<button class="btn" data-act="card-again">もう一度</button>' +
+        '<button class="btn" data-act="card-again" data-id="' + esc(c.id) + '">もう一度</button>' +
         '<button class="btn primary" data-act="card-known" data-id="' + esc(c.id) + '">覚えた</button></div>' +
         '<p class="muted small">' + (cardState.pos + 1) + ' / ' + cardState.order.length + ' 枚目　' + esc(d.inst) + '</p>';
     }
@@ -1941,6 +1960,7 @@
       return true;
     }
     if (act === "card-flip") { cardState.flipped = !cardState.flipped; render(); return true; }
+    if (act === "card-again" && el.dataset.id) { var ms = loadMiss(lv); ms[el.dataset.id] = (ms[el.dataset.id] || 0) + 1; saveMiss(lv, ms); }
     if (act === "card-again") { cardState.pos = (cardState.pos + 1) % Math.max(1, cardState.order.length); cardState.flipped = false; render(); return true; }
     if (act === "card-known") {
       var k = loadKnown(lv); k[el.dataset.id] = ymd(new Date()); saveKnown(lv, k);
