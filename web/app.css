@@ -600,3 +600,9 @@ p { margin: 0 0 .8em; }
   body.printing-memo .memo-print { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; }
   .memo-print h1 { font-size: 15pt; } .memo-print li { margin-bottom: 6pt; }
 }
+
+/* 語句テストのやさしいモード（4択） */
+.pick-ans { display: flex; flex-wrap: wrap; gap: 6px; }
+.pick-ans .btn { font-family: var(--mincho); font-size: 15px; }
+.pick-ans .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { .pick-ans .btn.on { color: #1b1a18; } }

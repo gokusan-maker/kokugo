@@ -480,12 +480,13 @@
     var T = L[kind], s = st[kind], i = -1;
     var hasMean = testItems(T).some(function (it) { return it.mean; });
     var h = '<h2>' + (kind === "kanji" ? "1　" : "2　") + esc(T.title) + '</h2>' + renderTimer(L, kind, s.graded) +
+      (kind === "goku" && !s.graded ? '<label class="hide-mean-toggle"><input type="checkbox" data-act="choicemode"' + (choiceMode() ? " checked" : "") + '> 選んで答える（やさしいモード）<span class="muted small">　書くかわりに4つから選ぶ</span></label>' : '') +
       (hasMean && !s.graded ? '<label class="hide-mean-toggle"><input type="checkbox" data-act="hidemean"' + (hideMean() ? " checked" : "") + '> 意味をかくす（上級）<span class="muted small">　意味を見ずに答え、わからないときだけ「意味を見る」</span></label>' : '');
     T.sections.forEach(function (sec) {
       h += '<h3>■' + esc(sec.name) + '</h3><div class="inst">' + esc(sec.inst) + '</div><div class="qlist">';
       sec.items.forEach(function (it) {
         i++;
-        h += renderTestItem(it, i, s, kind);
+        h += renderTestItem(it, i, s, kind, sec);
       });
       h += '</div>';
     });
@@ -506,6 +507,10 @@
 
   view.addEventListener("change", function (e) {
     var t = e.target;
+    if (t.dataset && t.dataset.act === "choicemode") {
+      try { localStorage.setItem("kokugo:v2:choicemode", t.checked ? "1" : "0"); } catch (err) { /* 続ける */ }
+      render(); return;
+    }
     if (!t.dataset || t.dataset.act !== "hidemean") return;
     try { localStorage.setItem("kokugo:v2:hidemean", t.checked ? "1" : "0"); } catch (err) { /* 保存できなくても続ける */ }
     render();
@@ -549,7 +554,22 @@
     el.classList.toggle("over", left <= 0);
   }, 1000);
 
-  function renderTestItem(it, i, s, kind) {
+  // やさしいモード：同じ分野のほかの答えから3つを選んで、4択にする（同じ問題ならいつも同じ並び）
+  function choiceMode() { try { return localStorage.getItem("kokugo:v2:choicemode") === "1"; } catch (e) { return false; } }
+
+  function itemChoices(sec, it) {
+    var others = [];
+    sec.items.forEach(function (x) { if (x.a !== it.a && others.indexOf(x.a) < 0) others.push(x.a); });
+    var seed = 0, t = it.a + it.q.map(function (g) { return g.t; }).join("");
+    for (var i = 0; i < t.length; i++) seed = (seed * 31 + t.charCodeAt(i)) >>> 0;
+    function rnd() { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 4294967296; }
+    for (var j = others.length - 1; j > 0; j--) { var k = Math.floor(rnd() * (j + 1)); var x = others[j]; others[j] = others[k]; others[k] = x; }
+    var list = others.slice(0, 3).concat([it.a]);
+    for (var m = list.length - 1; m > 0; m--) { var n = Math.floor(rnd() * (m + 1)); var y = list[m]; list[m] = list[n]; list[n] = y; }
+    return list;
+  }
+
+  function renderTestItem(it, i, s, kind, sec) {
     var h = "";
     var ok = s.over[i] || isRight(it, s.ans[i]);
     var cls = s.graded ? (ok ? " ok" : " ng") : "";
@@ -557,7 +577,11 @@
       '<div class="text">' + segHTML(it.q) + '</div>' +
       (it.mean ? (hideMean() && !s.graded ? '<div class="mean"><button class="btn small" data-act="showmean">意味を見る</button><span hidden>意味：' + esc(it.mean) + '</span></div>'
         : '<div class="mean">意味：' + esc(it.mean) + '</div>') : '') +
-      '<div class="ans"><input type="text" autocomplete="off" aria-label="(' + (i + 1) + ')の答え" data-act="ans" data-kind="' + kind + '" data-i="' + i + '" value="' + esc(s.ans[i] || "") + '"' + (s.graded ? " disabled" : "") + '>';
+      '<div class="ans">' + (kind === "goku" && sec && choiceMode() && !s.graded
+        ? '<div class="pick-ans" role="group" aria-label="(' + (i + 1) + ')の答えを選ぶ">' + itemChoices(sec, it).map(function (c) {
+            return '<button class="btn small' + (s.ans[i] === c ? " on" : "") + '" data-act="pickans" data-kind="' + kind + '" data-i="' + i + '" data-v="' + esc(c) + '">' + esc(c) + '</button>';
+          }).join("") + '</div>'
+        : '<input type="text" autocomplete="off" aria-label="(' + (i + 1) + ')の答え" data-act="ans" data-kind="' + kind + '" data-i="' + i + '" value="' + esc(s.ans[i] || "") + '"' + (s.graded ? " disabled" : "") + '>');
     if (s.graded) {
       h += ok ? '<span class="mark-ok">○</span>' : '<span class="mark-ng">×</span><span class="correct">' + esc(it.a) + '</span>';
       if (s.over[i] || !ok) {
@@ -2183,6 +2207,10 @@
       save(L, st);
       render();
       toast(testScore(L, st, d.kind) + " / " + testItems(L[d.kind]).length + " 点");
+    } else if (act === "pickans") {
+      st[d.kind].ans[+d.i] = d.v;
+      save(L, st);
+      el.parentNode.querySelectorAll("button").forEach(function (b) { b.classList.toggle("on", b === el); });
     } else if (act === "timer-start" || act === "timer-stop") {
       var tm2 = timers();
       if (act === "timer-start") tm2[timerId(L, d.kind)] = { start: Date.now() }; else delete tm2[timerId(L, d.kind)];
