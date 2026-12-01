@@ -1104,7 +1104,8 @@
       h += '<div class="choice-row' + (c.ok ? " right" : "") + '"><span class="kana">' + c.kana + '</span>' + verdict +
         (yours ? '<div class="yours">' + yours + '</div>' : '') + '<div class="why">' + lineLinks(esc(c.why)) + '</div></div>';
     });
-    return h + '</div><div class="btn-row"><button class="btn" data-act="qreset" data-no="' + Q.no + '">この問題をやり直す</button></div>';
+    return h + '</div><div class="btn-row"><button class="btn" data-act="qreset" data-no="' + Q.no + '">この問題をやり直す</button>' +
+      '<button class="btn" data-act="reset-chobun">長文の全問を最初から</button></div>';
   }
 
   // ------------------------------------------------------------ 結果
@@ -1288,7 +1289,9 @@
       h += '</ul><p class="muted small">合計 ' + mmss(sum) + '。1問あたりの目安は、基礎で8分、発展で10分です。長くかかった問題は、根拠さがしのステップを見直そう。</p>';
     }
     h += '</div><div class="panel"><h3>プリントで復習</h3><div class="btn-row">' + pdfButtons(L) + '</div></div>' +
-      '<button class="btn" data-act="reset-lesson">この回を最初からやり直す</button>';
+      '<div class="btn-row">' + (P.questions.some(function (Q) { return st.q[Q.no]; }) ? '<button class="btn" data-act="reset-chobun">長文をもう一度最初から解く</button>' : '') +
+      '<button class="btn" data-act="reset-lesson">この回を最初からやり直す</button></div>' +
+      '<p class="muted small">「長文をもう一度最初から解く」は、長文の答え・印・区切り・時間だけを消します（漢字・語句の結果やメモはそのまま）。</p>';
     return h + renderTypeStats(levelOf(L.level), "×の種類の苦手分析（" + L.levelName + "・これまでの全回）");
   }
 
@@ -2661,6 +2664,13 @@
       delete st.q[d.no];
       qtimeReset(L, d.no);
       save(L, st); render();
+    } else if (act === "reset-chobun") {
+      if (window.confirm(L.levelName + "　" + noLabel(L) + "の長文の答え・印・区切りを消して、問一から解き直しますか？（漢字・語句の結果はそのままです）")) {
+        L.passage.questions.forEach(function (Q) { delete st.q[Q.no]; qtimeReset(L, Q.no); delete hintLevel[key(L) + "|" + Q.no]; });
+        save(L, st);
+        toast("長文をリセットしました。問一から解き直そう");
+        location.hash = path(L, "q" + L.passage.questions[0].no);
+      }
     } else if (act === "reset-lesson") {
       if (window.confirm(L.levelName + "　" + noLabel(L) + "の答えと結果をすべて消して、最初からやり直しますか？")) {
         save(L, blankState());
