@@ -645,3 +645,7 @@ p { margin: 0 0 .8em; }
 /* にがてカード */
 .nigate-deck { border-color: var(--ng); }
 .fc-nigate { color: var(--ng); font-weight: 600; }
+
+/* 長文のタイムアタック */
+.timer.ta { border-color: var(--accent); }
+.ta-done { margin: 10px 0; }

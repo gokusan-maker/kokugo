@@ -572,11 +572,54 @@
   setInterval(function () {
     var el = view.querySelector(".timer.running");
     if (!el) return;
-    var left = TIMER_LIMIT - (Date.now() - +el.dataset.timerStart) / 1000;
+    var left = (+el.dataset.limit || TIMER_LIMIT) - (Date.now() - +el.dataset.timerStart) / 1000;
     var b = el.querySelector(".timer-left");
     b.textContent = left > 0 ? mmss(left) : "時間です（" + mmss(-left) + " こえた）";
     el.classList.toggle("over", left <= 0);
   }, 1000);
+
+  // ------------------------------------------------------------ 長文のタイムアタック
+
+  // kokugo:v2:ta に { "<回のキー>": { start, limit, end, ok, n, best: { sec, ok } } } で保存する
+  function taAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:ta")) || {}; } catch (e) { return {}; } }
+  function taSave(t) { try { localStorage.setItem("kokugo:v2:ta", JSON.stringify(t)); } catch (e) { /* 続ける */ } }
+  function taLimit(L) { return (L.level === "hatten" ? 20 : 15) * 60; }
+
+  function renderTA(L, st) {
+    var t = taAll()[key(L)], lim = taLimit(L);
+    var anyGraded = L.passage.questions.some(function (Q) { return st.q[Q.no] && st.q[Q.no].graded; });
+    if (t && t.start && !t.end) {
+      return '<div class="timer running ta" data-timer-start="' + t.start + '" data-limit="' + t.limit + '">タイムアタック　のこり <b class="timer-left">' + mmss(t.limit - (Date.now() - t.start) / 1000) + '</b>' +
+        '<span class="muted small">問' + L.passage.questions.map(function (Q) { return (st.q[Q.no] && st.q[Q.no].graded ? "✓" : "") + Q.kanji; }).join("・") + '</span>' +
+        '<button class="btn small" data-act="ta-stop">やめる</button></div>';
+    }
+    if (t && t.end) return taDone(L, t);
+    if (anyGraded) return "";
+    return '<div class="timer"><button class="btn small" data-act="ta-start">⏱ タイムアタック（' + lim / 60 + '分で3問）</button>' +
+      '<span class="muted small">本番のように、時間内に3問とも答え合わせまで進もう。</span></div>';
+  }
+
+  function taDone(L, t) {
+    var used = (t.end - t.start) / 1000;
+    return '<div class="timer done ta-done">タイムアタック　<b>' + mmss(used) + '</b>（目安 ' + t.limit / 60 + '分' + (used <= t.limit ? '以内 ◎' : 'をこえました') + '）　正解 <b>' + t.ok + '</b> / ' + t.n +
+      (t.best ? '<span class="muted small">　ベスト ' + mmss(t.best.sec) + '・' + t.best.ok + '問正解</span>' : '') + '</div>';
+  }
+
+  // 答え合わせのたびに呼ぶ：全問すんだら終了を記録する
+  function taCheck(L, st) {
+    var all = taAll(), t = all[key(L)];
+    if (!t || !t.start || t.end) return;
+    var qs = L.passage.questions;
+    if (!qs.every(function (Q) { return st.q[Q.no] && st.q[Q.no].graded; })) return;
+    t.end = Date.now();
+    t.ok = qs.filter(function (Q) { return st.q[Q.no].pick === Q.answer; }).length;
+    t.n = qs.length;
+    var sec = (t.end - t.start) / 1000;
+    // ベスト：正解数が多いほう、同じなら速いほう
+    if (!t.best || t.ok > t.best.ok || (t.ok === t.best.ok && sec < t.best.sec)) t.best = { sec: Math.round(sec), ok: t.ok, d: ymd(new Date()) };
+    taSave(all);
+    setTimeout(function () { toast("タイムアタック終了：" + mmss(sec) + "・" + t.ok + "/" + t.n + "問正解"); }, 600);
+  }
 
   // やさしいモード：同じ分野のほかの答えから3つを選んで、4択にする（同じ問題ならいつも同じ並び）
   function choiceMode() { try { return localStorage.getItem("kokugo:v2:choicemode") === "1"; } catch (e) { return false; } }
@@ -918,7 +961,7 @@
     var dis = qs.graded ? " disabled" : "";
     var circ = CIRCLED[no];
 
-    var h = renderPassage(P, { active: no, window: showWin ? Q.window : null, marks: qs.marks, evidence: ev, legend: true,
+    var h = renderTA(L, st) + renderPassage(P, { active: no, window: showWin ? Q.window : null, marks: qs.marks, evidence: ev, legend: true,
       evLines: qs.graded ? evidenceLines(Q) : null,
       note: "行をタップすると印をつけられます。" });
     h += '<div class="panel ws"><h2>問' + Q.kanji + '　' + esc(Q.kind) + '</h2><p>' + esc(Q.prompt) + '</p><div class="choices-read">';
@@ -1271,6 +1314,8 @@
       '<div>長文（選択問題）<b>' + qOk + '</b>/ ' + P.questions.length + '</div>' +
       '<div>○×の判断の正確さ<b>' + (judged ? Math.round(judgedOk / judged * 100) + "%" : "―") + '</b>' + (judged ? judgedOk + " / " + judged + " か所" : "区切りに○×をつけよう") + '</div>' +
       '</div>';
+    var taR = taAll()[key(L)];
+    if (taR && taR.end) h += taDone(L, taR);
     var keys = Object.keys(missed);
     h += '<div class="panel" style="margin-top:14px"><h3>見落としやすい×の種類</h3>';
     if (keys.length) {
@@ -2669,11 +2714,17 @@
     } else if (act === "pick") {
       qState(st, d.no).pick = d.k;
       save(L, st); render();
+    } else if (act === "ta-start" || act === "ta-stop") {
+      var tall = taAll(), tprev = tall[key(L)] || {};
+      if (act === "ta-start") tall[key(L)] = { start: Date.now(), limit: taLimit(L), best: tprev.best };
+      else if (tprev.best) tall[key(L)] = { best: tprev.best }; else delete tall[key(L)];
+      taSave(tall); render();
     } else if (act === "qgrade") {
       qs = qState(st, d.no);
       if (!qs.pick) return;
       qs.graded = true;
       qtimeStop(L, +d.no);
+      taCheck(L, st);
       markStudied();
       var Qg = P.questions.filter(function (q) { return q.no === +d.no; })[0];
       logGrade({ lv: L.level, no: L.no, k: "長文", ok: qs.pick === Qg.answer ? 1 : 0, n: 1 });
@@ -2687,6 +2738,7 @@
     } else if (act === "reset-chobun") {
       if (window.confirm(L.levelName + "　" + noLabel(L) + "の長文の答え・印・区切りを消して、問一から解き直しますか？（漢字・語句の結果はそのままです）")) {
         L.passage.questions.forEach(function (Q) { delete st.q[Q.no]; qtimeReset(L, Q.no); delete hintLevel[key(L) + "|" + Q.no]; });
+        var tr = taAll(); if (tr[key(L)]) { tr[key(L)] = tr[key(L)].best ? { best: tr[key(L)].best } : undefined; if (!tr[key(L)]) delete tr[key(L)]; taSave(tr); }
         save(L, st);
         toast("長文をリセットしました。問一から解き直そう");
         location.hash = path(L, "q" + L.passage.questions[0].no);
