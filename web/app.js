@@ -208,6 +208,8 @@
     if (m) return { page: "lesson", level: "kiso", n: +m[1], step: m[2] };
     m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today))?/);
     if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : m[2] === "today" ? "today" : +m[2] };
+    m = location.hash.match(/^#\/bookmarks/);
+    if (m) return { page: "bookmarks", level: lastLevel() };
     m = location.hash.match(/^#\/quiz\/([a-z]+)/);
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
@@ -234,6 +236,8 @@
       view.innerHTML = renderHome(levelOf(r.level));
     } else if (r.page === "teachers") {
       view.innerHTML = renderTeachers(levelOf(r.level));
+    } else if (r.page === "bookmarks") {
+      view.innerHTML = renderBookmarks();
     } else if (r.page === "quiz") {
       view.innerHTML = renderQuiz(levelOf(r.level));
     } else if (r.page === "class") {
@@ -246,6 +250,10 @@
       var L = lessonOf(r.level, r.n);
       if (!L) { location.hash = "#/"; return; }
       view.innerHTML = renderLesson(L, r.step);
+    }
+    if (pendingJump && r.page === "lesson" && r.step === "read") {
+      var jl = pendingJump; pendingJump = null;
+      setTimeout(function () { gotoLines(jl, jl); }, 50);
     }
     if (keep) {
       var p2 = view.querySelector(".passage");
@@ -263,7 +271,8 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      resumeBanner() + renderTodayMenu(lv) + renderGoal() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
+      resumeBanner() + renderTodayMenu(lv) +
+      (allBookmarks().length ? '<p class="small bm-home"><a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a></p>' : '') + renderGoal() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
       '<div class="how">' +
@@ -613,6 +622,7 @@
       var cls = "ln";
       if (win && no >= win[0] && no <= win[1]) cls += " win";
       if (marks.indexOf(no) >= 0) cls += " mark";
+      if (opt.bookmarks && opt.bookmarks.indexOf(no) >= 0) cls += " bm";
       if (opt.evLines) {
         // 答え合わせのあと：印と正解の根拠のくらべ（重なった行／見落とした根拠の行）
         if (opt.evLines[no] && marks.indexOf(no) >= 0) cls += " hit";
@@ -646,7 +656,45 @@
 
   function renderRead(L) {
     return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' +
-      renderTTS() + renderOndoku(L) + renderPassage(L.passage, {}) + renderMemo(L);
+      renderTTS() + renderOndoku(L) +
+      '<p class="muted small">本文の行をタップすると、しおり（🔖）をはさめます。もう一度タップで外れます。<a href="#/bookmarks">しおりの一覧</a></p>' +
+      renderPassage(L.passage, { bookmarks: lessonBookmarks(L).map(function (b) { return b.line; }) }) + renderMemo(L);
+  }
+
+  // ------------------------------------------------------------ 長文のしおり
+
+  // kokugo:v2:bookmarks に [{ lv, no, line, text, d }] で保存（新しいものが先）
+  function allBookmarks() { try { return JSON.parse(localStorage.getItem("kokugo:v2:bookmarks")) || []; } catch (e) { return []; } }
+  function saveBookmarks(b) { try { localStorage.setItem("kokugo:v2:bookmarks", JSON.stringify(b.slice(0, 300))); } catch (e) { /* 続ける */ } }
+  function lessonBookmarks(L) { return allBookmarks().filter(function (b) { return b.lv === L.level && b.no === L.no; }); }
+
+  function toggleBookmark(L, line) {
+    var b = allBookmarks(), i = -1;
+    b.forEach(function (x, j) { if (x.lv === L.level && x.no === L.no && x.line === line) i = j; });
+    if (i >= 0) { b.splice(i, 1); toast("しおりを外しました"); }
+    else {
+      var text = L.passage.lines[line - 1].map(function (g) { return g.t; }).join("").replace(/^[　\s]+/, "");
+      b.unshift({ lv: L.level, no: L.no, line: line, text: text, d: ymd(new Date()) });
+      toast("🔖 " + line + "行目にしおりをはさみました");
+    }
+    saveBookmarks(b);
+  }
+
+  var pendingJump = null;   // しおりの一覧から開いたとき、本文のその行へ移る
+
+  function renderBookmarks() {
+    var b = allBookmarks();
+    var h = '<section class="hero"><h1>しおりの一覧</h1><p class="muted">「長文を読む」で本文の行をタップすると、しおりをはさめます。</p></section>';
+    if (!b.length) return h + '<p class="muted">しおりはまだありません。</p><div class="pager"><a class="btn" href="#/">← ホームへ</a></div>';
+    h += '<ul class="bm-list">';
+    b.forEach(function (x, i) {
+      var L = lessonOf(x.lv, x.no);
+      if (!L) return;
+      h += '<li><a href="' + path(L, "read") + '" data-act="bm-open" data-i="' + i + '"><span class="lv-chip">' + esc(L.levelName) + '</span>' + esc(noLabel(L)) + '「' + esc(L.passage.title) + '」' + x.line + '行目</a>' +
+        '<p>' + esc(x.text) + '</p><span class="muted small">' + esc(x.d) + '</span>' +
+        '<button class="btn small" data-act="bm-del" data-i="' + i + '" aria-label="このしおりを外す">外す</button></li>';
+    });
+    return h + '</ul><div class="pager"><a class="btn" href="#/">← ホームへ</a></div>';
   }
 
   // ------------------------------------------------------------ 長文の要約メモ（段落ごとに一言）
@@ -2152,6 +2200,14 @@
       return;
     }
     var rr = route();
+    if (el && rr.page === "bookmarks" && el.dataset.act === "bm-del") {
+      var bl = allBookmarks(); bl.splice(+el.dataset.i, 1); saveBookmarks(bl); render(); return;
+    }
+    if (el && rr.page === "bookmarks" && el.dataset.act === "bm-open") {
+      var bx = allBookmarks()[+el.dataset.i];
+      if (bx) pendingJump = bx.line;
+      return;   // リンクの移動はそのまま
+    }
     if (el && rr.page === "cards" && cardsClick(el, rr)) return;
     if (el && rr.page === "quiz" && quizClick(el, rr)) return;
     if (el && rr.page === "review") {
@@ -2225,6 +2281,7 @@
       save(L, st); render();
     } else if (act === "line") {
       var r = route();
+      if (r.step === "read") { toggleBookmark(L, +d.no); el.classList.toggle("bm"); return; }
       if (r.step[0] !== "q") return;
       qs = qState(st, r.step.slice(1));
       if (qs.graded) return;

@@ -606,3 +606,12 @@ p { margin: 0 0 .8em; }
 .pick-ans .btn { font-family: var(--mincho); font-size: 15px; }
 .pick-ans .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 @media (prefers-color-scheme: dark) { .pick-ans .btn.on { color: #1b1a18; } }
+
+/* 長文のしおり */
+.ln.bm { box-shadow: inset 0 -3px 0 0 var(--accent); }
+.ln.bm::before { content: "🔖"; position: absolute; bottom: -1.6em; left: 50%; transform: translateX(-50%); writing-mode: horizontal-tb; font-size: .6em; }
+.bm-list { list-style: none; padding: 0; display: grid; gap: 10px; }
+.bm-list li { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: grid; gap: 4px; }
+.bm-list p { margin: 0; font-family: var(--mincho); }
+.bm-list .btn { justify-self: end; }
+.bm-home { margin: -6px 0 12px; }
