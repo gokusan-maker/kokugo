@@ -214,6 +214,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/drill\/([a-z]+)/);
+    if (m) return { page: "drill", level: m[1] };
     m = location.hash.match(/^#\/review\/([a-z]+)/);
     if (m) return { page: "review", level: m[1] };
     m = location.hash.match(/^#\/teachers(?:\/([a-z]+))?/);
@@ -246,10 +248,17 @@
       view.innerHTML = renderCards(levelOf(r.level), r.cat);
     } else if (r.page === "review") {
       view.innerHTML = renderReview(levelOf(r.level));
+    } else if (r.page === "drill") {
+      view.innerHTML = renderDrill(levelOf(r.level));
     } else {
       var L = lessonOf(r.level, r.n);
       if (!L) { location.hash = "#/"; return; }
       view.innerHTML = renderLesson(L, r.step);
+    }
+    if (r.page === "drill" && !drillState.pick) {
+      // 傍線部が見えるところまで本文を横にスクロールする
+      var dp = view.querySelector(".passage"), du = dp && dp.querySelector(".u.active");
+      if (dp && du) dp.scrollLeft += du.getBoundingClientRect().left + du.offsetWidth / 2 - (dp.getBoundingClientRect().left + dp.clientWidth / 2);
     }
     if (pendingJump && r.page === "lesson" && r.step === "read") {
       var jl = pendingJump; pendingJump = null;
@@ -618,7 +627,7 @@
       '<span>' + (opt.note || "右から左へ読みます。上の数字は行番号。") + '</span></div>' +
       '<div class="passage" lang="ja" tabindex="0" role="region" aria-label="' + esc(P.kind + "「" + P.title + "」の本文（横にスクロールできます）") + '">';
     P.lines.forEach(function (line, i) {
-      var no = i + 1;
+      var no = i + 1 + (opt.offset || 0);
       var cls = "ln";
       if (win && no >= win[0] && no <= win[1]) cls += " win";
       if (marks.indexOf(no) >= 0) cls += " mark";
@@ -628,7 +637,7 @@
         if (opt.evLines[no] && marks.indexOf(no) >= 0) cls += " hit";
         else if (opt.evLines[no]) cls += " missev";
       }
-      h += '<div class="' + cls + '" data-act="line" data-no="' + no + '">' + (no % 5 === 0 ? '<span class="no">' + no + '</span>' : '');
+      h += '<div class="' + cls + '"' + (opt.noTap ? '' : ' data-act="line"') + ' data-no="' + no + '">' + (no % 5 === 0 ? '<span class="no">' + no + '</span>' : '');
       line.forEach(function (seg) {
         var c = [], label = "";
         seg.tags.forEach(function (t) {
@@ -1467,7 +1476,9 @@
     if (!M.qs.length) {
       h += '<p class="muted">まちがえた長文の設問はありません。</p>';
     } else {
-      h += '<p class="muted">解説で「どこが×か」と根拠の行を確かめてから、「やり直す」でもう一度解こう。正解するとリストから消えます。</p><div class="table-wrap"><table class="dl-table"><thead><tr><th>回</th><th>長文</th><th>問</th><th>自分の答え → 正解</th><th></th></tr></thead><tbody>';
+      var dl = drillPool(lv).length;
+      h += (dl ? '<div class="btn-row" style="margin-bottom:10px"><a class="btn primary" href="#/drill/' + lv.key + '">設問ドリルで解き直す（' + dl + '問）</a></div>' : '') +
+        '<p class="muted">解説で「どこが×か」と根拠の行を確かめてから、「やり直す」でもう一度解こう。正解するとリストから消えます。</p><div class="table-wrap"><table class="dl-table"><thead><tr><th>回</th><th>長文</th><th>問</th><th>自分の答え → 正解</th><th></th></tr></thead><tbody>';
       M.qs.forEach(function (x) {
         h += '<tr><td>' + esc(noLabel(x.L)) + '</td><td>' + esc(x.L.passage.kind) + '「' + esc(x.L.passage.title) + '」</td><td>問' + x.q.kanji + '（' + esc(x.q.kind) + '）</td>' +
           '<td>' + esc(x.pick) + ' → ' + esc(x.q.answer) + '</td><td><a class="btn small" href="' + path(x.L, "q" + x.q.no) + '">解説・やり直す</a></td></tr>';
@@ -1476,6 +1487,100 @@
     }
     h += '</section>';
     return h + '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+  }
+
+  // ------------------------------------------------------------ 設問ドリル（まちがえた長文の設問だけをくり返す）
+
+  // kokugo:v2:drill:<レベル> に { done: { "回:問": 日付 } } で保存。正解した設問は「克服」として外れる
+  function drillKey(lv) { return "kokugo:v2:drill:" + lv.key; }
+  function loadDrill(lv) {
+    try { var d = JSON.parse(localStorage.getItem(drillKey(lv))); if (d && d.done) return d; } catch (e) { /* 続ける */ }
+    return { done: {} };
+  }
+  function saveDrill(lv, d) { try { localStorage.setItem(drillKey(lv), JSON.stringify(d)); } catch (e) { /* 続ける */ } }
+  function drillId(x) { return x.L.no + ":" + x.q.no; }
+  function drillPool(lv) {
+    var D0 = loadDrill(lv);
+    return mistakes(lv).qs.filter(function (x) { return !D0.done[drillId(x)]; });
+  }
+
+  // 画面を開いている間の状態：何問目か・選んだ答え・この回の成績
+  var drillState = { lv: null, pos: 0, pick: null, ok: 0, n: 0 };
+
+  function renderDrill(lv) {
+    if (drillState.lv !== lv.key) drillState = { lv: lv.key, pos: 0, pick: null, ok: 0, n: 0, ids: null };
+    var pool = drillPool(lv), D0 = loadDrill(lv), fixed = Object.keys(D0.done).length;
+    // 一巡する間は、始めたときの並びを使う（克服した設問はとばす）
+    if (!drillState.ids) drillState.ids = pool.map(drillId);
+    var h = '<section class="hero"><h1>設問ドリル（' + esc(lv.name) + '）</h1>' +
+      '<p class="muted">まちがえた長文の設問だけを、傍線部の前後10行といっしょに出します。根拠をさがして答えよう。正解した設問は「克服」としてドリルから外れます。</p></section>';
+    var byId = {};
+    pool.forEach(function (x) { byId[drillId(x)] = x; });
+    if (drillState.pick) mistakes(lv).qs.forEach(function (y) { if (drillId(y) === drillState.ids[drillState.pos]) byId[drillId(y)] = y; });
+    var x = null;
+    while (drillState.pos < drillState.ids.length && !(x = byId[drillState.ids[drillState.pos]])) drillState.pos++;
+    var back = '<div class="pager"><a class="btn" href="#/review/' + lv.key + '">← まちがい直しへ</a></div>';
+    if (!x) {
+      h += '<section class="panel"><h2>' + (drillState.n ? 'ひとまわり終わりました' : 'ドリルの設問はありません') + '</h2>';
+      if (drillState.n) h += '<p class="score-big">' + drillState.ok + ' / ' + drillState.n + '</p>';
+      h += '<p class="muted">' + (pool.length ? 'まだ克服していない設問が' + pool.length + '問あります。もう一度ひとまわりしよう。' :
+        (fixed ? 'まちがえた設問はすべて克服しました（' + fixed + '問）。' : '長文の設問で答え合わせをしてまちがえると、ここに集まります。')) + '</p>';
+      if (pool.length) h += '<div class="btn-row"><button class="btn primary" data-act="drill-again">もう一度ひとまわりする</button></div>';
+      return h + '</section>' + back;
+    }
+    var L = x.L, Q = x.q, P = L.passage, picked = drillState.pick, left = drillState.ids.length - drillState.pos;
+    var excerpt = { kind: P.kind, title: P.title, lines: P.lines.slice(Q.window[0] - 1, Q.window[1]) };
+    h += '<p class="muted small drill-meta">のこり' + left + '問' + (fixed ? '・克服' + fixed + '問' : '') +
+      (drillState.n ? '・この回 ' + drillState.ok + '/' + drillState.n + '問正解' : '') + '</p>';
+    h += renderPassage(excerpt, { offset: Q.window[0] - 1, active: Q.no, noTap: true,
+      evidence: picked ? Q.evidence.map(function (e) { return e.tag; }) : [],
+      note: noLabel(L) + '・' + Q.window[0] + '〜' + Q.window[1] + '行目（傍線部の前後10行）' });
+    h += '<div class="panel ws"><h2>' + esc(noLabel(L)) + '　問' + Q.kanji + '　' + esc(Q.kind) + '</h2><p>' + esc(Q.prompt) + '</p>' +
+      '<p class="muted small">前の答え：' + esc(x.pick) + '</p><div class="drill-choices">';
+    Q.choices.forEach(function (c) {
+      var cls = "drill-choice";
+      if (picked) cls += c.ok ? " right" : picked === c.kana ? " wrong" : "";
+      h += '<button class="' + cls + '" data-act="drill-pick" data-k="' + c.kana + '"' + (picked ? " disabled" : "") + '><b>' + c.kana + '</b>' + esc(c.parts.join("")) +
+        (picked ? '<span class="why">' + (c.ok ? '○ 正解　' : '× ' + (c.type ? esc(c.type + " " + TYPE[c.type].name) + '　' : '')) + esc(c.why) + '</span>' : '') + '</button>';
+    });
+    h += '</div>';
+    if (!picked) {
+      h += '<p class="muted small key-hint">キーボードの 1〜4 でも選べます</p>';
+    } else {
+      var right = picked === Q.answer;
+      h += '<div class="msg ' + (right ? 'ok' : 'ng') + '">' + (right ? '正解！ この設問は克服しました。' : 'ざんねん。正解は ' + Q.answer + ' です。根拠（本文の色のついた部分）を読み直そう。') + '</div>' +
+        '<div class="msg hint">根拠：' + Q.evidence.map(function (e) { return lineLabel(e.s, e.e) + '「' + esc(e.text) + '」'; }).join('　') + '</div>' +
+        '<div class="btn-row"><button class="btn primary" data-act="drill-next">次の設問へ</button>' +
+        '<a class="btn" href="' + path(L, "q" + Q.no) + '">くわしい解説を開く</a></div>';
+    }
+    return h + '</div>' + back;
+  }
+
+  function drillClick(el, rr) {
+    var lv = levelOf(rr.level), act = el.dataset.act;
+    if (act === "drill-pick") {
+      if (drillState.pick) return true;
+      var x = null, id = drillState.ids[drillState.pos];
+      drillPool(lv).forEach(function (y) { if (drillId(y) === id) x = y; });
+      if (!x) return true;
+      drillState.pick = el.dataset.k;
+      var right = drillState.pick === x.q.answer;
+      drillState.n++; if (right) drillState.ok++;
+      markStudied();
+      logGrade({ lv: lv.key, no: 0, k: "直し", ok: right ? 1 : 0, n: 1 });
+      render();
+      if (right) {   // 解説を見せてから外す
+        var D0 = loadDrill(lv); D0.done[id] = ymd(new Date()); saveDrill(lv, D0);
+      }
+      return true;
+    }
+    if (act === "drill-next") {
+      drillState.pos++; drillState.pick = null; render(); window.scrollTo(0, 0); return true;
+    }
+    if (act === "drill-again") {
+      drillState = { lv: lv.key, pos: 0, pick: null, ok: 0, n: 0, ids: null }; render(); return true;
+    }
+    return false;
   }
 
   // ------------------------------------------------------------ 暗記カード
@@ -2263,6 +2368,7 @@
     }
     if (el && rr.page === "cards" && cardsClick(el, rr)) return;
     if (el && rr.page === "quiz" && quizClick(el, rr)) return;
+    if (el && rr.page === "drill" && drillClick(el, rr)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
       if (el.dataset.act === "rprint") {
@@ -2397,6 +2503,11 @@
 
   document.addEventListener("keydown", function (e) {
     var r = route();
+    if (r.page === "drill" && /^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var db = view.querySelectorAll('[data-act="drill-pick"]:not([disabled])')[+e.key - 1];
+      if (db) { e.preventDefault(); db.click(); }
+      return;
+    }
     if (r.page === "quiz" && /^[1-4]$/.test(e.key)) {
       var qb = view.querySelectorAll('[data-act="quiz-pick"]:not([disabled])')[+e.key - 1];
       if (qb) { e.preventDefault(); qb.click(); }
