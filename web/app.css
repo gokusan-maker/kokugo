@@ -634,3 +634,10 @@ p { margin: 0 0 .8em; }
 .lw-badges { margin: 6px 0 0; }
 .lw-badges span { display: inline-block; margin-right: 8px; }
 .lastweek .muted { margin: 6px 0 0; }
+
+/* ×の種類ドリル */
+.td-parts { margin: 6px 0 12px; }
+.td-types { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.td-types .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.td-types .btn.right { box-shadow: 0 0 0 2px var(--ok); }
+@media (prefers-color-scheme: dark) { .td-types .btn.on { color: #1b1a18; } }

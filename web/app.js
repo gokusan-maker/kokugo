@@ -214,6 +214,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/typedrill\/([a-z]+)/);
+    if (m) return { page: "typedrill", level: m[1] };
     m = location.hash.match(/^#\/drill\/([a-z]+)/);
     if (m) return { page: "drill", level: m[1] };
     m = location.hash.match(/^#\/review\/([a-z]+)/);
@@ -248,6 +250,8 @@
       view.innerHTML = renderCards(levelOf(r.level), r.cat);
     } else if (r.page === "review") {
       view.innerHTML = renderReview(levelOf(r.level));
+    } else if (r.page === "typedrill") {
+      view.innerHTML = renderTypeDrill(levelOf(r.level));
     } else if (r.page === "drill") {
       view.innerHTML = renderDrill(levelOf(r.level));
     } else {
@@ -255,7 +259,7 @@
       if (!L) { location.hash = "#/"; return; }
       view.innerHTML = renderLesson(L, r.step);
     }
-    if (r.page === "drill" && !drillState.pick) {
+    if ((r.page === "drill" && !drillState.pick) || (r.page === "typedrill" && !tdState.graded && tdState.part === null && !tdState.type)) {
       // 傍線部が見えるところまで本文を横にスクロールする
       var dp = view.querySelector(".passage"), du = dp && dp.querySelector(".u.active");
       if (dp && du) dp.scrollLeft += du.getBoundingClientRect().left + du.offsetWidth / 2 - (dp.getBoundingClientRect().left + dp.clientWidth / 2);
@@ -284,6 +288,8 @@
       (allBookmarks().length ? '<p class="small bm-home"><a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a></p>' : '') + renderGoal() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
+      '<a class="teacher-banner cards-banner" href="#/typedrill/' + lv.key + '"><b>×の種類ドリル（' + esc(lv.name) + '）</b>' +
+      '<span>長文の×の選択肢を1つずつ見て、どこが×か・×の種類（A〜F）を当てる練習。苦手な種類が多めに出ます。</span></a>' +
       '<div class="how">' +
       '<div><b>アプリで学習</b>答えを入力するとその場で採点。長文は縦書きで、選択肢を区切って○×をつけます。</div>' +
       '<div><b>PDFで印刷</b>同じ回の授業プリントをダウンロード。生徒用と、解答つき（先生用）があります。</div>' +
@@ -1225,6 +1231,7 @@
     if (!S.nQ) return h + '<p class="muted">長文の答え合わせをすると、どの×の種類にひっかかりやすいかがここに出ます。</p></section>';
     var max = 1;
     D.types.forEach(function (t) { max = Math.max(max, (S.fell[t.code] || 0) + (S.missed[t.code] || 0)); });
+    h += '<p class="small"><a href="#/typedrill/' + lv.key + '">×の種類ドリルで練習する →</a></p>';
     h += '<p class="muted">答え合わせした長文の設問 ' + S.nQ + '問から集計。赤＝その×の選択肢を答えに選んでしまった回数、うすい赤＝区切りの○×で×を見落とした回数。</p><div class="ts-rows">';
     var worst = null, wn = 0;
     D.types.forEach(function (t) {
@@ -1581,6 +1588,121 @@
       drillState = { lv: lv.key, pos: 0, pick: null, ok: 0, n: 0, ids: null }; render(); return true;
     }
     return false;
+  }
+
+  // ------------------------------------------------------------ ×の種類ドリル
+
+  // 長文の×の選択肢を1つずつ出し、×の区切りと種類（A〜F）を当てる。1回10問。
+  // 成績は kokugo:v2:typedrill:<レベル> に { stats: { A: { ok, n } … } } で保存する
+  function tdKey(lv) { return "kokugo:v2:typedrill:" + lv.key; }
+  function loadTD(lv) {
+    try { var d = JSON.parse(localStorage.getItem(tdKey(lv))); if (d && d.stats) return d; } catch (e) { /* 続ける */ }
+    return { stats: {} };
+  }
+  function saveTD(lv, d) { try { localStorage.setItem(tdKey(lv), JSON.stringify(d)); } catch (e) { /* 続ける */ } }
+
+  var tdState = { lv: null, items: null, pos: 0, part: null, type: null, graded: false, ok: 0 };
+
+  function typeDrillItems(lv) {
+    // 長文に取り組んだ回から出す（まだなら最初の3回）
+    var used = lv.lessons.filter(function (L) {
+      var st = load(L);
+      return L.passage.questions.some(function (Q) { return st.q[Q.no] && st.q[Q.no].graded; });
+    });
+    if (!used.length) used = lv.lessons.slice(0, 3);
+    var S = typeStats(lv), T = loadTD(lv).stats, all = [];
+    used.forEach(function (L) {
+      L.passage.questions.forEach(function (Q) {
+        Q.choices.forEach(function (c) {
+          if (c.ok || !c.type || !c.parts || c.bad === null || c.bad === undefined) return;
+          // 苦手な種類ほど重く：ひっかかった回数・見落とした回数・このドリルでのまちがい
+          var t = T[c.type] || { ok: 0, n: 0 };
+          var w = 1 + (S.fell[c.type] || 0) + (S.missed[c.type] || 0) + (t.n - t.ok);
+          all.push({ L: L, Q: Q, c: c, w: w, r: Math.random() });
+        });
+      });
+    });
+    // 重みつきでかたよらないように選ぶ（r^(1/w) が大きい順）
+    all.forEach(function (x) { x.k = Math.pow(x.r, 1 / x.w); });
+    all.sort(function (a, b) { return b.k - a.k; });
+    return all.slice(0, 10);
+  }
+
+  function renderTypeDrill(lv) {
+    if (tdState.lv !== lv.key || !tdState.items) tdState = { lv: lv.key, items: typeDrillItems(lv), pos: 0, part: null, type: null, graded: false, ok: 0 };
+    var items = tdState.items, T = loadTD(lv).stats;
+    var h = '<section class="hero"><h1>×の種類ドリル（' + esc(lv.name) + '）</h1>' +
+      '<p class="muted">長文の「×の選択肢」を1つずつ出します。本文とくらべて、①×になっている区切りをタップし、②×の種類（A〜F）を選んで答え合わせしよう。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!items.length) return h + '<p class="muted">出せる問題がありません。</p>' + back;
+    if (tdState.pos >= items.length) {
+      h += '<section class="panel"><h2>10問おわり</h2><p class="score-big">' + tdState.ok + ' / ' + items.length + '</p>' +
+        '<p class="muted">区切りと種類の両方が合っていると正解です。</p><div class="ts-rows">';
+      D.types.forEach(function (t) {
+        var x = T[t.code];
+        h += '<div class="ts-row"><span class="ts-name"><b>' + t.code + '</b> ' + esc(t.name) + '</span><span class="small">' +
+          (x && x.n ? 'これまで ' + x.ok + ' / ' + x.n + '問正解（' + Math.round(x.ok / x.n * 100) + '%）' : 'まだ出ていません') + '</span></div>';
+      });
+      h += '</div><div class="btn-row"><button class="btn primary" data-act="td-again">もう10問</button></div></section>';
+      return h + back;
+    }
+    var x = items[tdState.pos], L = x.L, Q = x.Q, c = x.c, P = L.passage, g = tdState.graded;
+    var excerpt = { kind: P.kind, title: P.title, lines: P.lines.slice(Q.window[0] - 1, Q.window[1]) };
+    h += '<p class="muted small drill-meta">' + (tdState.pos + 1) + ' / ' + items.length + '問' + (tdState.pos ? '・' + tdState.ok + '問正解' : '') + '</p>';
+    h += renderPassage(excerpt, { offset: Q.window[0] - 1, active: Q.no, noTap: true,
+      evidence: g ? Q.evidence.map(function (e) { return e.tag; }) : [],
+      note: noLabel(L) + '・' + Q.window[0] + '〜' + Q.window[1] + '行目（傍線部の前後10行）' });
+    h += '<div class="panel ws"><h2>' + esc(noLabel(L)) + '　問' + Q.kanji + '　' + esc(Q.kind) + '</h2><p class="small">' + esc(Q.prompt) + '</p>' +
+      '<h3>この選択肢（' + c.kana + '）は×です。どこが×？</h3><div class="parts td-parts">';
+    c.parts.forEach(function (pt, pi) {
+      var cls = "part";
+      if (tdState.part === pi) cls += " x";
+      if (g && pi === c.bad) cls += " truth-bad";
+      h += '<button class="' + cls + '" data-act="td-part" data-pi="' + pi + '"' + (g ? " disabled" : "") + ' aria-pressed="' + (tdState.part === pi) + '">' +
+        '<span class="st">' + (tdState.part === pi ? "×" : "・") + '</span>' + esc(pt) + '</button>';
+    });
+    h += '</div><h3>×の種類は？</h3><div class="td-types">';
+    D.types.forEach(function (t) {
+      var cls = "btn small";
+      if (tdState.type === t.code) cls += " on";
+      if (g && t.code === c.type) cls += " right";
+      h += '<button class="' + cls + '" data-act="td-type" data-t="' + t.code + '"' + (g ? " disabled" : "") + '>' + t.code + ' ' + esc(t.name) + '</button>';
+    });
+    h += '</div>';
+    if (!g) {
+      h += '<div class="score-line"><button class="btn primary" data-act="td-grade"' + (tdState.part !== null && tdState.type ? "" : " disabled") + '>答え合わせ</button>' +
+        (tdState.part !== null && tdState.type ? '' : '<span class="muted small">区切りと種類を選ぶと答え合わせできます。</span>') + '</div>';
+    } else {
+      var okP = tdState.part === c.bad, okT = tdState.type === c.type;
+      h += '<div class="msg ' + (okP && okT ? 'ok' : 'ng') + '">' + (okP && okT ? '正解！' :
+        (okP ? '区切りは正解。' : '×の区切りは「' + esc(c.parts[c.bad]) + '」。') + (okT ? '種類は正解。' : '種類は ' + c.type + '（' + esc(TYPE[c.type].name) + '）。')) + '</div>' +
+        '<div class="msg hint"><b>' + c.type + ' ' + esc(TYPE[c.type].name) + '</b>　' + esc(c.why) + '<br><span class="small">見分け方：' + esc(TYPE[c.type].hint) + '</span></div>' +
+        '<div class="btn-row"><button class="btn primary" data-act="td-next">' + (tdState.pos + 1 < items.length ? '次の問題へ' : '結果を見る') + '</button></div>';
+    }
+    return h + '</div>' + back;
+  }
+
+  function typeDrillClick(el, rr) {
+    var lv = levelOf(rr.level), act = el.dataset.act;
+    if (!/^td-/.test(act)) return false;
+    var x = tdState.items && tdState.items[tdState.pos];
+    if (act === "td-part" && !tdState.graded) { tdState.part = +el.dataset.pi; render(); }
+    else if (act === "td-type" && !tdState.graded) { tdState.type = el.dataset.t; render(); }
+    else if (act === "td-grade" && x && !tdState.graded && tdState.part !== null && tdState.type) {
+      tdState.graded = true;
+      var ok = tdState.part === x.c.bad && tdState.type === x.c.type;
+      if (ok) tdState.ok++;
+      var d = loadTD(lv), t = d.stats[x.c.type] = d.stats[x.c.type] || { ok: 0, n: 0 };
+      t.n++; if (ok) t.ok++;
+      saveTD(lv, d);
+      markStudied();
+      render();
+    } else if (act === "td-next") {
+      tdState.pos++; tdState.part = null; tdState.type = null; tdState.graded = false; render(); window.scrollTo(0, 0);
+    } else if (act === "td-again") {
+      tdState.items = null; render(); window.scrollTo(0, 0);
+    }
+    return true;
   }
 
   // ------------------------------------------------------------ 暗記カード
@@ -2416,6 +2538,7 @@
     if (el && rr.page === "cards" && cardsClick(el, rr)) return;
     if (el && rr.page === "quiz" && quizClick(el, rr)) return;
     if (el && rr.page === "drill" && drillClick(el, rr)) return;
+    if (el && rr.page === "typedrill" && typeDrillClick(el, rr)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
       if (el.dataset.act === "rprint") {
