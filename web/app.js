@@ -402,8 +402,51 @@
     } else {
       h += '<span class="muted small">開始日を決めると、各日に日付が入り、「今日の分」をすぐ開けます。</span>';
     }
-    return h + '</div>';
+    return h + renderFuriNote(lv) + '</div>';
   }
+
+  // ------------------------------------------------------------ 冬休みコースの毎日のふり返り
+
+  // kokugo:v2:furikaeri:<コース> に { "<日>": { mood, good, hard, d } } で保存
+  var MOODS = [["4", "😊", "よくできた"], ["3", "🙂", "まあまあ"], ["2", "😐", "むずかしかった"], ["1", "😣", "とてもむずかしかった"]];
+  function loadFuri(lvKey) { try { return JSON.parse(localStorage.getItem("kokugo:v2:furikaeri:" + lvKey)) || {}; } catch (e) { return {}; } }
+  function saveFuri(lvKey, f) { try { localStorage.setItem("kokugo:v2:furikaeri:" + lvKey, JSON.stringify(f)); } catch (e) { /* 続ける */ } }
+
+  function renderFurikaeri(L) {
+    var x = loadFuri(L.level)[L.no] || {};
+    return '<section class="panel furi"><h3>📝 今日のふり返り（第' + L.no + '日）</h3>' +
+      '<div class="furi-mood" role="group" aria-label="今日の手ごたえ">' + MOODS.map(function (m) {
+        return '<button class="btn small' + (x.mood === m[0] ? " on" : "") + '" data-act="furi-mood" data-v="' + m[0] + '" aria-pressed="' + (x.mood === m[0]) + '">' + m[1] + ' ' + m[2] + '</button>';
+      }).join("") + '</div>' +
+      '<label class="furi-l">今日できたこと<input type="text" data-furi="good" maxlength="80" value="' + esc(x.good || "") + '" placeholder="例：理由の問題で根拠を見つけられた"></label>' +
+      '<label class="furi-l">むずかしかったこと<input type="text" data-furi="hard" maxlength="80" value="' + esc(x.hard || "") + '" placeholder="例：慣用句の意味を3つまちがえた"></label>' +
+      '<p class="muted small">書いたことは自動で保存され、冬休みコースのホームの「ふり返りノート」で見返せます。</p></section>';
+  }
+
+  function furiSave(L, field, value) {
+    var f = loadFuri(L.level), x = f[L.no] = f[L.no] || {};
+    x[field] = value; x.d = ymd(new Date());
+    saveFuri(L.level, f);
+  }
+
+  function renderFuriNote(lv) {
+    var f = loadFuri(lv.key), days = Object.keys(f).map(Number).filter(function (n) { var x = f[n]; return x && (x.mood || x.good || x.hard); }).sort(function (a, b) { return a - b; });
+    if (!days.length) return "";
+    var h = '<details class="furi-note"><summary>📝 ふり返りノート（' + days.length + '日分）</summary><ul>';
+    days.forEach(function (n) {
+      var x = f[n], L = lessonOf(lv.key, n), m = MOODS.filter(function (mm) { return mm[0] === x.mood; })[0];
+      h += '<li><a href="' + (L ? path(L, "result") : "#") + '"><b>第' + n + '日</b></a> ' + (m ? m[1] : "") + ' <span class="muted small">' + esc(x.d || "") + '</span>' +
+        (x.good ? '<br>○ ' + esc(x.good) : '') + (x.hard ? '<br>△ ' + esc(x.hard) : '') + '</li>';
+    });
+    return h + '</ul></details>';
+  }
+
+  view.addEventListener("input", function (e) {
+    var t = e.target;
+    if (!t.dataset || !t.dataset.furi) return;
+    var L = current();
+    if (L) furiSave(L, t.dataset.furi, t.value.trim());
+  });
 
   view.addEventListener("change", function (e) {
     var t = e.target;
@@ -1606,6 +1649,7 @@
       '<div class="btn-row">' + (P.questions.some(function (Q) { return st.q[Q.no]; }) ? '<button class="btn" data-act="reset-chobun">長文をもう一度最初から解く</button>' : '') +
       '<button class="btn" data-act="reset-lesson">この回を最初からやり直す</button></div>' +
       '<p class="muted small">「長文をもう一度最初から解く」は、長文の答え・印・区切り・時間だけを消します（漢字・語句の結果やメモはそのまま）。</p>';
+    if (levelOf(L.level).unit) h += renderFurikaeri(L);
     return h + renderTypeStats(levelOf(L.level), "×の種類の苦手分析（" + L.levelName + "・これまでの全回）");
   }
 
@@ -3266,6 +3310,7 @@
     if (!el || !L) return;
     if (/^ondoku-/.test(el.dataset.act) && ondokuClick(el, L)) return;
     if (/^speed-/.test(el.dataset.act) && speedClick(el, L)) return;
+    if (el.dataset.act === "furi-mood") { furiSave(L, "mood", el.dataset.v); render(); return; }
     if (el.dataset.act === "wa-sel") {
       var wi = view.querySelector('[data-wa="w"]');
       if (wordSel.w) { wi.value = wordSel.w; wi.dataset.line = wordSel.line || ""; } else toast("本文の言葉を指でなぞって選んでから押してください");

@@ -718,3 +718,15 @@ p { margin: 0 0 .8em; }
 .sb-bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
 .sb-bar i { display: block; height: 100%; background: var(--accent); }
 .sb-row b { text-align: right; }
+
+/* 冬休みコースのふり返り */
+.furi h3 { margin-top: 0; }
+.furi-mood { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.furi-mood .btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.furi-l { display: grid; gap: 4px; margin: 6px 0; font-size: 14px; }
+.furi-l input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; }
+.furi-note { margin-top: 10px; }
+.furi-note summary { cursor: pointer; font-weight: 600; }
+.furi-note ul { list-style: none; padding: 0; display: grid; gap: 6px; }
+.furi-note li { border-top: 1px dashed var(--line); padding-top: 6px; font-size: 14px; }
+@media (prefers-color-scheme: dark) { .furi-mood .btn.on { color: #1b1a18; } }
