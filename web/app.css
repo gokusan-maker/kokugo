@@ -678,3 +678,16 @@ p { margin: 0 0 .8em; }
 .mr-scores > div { padding: 6px 4px !important; font-size: 12px; }
 .mr-scores b { font-size: 22px !important; }
 @media print { body.printing-month .mr-scores { grid-template-columns: repeat(4, 1fr) !important; } }
+
+/* 自分の単語帳 */
+.word-add h3 { margin-top: 0; }
+.wa-row { display: flex; gap: 8px; margin: 6px 0; }
+.wa-row input { flex: 1 1 auto; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; }
+.word-list { list-style: none; padding: 0; display: grid; gap: 10px; }
+.word-list li { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: grid; gap: 6px; }
+.word-list li.known { opacity: .65; }
+.wl-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; align-items: baseline; }
+.wl-head b { font-family: var(--mincho); font-size: 19px; }
+.wl-mean { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
+.wl-btns { display: flex; justify-content: space-between; align-items: center; }
+.wc-mean { font-size: 17px; }

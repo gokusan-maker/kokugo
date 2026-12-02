@@ -208,6 +208,8 @@
     if (m) return { page: "lesson", level: "kiso", n: +m[1], step: m[2] };
     m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today|nigate))?/);
     if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : /^\d+$/.test(m[2]) ? +m[2] : m[2] };
+    m = location.hash.match(/^#\/words(?:\/(cards))?/);
+    if (m) return { page: "words", level: lastLevel(), cards: !!m[1] };
     m = location.hash.match(/^#\/bookmarks/);
     if (m) return { page: "bookmarks", level: lastLevel() };
     m = location.hash.match(/^#\/quiz\/([a-z]+)/);
@@ -240,6 +242,8 @@
       view.innerHTML = renderHome(levelOf(r.level));
     } else if (r.page === "teachers") {
       view.innerHTML = renderTeachers(levelOf(r.level));
+    } else if (r.page === "words") {
+      view.innerHTML = renderWords(r.cards);
     } else if (r.page === "bookmarks") {
       view.innerHTML = renderBookmarks();
     } else if (r.page === "quiz") {
@@ -285,7 +289,10 @@
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
       resumeBanner() + renderLastWeek() + renderTodayMenu(lv) +
-      (allBookmarks().length ? '<p class="small bm-home"><a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a></p>' : '') + renderGoal() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
+      (allBookmarks().length || allWords().length ? '<p class="small bm-home">' +
+        (allBookmarks().length ? '<a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a>' : '') +
+        (allBookmarks().length && allWords().length ? '　' : '') +
+        (allWords().length ? '<a href="#/words">📒 自分の単語帳（' + allWords().length + '語）</a>' : '') + '</p>' : '') + renderGoal() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
       '<a class="teacher-banner cards-banner" href="#/typedrill/' + lv.key + '"><b>×の種類ドリル（' + esc(lv.name) + '）</b>' +
@@ -716,7 +723,7 @@
     return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' +
       renderTTS() + renderOndoku(L) +
       '<p class="muted small">本文の行をタップすると、しおり（🔖）をはさめます。もう一度タップで外れます。<a href="#/bookmarks">しおりの一覧</a></p>' +
-      renderPassage(L.passage, { bookmarks: lessonBookmarks(L).map(function (b) { return b.line; }) }) + renderMemo(L);
+      renderPassage(L.passage, { bookmarks: lessonBookmarks(L).map(function (b) { return b.line; }) }) + renderWordAdd(L) + renderMemo(L);
   }
 
   // ------------------------------------------------------------ 長文のしおり
@@ -754,6 +761,107 @@
     });
     return h + '</ul><div class="pager"><a class="btn" href="#/">← ホームへ</a></div>';
   }
+
+  // ------------------------------------------------------------ 自分の単語帳
+
+  // kokugo:v2:words に [{ id, w, mean, lv, no, line, d, known }] で保存（新しいものが先）
+  function allWords() { try { return JSON.parse(localStorage.getItem("kokugo:v2:words")) || []; } catch (e) { return []; } }
+  function saveWords(w) { try { localStorage.setItem("kokugo:v2:words", JSON.stringify(w.slice(0, 500))); } catch (e) { /* 続ける */ } }
+
+  function renderWordAdd(L) {
+    var mine = allWords().filter(function (x) { return x.lv === L.level && x.no === L.no; });
+    return '<section class="panel word-add"><h3>📒 わからない言葉を単語帳へ</h3>' +
+      '<p class="muted small">本文の言葉を指でなぞって選び「選んだ言葉を入れる」を押すか、言葉を入力して登録しよう。意味はあとから辞書で調べて書きこめます。</p>' +
+      '<div class="wa-row"><input type="text" data-wa="w" aria-label="登録する言葉" placeholder="言葉" maxlength="30">' +
+      '<button class="btn small" data-act="wa-sel">選んだ言葉を入れる</button></div>' +
+      '<div class="wa-row"><input type="text" data-wa="mean" aria-label="言葉の意味" placeholder="意味（わかれば）" maxlength="120">' +
+      '<button class="btn small primary" data-act="wa-add">登録</button></div>' +
+      (mine.length ? '<p class="small">この回で登録した言葉：' + mine.map(function (x) { return esc(x.w); }).join("、") + '　<a href="#/words">単語帳を開く</a></p>' : '') + '</section>';
+  }
+
+  var wordSel = { w: "", line: null };   // 選んだ言葉（ボタンを押すと選択が消える端末があるため、選んだときに覚えておく）
+  document.addEventListener("selectionchange", function () {
+    var sel = window.getSelection && window.getSelection();
+    if (!sel || !String(sel).trim()) return;
+    var n = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentNode);
+    var ln = n && n.closest && n.closest(".passage .ln");
+    if (!ln) return;
+    wordSel = { w: String(sel).replace(/\s+/g, "").slice(0, 30), line: +ln.dataset.no };
+  });
+
+  function addWord(L, w, mean, line) {
+    w = (w || "").trim(); mean = (mean || "").trim();
+    if (!w) { toast("言葉を入力してください"); return false; }
+    var list = allWords();
+    if (list.some(function (x) { return x.w === w && x.lv === L.level && x.no === L.no; })) { toast("「" + w + "」はもう登録してあります"); return false; }
+    list.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), w: w, mean: mean, lv: L.level, no: L.no, line: line || null, d: ymd(new Date()), known: false });
+    saveWords(list);
+    toast("📒「" + w + "」を単語帳に登録しました");
+    return true;
+  }
+
+  var wordCard = { pos: 0, flipped: false };
+
+  function renderWords(cardsMode) {
+    var list = allWords();
+    var h = '<section class="hero"><h1>自分の単語帳</h1><p class="muted">長文を読んでいてわからなかった言葉を集めました。辞書で調べて意味を書きこもう。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/">← ホームへ</a></div>';
+    if (!list.length) return h + '<p class="muted">まだ言葉はありません。「長文を読む」の本文の下から登録できます。</p>' + back;
+    var left = list.filter(function (x) { return !x.known; });
+    if (cardsMode) {
+      h += '<div class="btn-row" style="margin-bottom:10px"><a class="btn small" href="#/words">← 一覧へ</a><span class="muted small">まだ覚えていない言葉 ' + left.length + '語</span></div>';
+      if (!left.length) return h + '<div class="panel"><p>全部「覚えた」になりました！</p></div>' + back;
+      if (wordCard.pos >= left.length) wordCard.pos = 0;
+      var x = left[wordCard.pos], L = lessonOf(x.lv, x.no);
+      h += '<button class="flashcard' + (wordCard.flipped ? " flipped" : "") + '" data-act="wc-flip" aria-label="カードをめくる"><span class="fc-q">' + esc(x.w) + '</span>' +
+        (wordCard.flipped ? '<span class="fc-a wc-mean">' + (x.mean ? esc(x.mean) : '（意味はまだ書いていません）') + '</span>' : '<span class="fc-hint">意味を思い出してからタップ</span>') +
+        '<span class="fc-from">' + (L ? esc(L.levelName + " " + noLabel(L)) : "") + '</span></button>' +
+        '<div class="btn-row card-btns"><button class="btn" data-act="wc-next">もう一度</button><button class="btn primary" data-act="wc-known" data-id="' + x.id + '">覚えた</button></div>' +
+        '<p class="muted small">' + (wordCard.pos + 1) + ' / ' + left.length + '</p>';
+      return h + back;
+    }
+    h += '<div class="btn-row" style="margin-bottom:12px">' + (left.length ? '<a class="btn primary" href="#/words/cards">カードで見直す（' + left.length + '語）</a>' : '') +
+      '<span class="muted small">' + list.length + '語・覚えた ' + (list.length - left.length) + '語</span></div><ul class="word-list">';
+    list.forEach(function (x) {
+      var L = lessonOf(x.lv, x.no);
+      h += '<li class="' + (x.known ? "known" : "") + '"><div class="wl-head"><b>' + esc(x.w) + '</b>' +
+        (L ? '<a class="small" href="' + path(L, "read") + '" data-act="wl-open" data-line="' + (x.line || "") + '">' + esc(L.levelName + " " + noLabel(L)) + (x.line ? " " + x.line + "行目" : "") + '</a>' : '') + '</div>' +
+        '<input type="text" class="wl-mean" data-act="wl-mean" data-id="' + x.id + '" value="' + esc(x.mean || "") + '" placeholder="意味を書こう" aria-label="「' + esc(x.w) + '」の意味" maxlength="120">' +
+        '<div class="wl-btns"><label class="small"><input type="checkbox" data-act="wl-known" data-id="' + x.id + '"' + (x.known ? " checked" : "") + '> 覚えた</label>' +
+        '<button class="btn small" data-act="wl-del" data-id="' + x.id + '" aria-label="「' + esc(x.w) + '」を消す">消す</button></div></li>';
+    });
+    return h + '</ul>' + back;
+  }
+
+  function wordsClick(el) {
+    var act = el.dataset.act, list = allWords();
+    if (act === "wc-flip") { wordCard.flipped = !wordCard.flipped; render(); return true; }
+    if (act === "wc-next") { wordCard.pos++; wordCard.flipped = false; render(); return true; }
+    if (act === "wc-known") {
+      list.forEach(function (x) { if (x.id === el.dataset.id) x.known = true; });
+      saveWords(list); wordCard.flipped = false; render(); return true;
+    }
+    if (act === "wl-del") {
+      if (!window.confirm("この言葉を単語帳から消しますか？")) return true;
+      saveWords(list.filter(function (x) { return x.id !== el.dataset.id; })); render(); return true;
+    }
+    if (act === "wl-open") { if (el.dataset.line) pendingJump = +el.dataset.line; return true; }
+    return false;
+  }
+
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || route().page !== "words") return;
+    if (t.dataset.act === "wl-mean" || t.dataset.act === "wl-known") {
+      var list = allWords();
+      list.forEach(function (x) {
+        if (x.id !== t.dataset.id) return;
+        if (t.dataset.act === "wl-mean") x.mean = t.value.trim(); else x.known = t.checked;
+      });
+      saveWords(list);
+      if (t.dataset.act === "wl-known") render();
+    }
+  });
 
   // ------------------------------------------------------------ 長文の要約メモ（段落ごとに一言）
 
@@ -2685,6 +2793,7 @@
       return;
     }
     var rr = route();
+    if (el && rr.page === "words" && wordsClick(el)) return;
     if (el && rr.page === "bookmarks" && el.dataset.act === "bm-del") {
       var bl = allBookmarks(); bl.splice(+el.dataset.i, 1); saveBookmarks(bl); render(); return;
     }
@@ -2731,6 +2840,16 @@
     var L = current();
     if (!el || !L) return;
     if (/^ondoku-/.test(el.dataset.act) && ondokuClick(el, L)) return;
+    if (el.dataset.act === "wa-sel") {
+      var wi = view.querySelector('[data-wa="w"]');
+      if (wordSel.w) { wi.value = wordSel.w; wi.dataset.line = wordSel.line || ""; } else toast("本文の言葉を指でなぞって選んでから押してください");
+      return;
+    }
+    if (el.dataset.act === "wa-add") {
+      var ww = view.querySelector('[data-wa="w"]'), wm = view.querySelector('[data-wa="mean"]');
+      if (addWord(L, ww.value, wm.value, +ww.dataset.line || null)) { wordSel = { w: "", line: null }; render(); }
+      return;
+    }
     if (el.dataset.act === "memo-print") {
       render();   // 入力した内容を印刷用の欄に反映するため描き直す
       document.body.classList.add("printing-memo");
@@ -2768,7 +2887,10 @@
       save(L, st); render();
     } else if (act === "line") {
       var r = route();
-      if (r.step === "read") { toggleBookmark(L, +d.no); el.classList.toggle("bm"); return; }
+      if (r.step === "read") {
+        if (window.getSelection && String(window.getSelection()).trim()) return;   // 言葉を選んでいるとき
+        toggleBookmark(L, +d.no); el.classList.toggle("bm"); return;
+      }
       if (r.step[0] !== "q") return;
       qs = qState(st, r.step.slice(1));
       if (qs.graded) return;
