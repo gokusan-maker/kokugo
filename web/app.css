@@ -702,3 +702,8 @@ p { margin: 0 0 .8em; }
 .write-ans { display: flex; align-items: baseline; gap: 10px; margin: 8px 0; }
 .write-ans b { font-family: var(--mincho); font-size: 40px; }
 .write-deck { border-color: var(--accent); }
+
+/* 記録を文字で送る */
+.rec-code { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: 12px/1.4 ui-monospace, monospace; word-break: break-all; }
+.class-code { margin: 0 0 14px; }
+.class-code summary { cursor: pointer; }

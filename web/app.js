@@ -1641,7 +1641,15 @@
       '<p class="muted">この端末の学習の記録（全レベル・全回の答え、まちがい直し、学習カレンダー）を1つのファイルに保存できます。' +
       '別の端末でそのファイルを読みこむと、続きから学習できます。読みこむと、その端末の記録は置きかわります。</p>' +
       '<div class="btn-row"><button class="btn primary" data-act="export">記録をファイルに保存</button>' +
-      '<label class="btn file-btn">ファイルから読みこむ<input type="file" accept=".json,application/json" data-act="import" hidden></label></div></section>';
+      '<label class="btn file-btn">ファイルから読みこむ<input type="file" accept=".json,application/json" data-act="import" hidden></label></div>' +
+      '<h3>文字にして送る（メール・メッセージ用）</h3>' +
+      '<p class="muted small">ファイルを送れないときは、記録を1行の文字（「KOKUGO」で始まる）にしてコピーし、メールやメッセージに貼りつけて送れます。受け取った人は下の「文字から読みこむ」や、先生用の「クラスの記録」に貼りつけます。</p>' +
+      '<div class="wa-row"><input type="text" data-rc="name" aria-label="名前（先生に送るとき）" placeholder="名前（先生に送るとき・なくてもよい）" maxlength="20"></div>' +
+      '<div class="btn-row"><button class="btn" data-act="code-make">記録を文字にしてコピー</button></div>' +
+      '<textarea class="rec-code" data-rc="out" readonly rows="3" aria-label="記録の文字" hidden></textarea>' +
+      '<h3>文字から読みこむ</h3>' +
+      '<textarea class="rec-code" data-rc="in" rows="3" aria-label="記録の文字を貼りつける" placeholder="KOKUGO… で始まる文字を貼りつけ"></textarea>' +
+      '<div class="btn-row"><button class="btn" data-act="code-load">この端末に読みこむ</button></div></section>';
     return h + '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
   }
 
@@ -2714,7 +2722,11 @@
       'ファイルはこの画面の中だけで読み、どこにも送りません。画面を閉じると消えます。</p></section>' +
       '<div class="btn-row" style="margin-bottom:14px"><label class="btn primary file-btn">記録ファイルを選ぶ（何人分でも）' +
       '<input type="file" accept=".json,application/json" multiple data-act="class-files" hidden></label>' +
-      (classFiles.length ? '<button class="btn" data-act="class-clear">読みこんだファイルを消す</button>' : '') + '</div>';
+      (classFiles.length ? '<button class="btn" data-act="class-clear">読みこんだファイルを消す</button>' : '') + '</div>' +
+      '<details class="class-code"><summary>文字で受け取った記録を貼りつける</summary>' +
+      '<p class="muted small">生徒が「記録を文字にしてコピー」で送ってきた文字（KOKUGO… で始まる）を、1人1行で貼りつけてください。名前は生徒が入れたものを使います。</p>' +
+      '<textarea class="rec-code" data-rc="class" rows="4" aria-label="記録の文字を貼りつける（1人1行）"></textarea>' +
+      '<div class="btn-row"><button class="btn" data-act="class-code">貼りつけた記録を読みこむ</button></div></details>';
     if (!classFiles.length) return h + '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
     var sums = classFiles.map(function (f) { return { name: f.name, s: studentSummary(lv, f.data) }; });
     h += '<section class="panel record"><h2>まとめ（' + sums.length + '人）</h2><div class="table-wrap"><table class="dl-table"><thead><tr>' +
@@ -2923,6 +2935,112 @@
     toast("記録を保存しました（" + Object.keys(data).length + "件）");
   }
 
+  // ------------------------------------------------------------ 記録を文字にする（KOKUGO1: + deflate + base64url。圧縮できないブラウザは KOKUGO0: + base64url）
+
+  function recordObj(name) {
+    var data = {};
+    for (var i = 0; i < localStorage.length; i++) {
+      var k = localStorage.key(i);
+      if (k && k.indexOf(PREFIX) === 0) data[k] = localStorage.getItem(k);
+    }
+    var o = { app: "kokugo", version: 1, saved: new Date().toISOString(), data: data };
+    if (name) o.name = name;
+    return o;
+  }
+
+  function b64url(bytes) {
+    var bin = "";
+    for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function unb64url(str) {
+    var bin = atob(str.replace(/-/g, "+").replace(/_/g, "/"));
+    var u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    return u;
+  }
+  function streamBytes(bytes, stream) {
+    return new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+
+  function encodeRecord(obj) {
+    var raw = new TextEncoder().encode(JSON.stringify(obj));
+    if (typeof CompressionStream === "undefined") return Promise.resolve("KOKUGO0:" + b64url(raw));
+    return streamBytes(raw, new CompressionStream("deflate-raw")).then(function (z) { return "KOKUGO1:" + b64url(z); });
+  }
+
+  function decodeRecord(text) {
+    // メールで改行が入っても読めるように、改行だけは取りのぞく（空白や他の文字で終わり）
+    var m = String(text || "").match(/KOKUGO([01]):([A-Za-z0-9_\-\r\n]+)/);
+    if (!m) return Promise.reject(new Error("no code"));
+    var bytes;
+    try { bytes = unb64url(m[2].replace(/[\r\n]+/g, "")); } catch (e) { return Promise.reject(e); }
+    var p = m[1] === "0" ? Promise.resolve(bytes)
+      : typeof DecompressionStream === "undefined" ? Promise.reject(new Error("no deflate"))
+      : streamBytes(bytes, new DecompressionStream("deflate-raw"));
+    return p.then(function (u) {
+      var obj = JSON.parse(new TextDecoder().decode(u));
+      if (!obj || obj.app !== "kokugo" || !obj.data || typeof obj.data !== "object") throw new Error("not kokugo");
+      return obj;
+    });
+  }
+
+  function applyRecords(obj) {
+    var keys = Object.keys(obj.data).filter(function (k) { return k.indexOf(PREFIX) === 0 && typeof obj.data[k] === "string"; });
+    if (!window.confirm("記録（" + keys.length + "件・" + String(obj.saved || "").slice(0, 10) + " 保存" + (obj.name ? "・" + obj.name : "") + "）を読みこみます。この端末の今の記録は置きかわります。よろしいですか？")) return;
+    try {
+      var old = [];
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(PREFIX) === 0) old.push(k);
+      }
+      old.forEach(function (k) { localStorage.removeItem(k); });
+      keys.forEach(function (k) { localStorage.setItem(k, obj.data[k]); });
+    } catch (e) { toast("読みこめませんでした（保存できる量をこえた可能性があります）"); return; }
+    render();
+    toast("記録を読みこみました（" + keys.length + "件）");
+  }
+
+  function codeClick(el) {
+    var act = el.dataset.act;
+    if (act === "code-make") {
+      var name = (view.querySelector('[data-rc="name"]') || {}).value || "";
+      var obj;
+      try { obj = recordObj(name.trim()); } catch (e) { toast("この端末では記録を読み出せませんでした"); return true; }
+      encodeRecord(obj).then(function (code) {
+        var out = view.querySelector('[data-rc="out"]');
+        if (out) { out.hidden = false; out.value = code; out.focus(); out.select(); }
+        var done = function () { toast("記録を文字にしてコピーしました（" + code.length + "文字）。メールなどに貼りつけて送れます"); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, function () { toast("文字を作りました。表示された文字を選んでコピーしてください"); });
+        else toast("文字を作りました。表示された文字を選んでコピーしてください");
+      });
+      return true;
+    }
+    if (act === "code-load") {
+      var t = (view.querySelector('[data-rc="in"]') || {}).value || "";
+      decodeRecord(t).then(applyRecords, function () { toast("読みこめませんでした。「KOKUGO」で始まる文字を全部貼りつけてください"); });
+      return true;
+    }
+    if (act === "class-code") {
+      var lines = ((view.querySelector('[data-rc="class"]') || {}).value || "").split(/\n+/).filter(function (x) { return /KOKUGO[01]:/.test(x); });
+      if (!lines.length) { toast("「KOKUGO」で始まる文字を貼りつけてください"); return true; }
+      var bad = 0, n = 0;
+      Promise.all(lines.map(function (line, i) {
+        return decodeRecord(line).then(function (obj) {
+          var nm = obj.name || ("生徒" + (classFiles.length + i + 1));
+          classFiles = classFiles.filter(function (f) { return f.name !== nm; });
+          classFiles.push({ name: nm, data: obj.data }); n++;
+        }, function () { bad++; });
+      })).then(function () {
+        classFiles.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+        render();
+        toast(n + "人分を読みこみました" + (bad ? "（" + bad + "件は読みこめませんでした）" : ""));
+      });
+      return true;
+    }
+    return false;
+  }
+
   function importRecords(file) {
     var fr = new FileReader();
     fr.onload = function () {
@@ -3014,6 +3132,7 @@
     }
     if (el && el.dataset.act === "goline") { gotoLines(+el.dataset.s, +el.dataset.e); return; }
     if (el && el.dataset.act === "export") { exportRecords(); return; }
+    if (el && /^(code-|class-code)/.test(el.dataset.act) && codeClick(el)) return;
     if (el && el.dataset.act === "range-dl") { rangeDownload(el); return; }
     if (el && el.dataset.act === "month-print") {
       document.body.classList.add("printing-month");
