@@ -649,3 +649,32 @@ p { margin: 0 0 .8em; }
 /* 長文のタイムアタック */
 .timer.ta { border-color: var(--accent); }
 .ta-done { margin: 10px 0; }
+
+/* 月間レポート（保護者用） */
+.month-report { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; background: var(--paper); }
+.mr-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.mr-head h2 { margin: 0; font-family: var(--mincho); }
+.month-report h3 { font-size: 15px; margin: 12px 0 6px; }
+.mr-grid { display: grid; grid-template-columns: 1fr; gap: 6px 18px; }
+@media (min-width: 640px) { .mr-grid { grid-template-columns: auto 1fr; } }
+.mr-cal { display: grid; grid-template-columns: repeat(7, 30px); gap: 3px; font-size: 12px; text-align: center; }
+.mr-cal span { line-height: 26px; border-radius: 6px; }
+.mr-cal .mr-w { color: var(--sub); line-height: 18px; }
+.mr-cal .mr-d { background: var(--line); color: var(--sub); }
+.mr-cal .mr-d.on { background: var(--accent); color: #fff; font-weight: 700; }
+.mr-weeks { font-size: 13px; }
+.mr-names { line-height: 1.7; }
+.mr-lines { height: 70px; background: repeating-linear-gradient(transparent 0 22px, var(--line) 22px 23px); }
+@media print {
+  body.printing-month main > :not(.record-month) { display: none !important; }
+  body.printing-month .record-month > :not(.month-report) { display: none !important; }
+  body.printing-month .record-month { border: 0; box-shadow: none; padding: 0; margin: 0; }
+  body.printing-month .month-report { border: 0; padding: 0; color: #000; background: #fff; }
+  body.printing-month .mr-grid { grid-template-columns: auto 1fr; }
+  body.printing-month .mr-cal .mr-d.on { background: #444 !important; color: #fff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.printing-month .mr-lines { height: 110px; }
+}
+.mr-scores { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 6px !important; }
+.mr-scores > div { padding: 6px 4px !important; font-size: 12px; }
+.mr-scores b { font-size: 22px !important; }
+@media print { body.printing-month .mr-scores { grid-template-columns: repeat(4, 1fr) !important; } }

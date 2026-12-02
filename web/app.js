@@ -1182,6 +1182,89 @@
     return h + '<p class="muted small">この端末で答え合わせをした記録から集計しています（全レベル）。</p></section>';
   }
 
+  // ------------------------------------------------------------ 月間レポート（保護者用・A4で印刷）
+
+  var monthSel = null;   // "YYYY-MM"
+
+  function monthData(ym) {
+    var log;
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    var days = studyDays(), inM = function (d) { return d && d.slice(0, 7) === ym; };
+    var mlog = log.filter(function (x) { return inM(x.d); });
+    var studied = Object.keys(days).filter(inM).sort();
+    var by = {};
+    mlog.forEach(function (x) { var b = by[x.k] = by[x.k] || { ok: 0, n: 0, c: 0 }; b.ok += x.ok; b.n += x.n; b.c++; });
+    // 週ごと（月曜はじまり）
+    var y = +ym.slice(0, 4), m = +ym.slice(5, 7), last = new Date(y, m, 0).getDate(), weeks = [], cur = null;
+    for (var dd = 1; dd <= last; dd++) {
+      var dt = new Date(y, m - 1, dd), ds = ymd(dt);
+      if (!cur || dt.getDay() === 1) { cur = { from: dd, to: dd, days: 0, by: {} }; weeks.push(cur); }
+      cur.to = dd;
+      if (days[ds]) cur.days++;
+      mlog.filter(function (x) { return x.d === ds; }).forEach(function (x) { var b = cur.by[x.k] = cur.by[x.k] || { ok: 0, n: 0 }; b.ok += x.ok; b.n += x.n; });
+    }
+    var lessons = {}, names = [];
+    mlog.forEach(function (x) {
+      if (!x.no || lessons[x.lv + ":" + x.no]) return;
+      lessons[x.lv + ":" + x.no] = 1;
+      var L = lessonOf(x.lv, x.no);
+      if (L) names.push(L.levelName + " " + noLabel(L) + "「" + L.passage.title + "」");
+    });
+    var bd = badgeDates(), badges = badgeList().filter(function (b) { return inM(bd[b.id]); });
+    var best = 0, run = 0;
+    for (var d2 = 1; d2 <= last; d2++) { if (days[ymd(new Date(y, m - 1, d2))]) { run++; best = Math.max(best, run); } else run = 0; }
+    return { ym: ym, y: y, m: m, last: last, days: days, studied: studied, by: by, n: mlog.length, weeks: weeks, names: names, badges: badges, streak: best };
+  }
+
+  function monthOptions() {
+    var set = {}, log;
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    log.forEach(function (x) { if (x.d) set[x.d.slice(0, 7)] = 1; });
+    Object.keys(studyDays()).forEach(function (d) { set[d.slice(0, 7)] = 1; });
+    set[ymd(new Date()).slice(0, 7)] = 1;
+    return Object.keys(set).sort().reverse();
+  }
+
+  function pctOf(b) { return b && b.n ? Math.round(b.ok / b.n * 100) + "%" : "―"; }
+
+  function monthReportHTML(M) {
+    var h = '<div class="mr-head"><h2>' + M.y + '年' + M.m + '月の学習レポート</h2><span class="muted small">国語演習　作成日 ' + ymd(new Date()) + '</span></div>';
+    h += '<div class="scores mr-scores"><div>学習した日<b>' + M.studied.length + '</b>/ ' + M.last + '日</div><div>いちばん長い連続<b>' + M.streak + '</b>日</div><div>答え合わせ<b>' + M.n + '</b>回</div>';
+    ["漢字", "語句", "長文", "直し", "クイズ"].forEach(function (k) {
+      if (M.by[k]) h += '<div>' + k + (k === "長文" ? "（設問）" : "") + '<b>' + pctOf(M.by[k]) + '</b>' + M.by[k].ok + ' / ' + M.by[k].n + '</div>';
+    });
+    h += '</div><div class="mr-grid"><div><h3>学習した日</h3><div class="mr-cal">' +
+      ["月", "火", "水", "木", "金", "土", "日"].map(function (w) { return '<span class="mr-w">' + w + '</span>'; }).join("");
+    var first = (new Date(M.y, M.m - 1, 1).getDay() + 6) % 7;
+    for (var i = 0; i < first; i++) h += '<span></span>';
+    for (var d = 1; d <= M.last; d++) h += '<span class="mr-d' + (M.days[ymd(new Date(M.y, M.m - 1, d))] ? ' on' : '') + '">' + d + '</span>';
+    h += '</div></div><div><h3>週ごとの正答率</h3><table class="dl-table mr-weeks"><thead><tr><th>週</th><th>日数</th><th>漢字</th><th>語句</th><th>長文</th></tr></thead><tbody>';
+    M.weeks.forEach(function (w) {
+      h += '<tr><td>' + M.m + '/' + w.from + (w.to > w.from ? '〜' + w.to : '') + '</td><td>' + w.days + '</td><td>' + pctOf(w.by["漢字"]) + '</td><td>' + pctOf(w.by["語句"]) + '</td><td>' + pctOf(w.by["長文"]) + '</td></tr>';
+    });
+    h += '</tbody></table></div></div>';
+    h += '<h3>取り組んだ回（' + M.names.length + '）</h3><p class="small mr-names">' + (M.names.length ? esc(M.names.join("、")) : "―") + '</p>';
+    h += '<h3>この月にもらったバッジ</h3><p class="small">' + (M.badges.length ? M.badges.map(function (b) { return b.icon + esc(b.name); }).join("　") : "―") + '</p>';
+    h += '<div class="mr-comment"><h3>おうちの方から・先生から</h3><div class="mr-lines"></div></div>';
+    return h;
+  }
+
+  function renderMonthly() {
+    var opts = monthOptions();
+    if (!monthSel || opts.indexOf(monthSel) < 0) monthSel = opts[0];
+    var M = monthData(monthSel);
+    return '<section class="panel record-month"><h2>月間レポート（保護者用）</h2>' +
+      '<div class="btn-row"><label>月 <select data-act="month-sel">' + opts.map(function (o) {
+        return '<option value="' + o + '"' + (o === monthSel ? " selected" : "") + '>' + o.slice(0, 4) + '年' + (+o.slice(5)) + '月</option>';
+      }).join("") + '</select></label><button class="btn" data-act="month-print">A4で印刷する</button></div>' +
+      '<p class="muted small">この端末で答え合わせをした記録から、1か月分をA4・1枚にまとめます（全レベル）。</p>' +
+      '<div class="month-report">' + monthReportHTML(M) + '</div></section>';
+  }
+
+  view.addEventListener("change", function (e) {
+    if (e.target && e.target.dataset && e.target.dataset.act === "month-sel") { monthSel = e.target.value; render(); }
+  });
+
   // 週間レポートの「今週のおすすめ」：先週とのくらべ・苦手な×の種類・学習日数から1〜3行
   function weeklyAdvice(lv, log, week, by, nDays) {
     var t = new Date(), f2 = new Date(t), t2 = new Date(t);
@@ -1430,6 +1513,7 @@
     }
     h += '<p class="muted" style="margin-top:8px">記録は、このブラウザの中だけに保存されています。別の端末やブラウザの記録は表示されません。</p></section>';
     h += renderWeekly(lv);
+    h += renderMonthly();
     h += renderTrend(lv);
     h += renderTypeStats(lv, "×の種類の苦手分析（この端末・" + lv.name + "）");
     h += '<a class="teacher-banner" href="#/class/' + lv.key + '"><b>クラスの記録をまとめて見る（先生用）</b>' +
@@ -2587,6 +2671,12 @@
     if (el && el.dataset.act === "goline") { gotoLines(+el.dataset.s, +el.dataset.e); return; }
     if (el && el.dataset.act === "export") { exportRecords(); return; }
     if (el && el.dataset.act === "range-dl") { rangeDownload(el); return; }
+    if (el && el.dataset.act === "month-print") {
+      document.body.classList.add("printing-month");
+      window.print();
+      document.body.classList.remove("printing-month");
+      return;
+    }
     if (el && el.dataset.act === "print") {
       // 学習の記録だけを印刷する
       document.body.classList.add("printing-record");
