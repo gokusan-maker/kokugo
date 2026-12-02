@@ -590,8 +590,9 @@
   setInterval(function () {
     var el = view.querySelector(".timer.running");
     if (!el) return;
-    var left = (+el.dataset.limit || TIMER_LIMIT) - (Date.now() - +el.dataset.timerStart) / 1000;
     var b = el.querySelector(".timer-left");
+    if (el.dataset.countup) { b.textContent = mmss((Date.now() - +el.dataset.timerStart) / 1000); return; }
+    var left = (+el.dataset.limit || TIMER_LIMIT) - (Date.now() - +el.dataset.timerStart) / 1000;
     b.textContent = left > 0 ? mmss(left) : "時間です（" + mmss(-left) + " こえた）";
     el.classList.toggle("over", left <= 0);
   }, 1000);
@@ -732,9 +733,75 @@
 
   function renderRead(L) {
     return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' +
-      renderTTS() + renderOndoku(L) +
+      renderTTS() + renderOndoku(L) + renderSpeed(L) +
       '<p class="muted small">本文の行をタップすると、しおり（🔖）をはさめます。もう一度タップで外れます。<a href="#/bookmarks">しおりの一覧</a></p>' +
       renderPassage(L.passage, { bookmarks: lessonBookmarks(L).map(function (b) { return b.line; }) }) + renderWordAdd(L) + renderMemo(L);
+  }
+
+  // ------------------------------------------------------------ 長文の読む速さ
+
+  // kokugo:v2:readspeed に [{ lv, no, chars, sec, cpm, d }] で保存（古い順・最新200件）
+  function speedLog() { try { return JSON.parse(localStorage.getItem("kokugo:v2:readspeed")) || []; } catch (e) { return []; } }
+  function passageChars(L) {
+    var n = 0;
+    L.passage.lines.forEach(function (line) { line.forEach(function (g) { n += g.t.replace(/[\s　]/g, "").length; }); });
+    return n;
+  }
+  var speedStart = null;   // { key, t }
+
+  function renderSpeed(L) {
+    var mine = speedLog().filter(function (x) { return x.lv === L.level && x.no === L.no; });
+    var last = mine[mine.length - 1], best = mine.reduce(function (a, x) { return !a || x.cpm > a.cpm ? x : a; }, null);
+    var running = speedStart && speedStart.key === key(L);
+    var h = '<div class="speed-box">';
+    if (running) {
+      h += '<div class="timer running" data-timer-start="' + speedStart.t + '" data-countup="1">読んでいます <b class="timer-left">0:00</b>' +
+        '<button class="btn small primary" data-act="speed-stop">読み終わった</button><button class="btn small" data-act="speed-cancel">やめる</button></div>';
+    } else {
+      h += '<button class="btn small" data-act="speed-start">⏱ 読む速さをはかる</button>' +
+        '<span class="muted small">本文（' + passageChars(L) + '字）を読み始めるときに押し、読み終わったら「読み終わった」を押します。</span>';
+    }
+    if (last) h += '<p class="small speed-last">前回 <b>' + last.cpm + '字/分</b>（' + mmss(last.sec) + '・' + esc(last.d) + '）' +
+      (best && mine.length > 1 ? '　この回のベスト ' + best.cpm + '字/分' : '') + '</p>';
+    return h + '</div>';
+  }
+
+  function speedClick(el, L) {
+    var act = el.dataset.act;
+    if (act === "speed-start") { speedStart = { key: key(L), t: Date.now() }; render(); return true; }
+    if (act === "speed-cancel") { speedStart = null; render(); return true; }
+    if (act === "speed-stop" && speedStart) {
+      var sec = (Date.now() - speedStart.t) / 1000;
+      speedStart = null;
+      if (sec < 20) { toast("短すぎるため記録しませんでした。最後まで読んでから押そう"); render(); return true; }
+      var chars = passageChars(L), cpm = Math.round(chars / (sec / 60));
+      var log = speedLog();
+      log.push({ lv: L.level, no: L.no, chars: chars, sec: Math.round(sec), cpm: cpm, d: ymd(new Date()) });
+      try { localStorage.setItem("kokugo:v2:readspeed", JSON.stringify(log.slice(-200))); } catch (e) { /* 続ける */ }
+      markStudied();
+      render();
+      toast("1分あたり " + cpm + " 字で読みました（" + mmss(sec) + "）");
+      return true;
+    }
+    return false;
+  }
+
+  function renderSpeedHistory(lv) {
+    var log = speedLog();
+    var h = '<section class="panel record"><h2>長文を読む速さ</h2>';
+    if (!log.length) return h + '<p class="muted">「長文を読む」で「読む速さをはかる」を使うと、ここに1分あたりの字数の変化が出ます。</p></section>';
+    var recent = log.slice(-15), max = Math.max.apply(null, recent.map(function (x) { return x.cpm; }));
+    var avg = function (a) { return a.length ? Math.round(a.reduce(function (s2, x) { return s2 + x.cpm; }, 0) / a.length) : null; };
+    var first = avg(log.slice(0, 3)), lastA = avg(log.slice(-3));
+    h += '<p class="muted small">最近の' + recent.length + '回（全レベル）。速さよりも、内容をつかめているかが大切です。設問の正答率といっしょに見ましょう。</p><div class="speed-bars">';
+    recent.forEach(function (x) {
+      var L = lessonOf(x.lv, x.no);
+      h += '<div class="sb-row"><span class="sb-name">' + esc(L ? L.levelName + " " + noLabel(L) : x.lv + " " + x.no) + '</span>' +
+        '<span class="sb-bar"><i style="width:' + Math.round(x.cpm / max * 100) + '%"></i></span><b>' + x.cpm + '</b><span class="muted small">' + esc(x.d.slice(5)) + '</span></div>';
+    });
+    h += '</div>';
+    if (log.length >= 6) h += '<p class="small">はじめの3回の平均 ' + first + '字/分 → 最近の3回の平均 ' + lastA + '字/分</p>';
+    return h + '</section>';
   }
 
   // ------------------------------------------------------------ 長文のしおり
@@ -1633,6 +1700,7 @@
     h += '<p class="muted" style="margin-top:8px">記録は、このブラウザの中だけに保存されています。別の端末やブラウザの記録は表示されません。</p></section>';
     h += renderWeekly(lv);
     h += renderMonthly();
+    h += renderSpeedHistory(lv);
     h += renderTrend(lv);
     h += renderTypeStats(lv, "×の種類の苦手分析（この端末・" + lv.name + "）");
     h += '<a class="teacher-banner" href="#/class/' + lv.key + '"><b>クラスの記録をまとめて見る（先生用）</b>' +
@@ -3197,6 +3265,7 @@
     var L = current();
     if (!el || !L) return;
     if (/^ondoku-/.test(el.dataset.act) && ondokuClick(el, L)) return;
+    if (/^speed-/.test(el.dataset.act) && speedClick(el, L)) return;
     if (el.dataset.act === "wa-sel") {
       var wi = view.querySelector('[data-wa="w"]');
       if (wordSel.w) { wi.value = wordSel.w; wi.dataset.line = wordSel.line || ""; } else toast("本文の言葉を指でなぞって選んでから押してください");

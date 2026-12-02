@@ -707,3 +707,14 @@ p { margin: 0 0 .8em; }
 .rec-code { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: 12px/1.4 ui-monospace, monospace; word-break: break-all; }
 .class-code { margin: 0 0 14px; }
 .class-code summary { cursor: pointer; }
+
+/* 長文を読む速さ */
+.speed-box { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 4px 0 10px; }
+.speed-box .timer { margin: 0; }
+.speed-last { flex-basis: 100%; margin: 0; }
+.speed-bars { display: grid; gap: 4px; }
+.sb-row { display: grid; grid-template-columns: 7.5em 1fr 3em 3.2em; gap: 6px; align-items: center; font-size: 13px; }
+.sb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sb-bar { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; }
+.sb-bar i { display: block; height: 100%; background: var(--accent); }
+.sb-row b { text-align: right; }
