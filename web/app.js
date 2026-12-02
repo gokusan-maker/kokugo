@@ -698,6 +698,18 @@
     return list;
   }
 
+  // 語句テストのヒント：答えの最初の1字を出す。使った問題は kokugo:v2:hint:<回のキー> に { "<番号>": 1 } で記録
+  function hintKey(L) { return "kokugo:v2:hint:" + key(L); }
+  function loadHints(L) { try { return JSON.parse(localStorage.getItem(hintKey(L))) || {}; } catch (e) { return {}; } }
+  function hintHTML(it, i, s) {
+    var L = current();
+    if (!L) return "";
+    var used = loadHints(L)[i];
+    if (s.graded) return used ? '<span class="hint-used" title="ヒントを使った問題">ヒント</span>' : "";
+    return used ? '<span class="hint-ch">ヒント：「' + esc(Array.from(it.a)[0]) + '…」</span>'
+      : '<button class="btn small hint-btn" data-act="ghint" data-i="' + i + '" aria-label="(' + (i + 1) + ')のヒント（最初の1字）">ヒント</button>';
+  }
+
   function renderTestItem(it, i, s, kind, sec) {
     var h = "";
     var ok = s.over[i] || isRight(it, s.ans[i]);
@@ -711,6 +723,7 @@
             return '<button class="btn small' + (s.ans[i] === c ? " on" : "") + '" data-act="pickans" data-kind="' + kind + '" data-i="' + i + '" data-v="' + esc(c) + '">' + esc(c) + '</button>';
           }).join("") + '</div>'
         : '<input type="text" autocomplete="off" aria-label="(' + (i + 1) + ')の答え" data-act="ans" data-kind="' + kind + '" data-i="' + i + '" value="' + esc(s.ans[i] || "") + '"' + (s.graded ? " disabled" : "") + '>');
+    if (kind === "goku" && !(sec && choiceMode() && !s.graded)) h += hintHTML(it, i, s);
     if (s.graded) {
       h += ok ? '<span class="mark-ok">○</span>' : '<span class="mark-ng">×</span><span class="correct">' + esc(it.a) + '</span>';
       if (s.over[i] || !ok) {
@@ -3348,7 +3361,14 @@
       var tm2 = timers();
       if (act === "timer-start") tm2[timerId(L, d.kind)] = { start: Date.now() }; else delete tm2[timerId(L, d.kind)];
       saveTimers(tm2); render();
+    } else if (act === "ghint") {
+      var hs = loadHints(L); hs[d.i] = 1;
+      try { localStorage.setItem(hintKey(L), JSON.stringify(hs)); } catch (err) { /* 続ける */ }
+      render();
+      var inp = view.querySelector('[data-act="ans"][data-kind="goku"][data-i="' + d.i + '"]');
+      if (inp) inp.focus();
     } else if (act === "retest") {
+      if (d.kind === "goku") { try { localStorage.removeItem(hintKey(L)); } catch (err) { /* 続ける */ } }
       var tm3 = timers(); delete tm3[timerId(L, d.kind)]; saveTimers(tm3);
       st[d.kind] = { ans: [], graded: false, over: {} };
       save(L, st); render();

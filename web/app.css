@@ -730,3 +730,8 @@ p { margin: 0 0 .8em; }
 .furi-note ul { list-style: none; padding: 0; display: grid; gap: 6px; }
 .furi-note li { border-top: 1px dashed var(--line); padding-top: 6px; font-size: 14px; }
 @media (prefers-color-scheme: dark) { .furi-mood .btn.on { color: #1b1a18; } }
+
+/* 語句テストのヒント */
+.hint-btn { margin-left: 6px; }
+.hint-ch { margin-left: 8px; color: var(--accent); font-weight: 600; font-size: 14px; }
+.hint-used { margin-left: 6px; font-size: 11px; padding: 1px 6px; border: 1px solid var(--accent); color: var(--accent); border-radius: 999px; }
