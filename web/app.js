@@ -216,6 +216,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/write\/([a-z]+)/);
+    if (m) return { page: "write", level: m[1] };
     m = location.hash.match(/^#\/kinddrill\/([a-z]+)(?:\/(\d+))?/);
     if (m) return { page: "kinddrill", level: m[1], g: m[2] === undefined ? null : +m[2] };
     m = location.hash.match(/^#\/typedrill\/([a-z]+)/);
@@ -256,6 +258,9 @@
       view.innerHTML = renderCards(levelOf(r.level), r.cat);
     } else if (r.page === "review") {
       view.innerHTML = renderReview(levelOf(r.level));
+    } else if (r.page === "write") {
+      view.innerHTML = renderWrite(levelOf(r.level));
+      setupWriteCanvas();
     } else if (r.page === "kinddrill") {
       view.innerHTML = renderKindDrill(levelOf(r.level), r.g);
     } else if (r.page === "typedrill") {
@@ -1836,6 +1841,123 @@
     return false;
   }
 
+  // ------------------------------------------------------------ 漢字を手で書く（書き取りの手書き練習）
+
+  // 自分で「書けた／もう一度」をつける。kokugo:v2:write:<レベル> に { カードid: "ok" | "ng" } で保存
+  function loadWrite(lv) { try { return JSON.parse(localStorage.getItem("kokugo:v2:write:" + lv.key)) || {}; } catch (e) { return {}; } }
+  function saveWrite(lv, w) { try { localStorage.setItem("kokugo:v2:write:" + lv.key, JSON.stringify(w)); } catch (e) { /* 続ける */ } }
+
+  var writeState = { lv: null, order: null, pos: 0, trace: false, show: false, done: 0 };
+
+  function writeCards(lv) {
+    var d = cardDecks(lv).filter(function (x) { return x.name === "漢字の書き取り"; })[0];
+    return d ? d.cards : [];
+  }
+
+  function renderWrite(lv) {
+    var cards = writeCards(lv), W = loadWrite(lv);
+    if (writeState.lv !== lv.key || !writeState.order) {
+      // まだ書けていない（もう一度・未練習）カードを先に、それぞれシャッフル
+      var ng = [], nw = [], ok = [];
+      shuffle(cards.map(function (c) { return c.id; })).forEach(function (id) { (W[id] === "ng" ? ng : W[id] === "ok" ? ok : nw).push(id); });
+      writeState = { lv: lv.key, order: ng.concat(nw, ok), pos: 0, trace: writeState.trace, show: false, done: 0 };
+    }
+    var nOk = cards.filter(function (c) { return W[c.id] === "ok"; }).length;
+    var h = '<section class="hero"><h1>漢字を手で書く（' + esc(lv.name) + '）</h1>' +
+      '<p class="muted">カタカナの部分を漢字にして、ますの中に指（またはマウス）で書こう。書けたら「答えを見る」で見くらべて、自分で「書けた」か「もう一度」をえらびます。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/cards/' + lv.key + '">← 暗記カードへ</a></div>';
+    if (!cards.length) return h + '<p class="muted">書き取りの問題がありません。</p>' + back;
+    if (writeState.pos >= writeState.order.length) writeState.pos = 0;
+    var id = writeState.order[writeState.pos], c = cards.filter(function (x) { return x.id === id; })[0];
+    var a = c.it.a, n = Array.from(a).length;
+    h += '<p class="muted small drill-meta">' + (writeState.pos + 1) + ' / ' + cards.length + '問・書けた ' + nOk + '問' + (W[id] === "ng" ? '　<span class="fc-nigate">前回「もう一度」</span>' : '') + '</p>';
+    h += '<div class="panel write-q"><p class="wq">' + segHTML(c.it.q) + '</p><span class="fc-from">' + esc(noLabel(c.from)) + '</span></div>';
+    h += '<div class="write-pad" style="--n:' + n + '"><canvas class="write-canvas" aria-label="ここに漢字を書く（' + n + '字）"></canvas>' +
+      (writeState.trace ? '<div class="write-trace" aria-hidden="true">' + Array.from(a).map(function (ch) { return '<span>' + esc(ch) + '</span>'; }).join("") + '</div>' : '') + '</div>';
+    h += '<div class="btn-row write-tools"><button class="btn small" data-act="w-clear">消す</button>' +
+      '<label class="small"><input type="checkbox" data-act="w-trace"' + (writeState.trace ? " checked" : "") + '> なぞり書き（うすく答えを出す）</label></div>';
+    if (!writeState.show) {
+      h += '<div class="btn-row"><button class="btn primary" data-act="w-show">答えを見る</button><button class="btn" data-act="w-skip">とばす</button></div>';
+    } else {
+      h += '<div class="write-ans"><span class="muted small">答え</span><b>' + esc(a) + '</b></div>' +
+        '<div class="btn-row card-btns"><button class="btn" data-act="w-ng">もう一度</button><button class="btn primary" data-act="w-ok">書けた</button></div>';
+    }
+    return h + back;
+  }
+
+  // キャンバス：ますの線をかき、指・ペン・マウスで線を引けるようにする
+  function setupWriteCanvas() {
+    var cv = view.querySelector(".write-canvas");
+    if (!cv) return;
+    var pad = cv.parentNode, n = +getComputedStyle(pad).getPropertyValue("--n") || 1;
+    var cell = Math.min(130, Math.floor((pad.clientWidth - 2) / n));
+    var dpr = window.devicePixelRatio || 1;
+    cv.style.width = cell * n + "px"; cv.style.height = cell + "px";
+    cv.width = cell * n * dpr; cv.height = cell * dpr;
+    pad.style.setProperty("--cell", cell + "px");
+    var ctx = cv.getContext("2d");
+    ctx.scale(dpr, dpr);
+    var ink = getComputedStyle(document.body).color || "#222";
+    function grid() {
+      ctx.clearRect(0, 0, cell * n, cell);
+      ctx.strokeStyle = "rgba(128,128,128,.55)"; ctx.lineWidth = 1; ctx.setLineDash([]);
+      for (var i = 0; i < n; i++) ctx.strokeRect(i * cell + .5, .5, cell - 1, cell - 1);
+      ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(128,128,128,.35)";
+      ctx.beginPath();
+      for (var j = 0; j < n; j++) {
+        ctx.moveTo(j * cell + cell / 2, 0); ctx.lineTo(j * cell + cell / 2, cell);
+        ctx.moveTo(j * cell, cell / 2); ctx.lineTo(j * cell + cell, cell / 2);
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    grid();
+    cv._clear = grid;
+    var drawing = false, last = null;
+    function pos(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    cv.addEventListener("pointerdown", function (e) { drawing = true; last = pos(e); cv.setPointerCapture(e.pointerId); e.preventDefault(); });
+    cv.addEventListener("pointermove", function (e) {
+      if (!drawing) return;
+      var p2 = pos(e);
+      ctx.strokeStyle = ink; ctx.lineWidth = Math.max(3, cell / 22); ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      last = p2; e.preventDefault();
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) { cv.addEventListener(t, function () { drawing = false; }); });
+  }
+
+  function writeClick(el, rr) {
+    var lv = levelOf(rr.level), act = el.dataset.act;
+    if (!/^w-/.test(act)) return false;
+    if (act === "w-trace") return false;   // チェックボックスは change で扱う
+    if (act === "w-clear") { var cv = view.querySelector(".write-canvas"); if (cv && cv._clear) cv._clear(); return true; }
+    if (act === "w-show") { writeState.show = true; keepCanvas(function () { render(); }); return true; }
+    if (act === "w-ok" || act === "w-ng" || act === "w-skip") {
+      if (act !== "w-skip") {
+        var W = loadWrite(lv); W[writeState.order[writeState.pos]] = act === "w-ok" ? "ok" : "ng"; saveWrite(lv, W);
+        markStudied();
+      }
+      writeState.pos++; writeState.show = false; render(); return true;
+    }
+    return true;
+  }
+
+  // 答えを出すときは、書いた線を残したまま描き直す
+  function keepCanvas(fn) {
+    var cv = view.querySelector(".write-canvas"), img = null;
+    if (cv) { try { img = cv.toDataURL(); } catch (e) { img = null; } }
+    fn();
+    var cv2 = view.querySelector(".write-canvas");
+    if (img && cv2) {
+      var im = new Image();
+      im.onload = function () { var ctx = cv2.getContext("2d"); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(im, 0, 0); };
+      im.src = img;
+    }
+  }
+
+  view.addEventListener("change", function (e) {
+    if (e.target && e.target.dataset && e.target.dataset.act === "w-trace") { writeState.trace = e.target.checked; keepCanvas(function () { render(); }); }
+  });
+
   // ------------------------------------------------------------ 設問の種類別ドリル
 
   var KIND_GROUPS = [
@@ -2123,6 +2245,7 @@
         (tdLeft ? 'のこり ' + tdLeft + ' 枚' : '今日の10枚はぜんぶ覚えました！') + '</span></a>';
       var ng = nigateDeck(lv, decks, known);
       if (ng.cards.length) h += '<a class="deck today-deck nigate-deck" href="#/cards/' + lv.key + '/nigate"><b>にがてカード</b><span>「もう一度」を2回以上押したカード ' + ng.cards.length + ' 枚</span></a>';
+      h += '<a class="deck today-deck write-deck" href="#/write/' + lv.key + '"><b>✍ 漢字を手で書く</b><span>書き取りの問題を、画面に指で書いて練習（なぞり書きもできます）</span></a>';
       h += '<a class="deck today-deck quiz-deck" href="#/quiz/' + lv.key + '"><b>意味クイズ（4択）</b><span>ことわざ・慣用句・四字熟語・故事成語の意味を4つから選ぶ（10問）</span></a>';
       h += '<div class="deck-list">';
       decks.forEach(function (d, i) {
@@ -2920,6 +3043,7 @@
     if (el && rr.page === "drill" && drillClick(el, rr)) return;
     if (el && rr.page === "typedrill" && typeDrillClick(el, rr)) return;
     if (el && rr.page === "kinddrill" && kindDrillClick(el, rr)) return;
+    if (el && rr.page === "write" && writeClick(el, rr)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
       if (el.dataset.act === "rprint") {

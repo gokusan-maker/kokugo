@@ -691,3 +691,14 @@ p { margin: 0 0 .8em; }
 .wl-mean { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
 .wl-btns { display: flex; justify-content: space-between; align-items: center; }
 .wc-mean { font-size: 17px; }
+
+/* 漢字を手で書く */
+.write-q .wq { font-family: var(--mincho); font-size: 20px; margin: 0 0 4px; }
+.write-pad { position: relative; margin: 6px 0; }
+.write-canvas { display: block; background: var(--card); border-radius: 8px; touch-action: none; cursor: crosshair; }
+.write-trace { position: absolute; left: 0; top: 0; display: flex; pointer-events: none; }
+.write-trace span { width: var(--cell, 110px); height: var(--cell, 110px); display: flex; align-items: center; justify-content: center; font-family: var(--mincho); font-size: calc(var(--cell, 110px) * .78); color: var(--ink); opacity: .16; }
+.write-tools { align-items: center; }
+.write-ans { display: flex; align-items: baseline; gap: 10px; margin: 8px 0; }
+.write-ans b { font-family: var(--mincho); font-size: 40px; }
+.write-deck { border-color: var(--accent); }
