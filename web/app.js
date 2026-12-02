@@ -216,6 +216,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/kinddrill\/([a-z]+)(?:\/(\d+))?/);
+    if (m) return { page: "kinddrill", level: m[1], g: m[2] === undefined ? null : +m[2] };
     m = location.hash.match(/^#\/typedrill\/([a-z]+)/);
     if (m) return { page: "typedrill", level: m[1] };
     m = location.hash.match(/^#\/drill\/([a-z]+)/);
@@ -254,6 +256,8 @@
       view.innerHTML = renderCards(levelOf(r.level), r.cat);
     } else if (r.page === "review") {
       view.innerHTML = renderReview(levelOf(r.level));
+    } else if (r.page === "kinddrill") {
+      view.innerHTML = renderKindDrill(levelOf(r.level), r.g);
     } else if (r.page === "typedrill") {
       view.innerHTML = renderTypeDrill(levelOf(r.level));
     } else if (r.page === "drill") {
@@ -263,7 +267,7 @@
       if (!L) { location.hash = "#/"; return; }
       view.innerHTML = renderLesson(L, r.step);
     }
-    if ((r.page === "drill" && !drillState.pick) || (r.page === "typedrill" && !tdState.graded && tdState.part === null && !tdState.type)) {
+    if ((r.page === "drill" && !drillState.pick) || (r.page === "kinddrill" && !kdState.pick) || (r.page === "typedrill" && !tdState.graded && tdState.part === null && !tdState.type)) {
       // 傍線部が見えるところまで本文を横にスクロールする
       var dp = view.querySelector(".passage"), du = dp && dp.querySelector(".u.active");
       if (dp && du) dp.scrollLeft += du.getBoundingClientRect().left + du.offsetWidth / 2 - (dp.getBoundingClientRect().left + dp.clientWidth / 2);
@@ -297,6 +301,8 @@
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
       '<a class="teacher-banner cards-banner" href="#/typedrill/' + lv.key + '"><b>×の種類ドリル（' + esc(lv.name) + '）</b>' +
       '<span>長文の×の選択肢を1つずつ見て、どこが×か・×の種類（A〜F）を当てる練習。苦手な種類が多めに出ます。</span></a>' +
+      '<a class="teacher-banner cards-banner" href="#/kinddrill/' + lv.key + '"><b>設問の種類別ドリル（' + esc(lv.name) + '）</b>' +
+      '<span>心情・理由・内容説明・筆者の考え・表現など、設問の種類を選んで、その種類の長文の設問だけを続けて解けます。</span></a>' +
       '<div class="how">' +
       '<div><b>アプリで学習</b>答えを入力するとその場で採点。長文は縦書きで、選択肢を区切って○×をつけます。</div>' +
       '<div><b>PDFで印刷</b>同じ回の授業プリントをダウンロード。生徒用と、解答つき（先生用）があります。</div>' +
@@ -1830,6 +1836,113 @@
     return false;
   }
 
+  // ------------------------------------------------------------ 設問の種類別ドリル
+
+  var KIND_GROUPS = [
+    { name: "心情", kinds: ["心情", "心情の変化", "場面の様子"], tip: "気持ちは、行動・表情・会話・情景にかくれています。傍線部の前後で、気持ちが表れた言葉をさがそう。" },
+    { name: "理由", kinds: ["理由"], tip: "「から」「ので」「ため」など、理由を表す言葉の近くに根拠があることが多いです。" },
+    { name: "内容説明", kinds: ["内容説明", "指示語"], tip: "傍線部を言いかえている部分をさがそう。指示語は、直前から指している内容をさがします。" },
+    { name: "筆者の考え", kinds: ["筆者の考え"], tip: "「〜べきだ」「〜ではないか」「つまり」など、筆者の意見が出る言葉に注目しよう。" },
+    { name: "表現", kinds: ["表現", "表現の効果"], tip: "たとえ・くり返し・短い文などが、何を強めているかを考えよう。" },
+    { name: "内容一致", kinds: ["本文の内容に合うもの", "内容一致"], tip: "選択肢を区切って、それぞれ本文のどこに書いてあるかを確かめよう。" }
+  ];
+
+  function kdKey(lv) { return "kokugo:v2:kinddrill:" + lv.key; }
+  function loadKD(lv) { try { var d = JSON.parse(localStorage.getItem(kdKey(lv))); if (d && d.stats) return d; } catch (e) { /* 続ける */ } return { stats: {} }; }
+  function saveKD(lv, d) { try { localStorage.setItem(kdKey(lv), JSON.stringify(d)); } catch (e) { /* 続ける */ } }
+
+  function kindItems(lv, g) {
+    var list = [];
+    lv.lessons.forEach(function (L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) {
+        if (KIND_GROUPS[g].kinds.indexOf(Q.kind) < 0) return;
+        var q = st.q[Q.no];
+        // まだ解いていない・まちがえた設問を先に
+        list.push({ L: L, Q: Q, pri: !q || !q.graded ? 1 : q.pick !== Q.answer ? 0 : 2, r: Math.random() });
+      });
+    });
+    list.sort(function (a, b) { return a.pri - b.pri || a.r - b.r; });
+    return list.slice(0, 10);
+  }
+
+  var kdState = { key: null, items: null, pos: 0, pick: null, ok: 0 };
+
+  function renderKindDrill(lv, g) {
+    var T = loadKD(lv).stats;
+    var h = '<section class="hero"><h1>設問の種類別ドリル（' + esc(lv.name) + '）</h1>' +
+      '<p class="muted">設問の種類を選ぶと、その種類の設問を10問まで続けて出します（まだ解いていない・まちがえた設問が先）。傍線部の前後10行から根拠をさがして答えよう。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (g === null || !KIND_GROUPS[g]) {
+      h += '<div class="deck-list">';
+      KIND_GROUPS.forEach(function (G, i) {
+        var n = 0;
+        lv.lessons.forEach(function (L) { L.passage.questions.forEach(function (Q) { if (G.kinds.indexOf(Q.kind) >= 0) n++; }); });
+        if (!n) return;
+        var t = T[G.name];
+        h += '<a class="deck" href="#/kinddrill/' + lv.key + '/' + i + '"><b>' + esc(G.name) + '</b><span>' + n + '問' +
+          (t && t.n ? '・これまで ' + Math.round(t.ok / t.n * 100) + '%（' + t.ok + '/' + t.n + '）' : '') + '</span></a>';
+      });
+      return h + '</div>' + back;
+    }
+    var G = KIND_GROUPS[g], key = lv.key + "/" + g;
+    if (kdState.key !== key || !kdState.items) kdState = { key: key, items: kindItems(lv, g), pos: 0, pick: null, ok: 0 };
+    back = '<div class="pager"><a class="btn" href="#/kinddrill/' + lv.key + '">← 種類の一覧へ</a></div>';
+    var items = kdState.items;
+    if (kdState.pos >= items.length) {
+      var t = T[G.name];
+      return h + '<section class="panel"><h2>「' + esc(G.name) + '」' + items.length + '問おわり</h2><p class="score-big">' + kdState.ok + ' / ' + items.length + '</p>' +
+        (t && t.n ? '<p class="muted">この種類のこれまでの正答率：' + Math.round(t.ok / t.n * 100) + '%（' + t.ok + '/' + t.n + '）</p>' : '') +
+        '<p class="msg hint">コツ：' + esc(G.tip) + '</p><div class="btn-row"><button class="btn primary" data-act="kd-again">もう一度（別の設問も出ます）</button></div></section>' + back;
+    }
+    var x = items[kdState.pos], L = x.L, Q = x.Q, P = L.passage, picked = kdState.pick;
+    var excerpt = { kind: P.kind, title: P.title, lines: P.lines.slice(Q.window[0] - 1, Q.window[1]) };
+    h += '<p class="muted small drill-meta">「' + esc(G.name) + '」' + (kdState.pos + 1) + ' / ' + items.length + '問' + (kdState.pos ? '・' + kdState.ok + '問正解' : '') + '</p>';
+    h += renderPassage(excerpt, { offset: Q.window[0] - 1, active: Q.no, noTap: true,
+      evidence: picked ? Q.evidence.map(function (e) { return e.tag; }) : [],
+      note: noLabel(L) + '・' + Q.window[0] + '〜' + Q.window[1] + '行目（傍線部の前後10行）' });
+    h += '<div class="panel ws"><h2>' + esc(noLabel(L)) + '　問' + Q.kanji + '　' + esc(Q.kind) + '</h2><p>' + esc(Q.prompt) + '</p><div class="drill-choices">';
+    Q.choices.forEach(function (c) {
+      var cls = "drill-choice";
+      if (picked) cls += c.ok ? " right" : picked === c.kana ? " wrong" : "";
+      h += '<button class="' + cls + '" data-act="kd-pick" data-k="' + c.kana + '"' + (picked ? " disabled" : "") + '><b>' + c.kana + '</b>' + esc(c.parts.join("")) +
+        (picked ? '<span class="why">' + (c.ok ? '○ 正解　' : '× ' + (c.type ? esc(c.type + " " + TYPE[c.type].name) + '　' : '')) + esc(c.why) + '</span>' : '') + '</button>';
+    });
+    h += '</div>';
+    if (!picked) {
+      h += '<p class="muted small key-hint">キーボードの 1〜4 でも選べます。コツ：' + esc(G.tip) + '</p>';
+    } else {
+      var right = picked === Q.answer;
+      h += '<div class="msg ' + (right ? 'ok' : 'ng') + '">' + (right ? '正解！' : 'ざんねん。正解は ' + Q.answer + ' です。') + '</div>' +
+        '<div class="msg hint">根拠：' + Q.evidence.map(function (e) { return lineLabel(e.s, e.e) + '「' + esc(e.text) + '」'; }).join('　') + '</div>' +
+        '<div class="btn-row"><button class="btn primary" data-act="kd-next">' + (kdState.pos + 1 < items.length ? '次の設問へ' : '結果を見る') + '</button>' +
+        '<a class="btn" href="' + path(L, "q" + Q.no) + '">くわしい解説を開く</a></div>';
+    }
+    return h + '</div>' + back;
+  }
+
+  function kindDrillClick(el, rr) {
+    var lv = levelOf(rr.level), act = el.dataset.act;
+    if (!/^kd-/.test(act)) return false;
+    if (act === "kd-pick" && !kdState.pick && kdState.items) {
+      var x = kdState.items[kdState.pos], G = KIND_GROUPS[rr.g];
+      kdState.pick = el.dataset.k;
+      var right = kdState.pick === x.Q.answer;
+      if (right) kdState.ok++;
+      var d = loadKD(lv), t = d.stats[G.name] = d.stats[G.name] || { ok: 0, n: 0 };
+      t.n++; if (right) t.ok++;
+      saveKD(lv, d);
+      markStudied();
+      logGrade({ lv: lv.key, no: 0, k: "長文", ok: right ? 1 : 0, n: 1 });
+      render();
+    } else if (act === "kd-next") {
+      kdState.pos++; kdState.pick = null; render(); window.scrollTo(0, 0);
+    } else if (act === "kd-again") {
+      kdState.items = null; render(); window.scrollTo(0, 0);
+    }
+    return true;
+  }
+
   // ------------------------------------------------------------ ×の種類ドリル
 
   // 長文の×の選択肢を1つずつ出し、×の区切りと種類（A〜F）を当てる。1回10問。
@@ -2806,6 +2919,7 @@
     if (el && rr.page === "quiz" && quizClick(el, rr)) return;
     if (el && rr.page === "drill" && drillClick(el, rr)) return;
     if (el && rr.page === "typedrill" && typeDrillClick(el, rr)) return;
+    if (el && rr.page === "kinddrill" && kindDrillClick(el, rr)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
       if (el.dataset.act === "rprint") {
@@ -2967,8 +3081,8 @@
 
   document.addEventListener("keydown", function (e) {
     var r = route();
-    if (r.page === "drill" && /^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      var db = view.querySelectorAll('[data-act="drill-pick"]:not([disabled])')[+e.key - 1];
+    if ((r.page === "drill" || r.page === "kinddrill") && /^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var db = view.querySelectorAll('[data-act="drill-pick"]:not([disabled]), [data-act="kd-pick"]:not([disabled])')[+e.key - 1];
       if (db) { e.preventDefault(); db.click(); }
       return;
     }
