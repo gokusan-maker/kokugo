@@ -791,7 +791,8 @@
     return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' +
       renderTTS() + renderOndoku(L) + renderSpeed(L) +
       '<p class="muted small">本文の行をタップすると、しおり（🔖）をはさめます。もう一度タップで外れます。<a href="#/bookmarks">しおりの一覧</a></p>' +
-      renderPassage(L.passage, { bookmarks: lessonBookmarks(L).map(function (b) { return b.line; }) }) + renderWordAdd(L) + renderMemo(L);
+      renderPassage(L.passage, { bookmarks: lessonBookmarks(L).map(function (b) { return b.line; }),
+        evidence: memoCheck === key(L) ? summaryKey(L).tags : [] }) + renderWordAdd(L) + renderMemo(L);
   }
 
   // ------------------------------------------------------------ 長文の読む速さ
@@ -1015,18 +1016,54 @@
 
   function renderMemo(L) {
     var M = loadMemo(L), paras = paragraphs(L.passage);
-    var h = '<details class="panel memo"' + (M.all || M.p.some(Boolean) ? " open" : "") + '><summary><b>要約メモ</b><span class="muted small">　段落ごとに、何が書いてあるかを一言でまとめよう</span></summary><ol class="memo-list">';
+    var h = '<details class="panel memo"' + (M.all || M.p.some(Boolean) || memoCheck === key(L) ? " open" : "") + '><summary><b>要約メモ</b><span class="muted small">　段落ごとに、何が書いてあるかを一言でまとめよう</span></summary><ol class="memo-list">';
     paras.forEach(function (pa, i) {
       h += '<li><div class="memo-head"><button class="goline" data-act="goline" data-s="' + pa.s + '" data-e="' + pa.e + '">' + lineLabel(pa.s, pa.e) + '</button>' +
         '<span class="muted small">' + esc(pa.head.slice(0, 18)) + (pa.head.length > 18 ? "…" : "") + '</span></div>' +
         '<input type="text" class="memo-in" data-memo="' + i + '" aria-label="第' + (i + 1) + '段落のメモ" value="' + esc(M.p[i] || "") + '" placeholder="例：〜について書いている"></li>';
     });
     h += '</ol><label class="memo-all">全体の要約（筆者がいちばん言いたいこと・話の中心）<textarea data-memo="all" rows="3">' + esc(M.all || "") + '</textarea></label>' +
-      '<div class="btn-row"><button class="btn small" data-act="memo-print">メモを印刷する</button><span class="muted small">書いたメモはこの端末に自動で保存されます。</span></div>' +
+      '<div class="btn-row"><button class="btn small" data-act="memo-check">要約を確かめる</button><button class="btn small" data-act="memo-print">メモを印刷する</button><span class="muted small">書いたメモはこの端末に自動で保存されます。</span></div>' +
+      (memoCheck === key(L) ? renderSummaryCheck(L, M) : '') +
       '<section class="memo-print" aria-hidden="true"><h1>要約メモ　' + esc(L.levelName + " " + noLabel(L) + "　" + L.passage.kind + "「" + L.passage.title + "」") + '</h1><ol>' +
       paras.map(function (pa, i) { return '<li><b>' + lineLabel(pa.s, pa.e) + '</b>　' + esc(M.p[i] || "") + '</li>'; }).join("") +
       '</ol><p><b>全体の要約</b><br>' + esc(M.all || "").replace(/\n/g, "<br>") + '</p></section></details>';
     return h;
+  }
+
+  // ------------------------------------------------------------ 要約チェック
+
+  var memoCheck = null;   // 確かめている回のキー
+  var KEY_KINDS = ["筆者の考え", "本文の内容に合うもの", "内容一致", "心情", "心情の変化"];
+
+  // 話の中心になる行：筆者の考え・心情などの設問の根拠（なければ最後の設問の根拠）
+  function summaryKey(L) {
+    var qs = L.passage.questions.filter(function (Q) { return KEY_KINDS.indexOf(Q.kind) >= 0; });
+    if (!qs.length) qs = L.passage.questions.slice(-1);
+    var ev = [];
+    qs.forEach(function (Q) { Q.evidence.forEach(function (e) { ev.push(e); }); });
+    var words = [], seen = {};
+    ev.forEach(function (e) {
+      (e.text.match(/[一-龥々]{2,}|[ァ-ヴー]{2,}/g) || []).forEach(function (w) {
+        if (!seen[w] && words.length < 10) { seen[w] = 1; words.push(w); }
+      });
+    });
+    return { ev: ev, tags: ev.map(function (e) { return e.tag; }), words: words };
+  }
+
+  function renderSummaryCheck(L, M) {
+    var K = summaryKey(L), text = (M.all || "") + (M.p || []).join("");
+    var h = '<div class="sum-check"><h4>話の中心になる部分（本文に色をつけました）</h4><ul>';
+    K.ev.forEach(function (e) {
+      h += '<li><button class="goline" data-act="goline" data-s="' + e.s + '" data-e="' + e.e + '">' + lineLabel(e.s, e.e) + '</button> ' + esc(e.text) + '</li>';
+    });
+    h += '</ul>';
+    if (!(M.all || "").trim()) return h + '<p class="muted small">「全体の要約」を書いてから押すと、大事な言葉が入っているかも確かめられます。</p></div>';
+    var inW = K.words.filter(function (w) { return text.indexOf(w) >= 0; }), outW = K.words.filter(function (w) { return text.indexOf(w) < 0; });
+    h += '<p class="small">あなたの要約に入っている大事な言葉：' + (inW.length ? inW.map(function (w) { return '<span class="kw in">' + esc(w) + '</span>'; }).join("") : '―') + '</p>' +
+      '<p class="small">まだ入っていない言葉：' + (outW.length ? outW.map(function (w) { return '<span class="kw out">' + esc(w) + '</span>'; }).join("") : '―') + '</p>' +
+      '<p class="muted small">言葉が同じでなくても、同じ内容を自分の言葉で言いかえていれば大丈夫です。上の部分とくらべて、筆者の考え（話の中心）がぬけていないかを確かめよう。設問を解き終わってから使うのがおすすめです。</p>';
+    return h + '</div>';
   }
 
   view.addEventListener("input", function (e) {
@@ -3332,6 +3369,13 @@
     if (el.dataset.act === "wa-add") {
       var ww = view.querySelector('[data-wa="w"]'), wm = view.querySelector('[data-wa="mean"]');
       if (addWord(L, ww.value, wm.value, +ww.dataset.line || null)) { wordSel = { w: "", line: null }; render(); }
+      return;
+    }
+    if (el.dataset.act === "memo-check") {
+      memoCheck = key(L);   // 書き直したあとにもう一度押すと、確かめ直す
+      render();
+      var sc = view.querySelector(".sum-check");
+      if (sc) sc.scrollIntoView({ block: "nearest" });
       return;
     }
     if (el.dataset.act === "memo-print") {
