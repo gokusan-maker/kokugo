@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -237,6 +237,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/puzzle\/([a-z]+)\/(\d+)/);
+    if (m) return { page: "puzzle", level: m[1], n: +m[2] };
     m = location.hash.match(/^#\/profiles/);
     if (m) return { page: "profiles", level: lastLevel() };
     m = location.hash.match(/^#\/write\/([a-z]+)/);
@@ -281,6 +283,10 @@
       view.innerHTML = renderCards(levelOf(r.level), r.cat);
     } else if (r.page === "review") {
       view.innerHTML = renderReview(levelOf(r.level));
+    } else if (r.page === "puzzle") {
+      var PL = lessonOf(r.level, r.n);
+      if (!PL) { location.hash = "#/"; return; }
+      view.innerHTML = renderPuzzle(PL);
     } else if (r.page === "profiles") {
       view.innerHTML = renderProfiles();
     } else if (r.page === "write") {
@@ -836,7 +842,8 @@
       renderTTS() + renderOndoku(L) + renderSpeed(L) +
       '<p class="muted small">本文の行をタップすると、しおり（🔖）をはさめます。もう一度タップで外れます。<a href="#/bookmarks">しおりの一覧</a></p>' +
       renderPassage(L.passage, { bookmarks: lessonBookmarks(L).map(function (b) { return b.line; }),
-        evidence: memoCheck === key(L) ? summaryKey(L).tags : [] }) + renderWordAdd(L) + renderMemo(L);
+        evidence: memoCheck === key(L) ? summaryKey(L).tags : [] }) + renderWordAdd(L) + renderMemo(L) +
+      '<p class="small"><a href="#/puzzle/' + L.level + '/' + L.no + '">🧩 段落の並べかえパズルに挑戦</a>（読んだあとに、話の流れを確かめよう）</p>';
   }
 
   // ------------------------------------------------------------ 長文の読む速さ
@@ -1847,6 +1854,7 @@
       '<div class="btn-row">' + (P.questions.some(function (Q) { return st.q[Q.no]; }) ? '<button class="btn" data-act="reset-chobun">長文をもう一度最初から解く</button>' : '') +
       '<button class="btn" data-act="reset-lesson">この回を最初からやり直す</button></div>' +
       '<p class="muted small">「長文をもう一度最初から解く」は、長文の答え・印・区切り・時間だけを消します（漢字・語句の結果やメモはそのまま）。</p>';
+    h += '<p class="small"><a href="#/puzzle/' + L.level + '/' + L.no + '">🧩 段落の並べかえパズル</a>' + (puzzleBest(L) ? '（ベスト：' + puzzleBest(L) + '）' : '') + '</p>';
     if (levelOf(L.level).unit) h += renderFurikaeri(L);
     return h + renderTypeStats(levelOf(L.level), "×の種類の苦手分析（" + L.levelName + "・これまでの全回）");
   }
@@ -2158,6 +2166,85 @@
       drillState = { lv: lv.key, pos: 0, pick: null, ok: 0, n: 0, ids: null }; render(); return true;
     }
     return false;
+  }
+
+  // ------------------------------------------------------------ 段落の並べかえパズル
+
+  // 段落を6つ前後のかたまりにまとめ、ばらばらにして正しい順に並べる。
+  // 結果は kokugo:v2:puzzle に { "<回のキー>": { best: 正しい位置の数, n: かたまりの数, tries, d } } で保存
+  function puzzlePieces(L) {
+    var paras = paragraphs(L.passage), want = Math.min(6, paras.length);
+    var groups = [];
+    for (var g = 0; g < want; g++) groups.push([]);
+    paras.forEach(function (pa, i) { groups[Math.floor(i * want / paras.length)].push(pa); });
+    return groups.filter(function (x) { return x.length; }).map(function (x, i) {
+      var s0 = x[0].s, e0 = x[x.length - 1].e, text = "";
+      for (var n = s0; n <= e0; n++) text += L.passage.lines[n - 1].map(function (seg) { return seg.t; }).join("");
+      return { i: i, s: s0, e: e0, text: text.replace(/^[　\s]+/, "") };
+    });
+  }
+  function puzzleAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:puzzle")) || {}; } catch (e) { return {}; } }
+  function puzzleBest(L) { var x = puzzleAll()[key(L)]; return x ? (x.best === x.n ? "全部正解" : x.best + "/" + x.n) : ""; }
+
+  var puzState = { key: null, order: null, placed: [], checked: false };
+
+  function renderPuzzle(L) {
+    var pieces = puzzlePieces(L), k = key(L);
+    if (puzState.key !== k || !puzState.order) {
+      var ord = pieces.map(function (x) { return x.i; });
+      do { ord = shuffle(ord); } while (pieces.length > 1 && ord.every(function (v, j) { return v === j; }));
+      puzState = { key: k, order: ord, placed: [], checked: false };
+    }
+    var h = '<section class="hero"><h1>🧩 段落の並べかえ</h1><p class="muted">' + esc(L.levelName + " " + noLabel(L) + "　" + L.passage.kind + "「" + L.passage.title + "」") +
+      '。ばらばらになった本文を、正しい順にタップして並べよう。並べたものをタップすると、もとにもどせます。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="' + path(L, "read") + '">← 長文を読む</a></div>';
+    if (pieces.length < 3) return h + '<p class="muted">この長文は段落が少ないため、パズルにできません。</p>' + back;
+    var byI = {};
+    pieces.forEach(function (x) { byI[x.i] = x; });
+    h += '<h3 class="puz-h">並べた順（' + puzState.placed.length + ' / ' + pieces.length + '）</h3><ol class="puz-list puz-placed">';
+    puzState.placed.forEach(function (i, pos) {
+      var x = byI[i], cls = puzState.checked ? (i === pos ? " ok" : " ng") : "";
+      h += '<li class="puz-card' + cls + '"><button data-act="puz-back" data-i="' + i + '"' + (puzState.checked ? " disabled" : "") + '>' + esc(x.text.slice(0, 70)) + (x.text.length > 70 ? "…" : "") +
+        (puzState.checked ? '<span class="puz-mark">' + (i === pos ? "○" : "×　正しくは" + (i + 1) + "番目（" + lineLabel(x.s, x.e) + "）") + '</span>' : '') + '</button></li>';
+    });
+    h += '</ol>';
+    var left = puzState.order.filter(function (i) { return puzState.placed.indexOf(i) < 0; });
+    if (left.length) {
+      h += '<h3 class="puz-h">のこり</h3><ul class="puz-list puz-pool">';
+      left.forEach(function (i) {
+        var x = byI[i];
+        h += '<li class="puz-card"><button data-act="puz-place" data-i="' + i + '">' + esc(x.text.slice(0, 70)) + (x.text.length > 70 ? "…" : "") + '</button></li>';
+      });
+      h += '</ul>';
+    } else if (!puzState.checked) {
+      h += '<div class="btn-row"><button class="btn primary" data-act="puz-check">答え合わせ</button></div>';
+    } else {
+      var okN = puzState.placed.filter(function (i, pos) { return i === pos; }).length;
+      h += '<div class="msg ' + (okN === pieces.length ? 'ok' : 'hint') + '">' + (okN === pieces.length ? '全部正しい順です！ 話の流れがつかめています。' : pieces.length + 'つのうち ' + okN + 'つが正しい位置です。「つなぎの言葉」や、前のかたまりの内容を受ける言葉に注目しよう。') + '</div>' +
+        '<div class="btn-row"><button class="btn" data-act="puz-again">もう一度（並びを変えて）</button></div>';
+    }
+    var best = puzzleBest(L);
+    if (best) h += '<p class="muted small">これまでのベスト：' + best + '</p>';
+    return h + back;
+  }
+
+  function puzzleClick(el, rr) {
+    var act = el.dataset.act, L = lessonOf(rr.level, rr.n);
+    if (!/^puz-/.test(act) || !L) return false;
+    if (act === "puz-place") puzState.placed.push(+el.dataset.i);
+    else if (act === "puz-back") puzState.placed = puzState.placed.filter(function (i) { return i !== +el.dataset.i; });
+    else if (act === "puz-again") puzState.order = null;
+    else if (act === "puz-check") {
+      puzState.checked = true;
+      var n = puzState.placed.length, okN = puzState.placed.filter(function (i, pos) { return i === pos; }).length;
+      var all = puzzleAll(), x = all[key(L)] = all[key(L)] || { best: 0, n: n, tries: 0 };
+      x.tries++; x.n = n; x.d = ymd(new Date());
+      if (okN > x.best) x.best = okN;
+      try { localStorage.setItem("kokugo:v2:puzzle", JSON.stringify(all)); } catch (e) { /* 続ける */ }
+      markStudied();
+    }
+    render();
+    return true;
   }
 
   // ------------------------------------------------------------ 学習する人の切りかえ（きょうだいで1台を使う）
@@ -3657,6 +3744,7 @@
     if (el && rr.page === "kinddrill" && kindDrillClick(el, rr)) return;
     if (el && rr.page === "write" && writeClick(el, rr)) return;
     if (el && rr.page === "profiles" && profileClick(el)) return;
+    if (el && rr.page === "puzzle" && puzzleClick(el, rr)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
       if (el.dataset.act === "rprint") {

@@ -792,3 +792,14 @@ p { margin: 0 0 .8em; }
 .qs-bar { display: inline-block; width: 48px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-right: 6px; vertical-align: middle; }
 .qs-bar i { display: block; height: 100%; background: var(--accent); }
 .qstat td:nth-child(2) { white-space: nowrap; }
+
+/* 段落の並べかえパズル */
+.puz-h { font-size: 15px; margin: 12px 0 6px; }
+.puz-list { padding-left: 1.6em; margin: 0; display: grid; gap: 6px; }
+.puz-pool { list-style: none; padding-left: 0; }
+.puz-card button { width: 100%; text-align: left; font: inherit; font-family: var(--mincho); font-size: 15px; line-height: 1.6; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; cursor: pointer; }
+.puz-placed .puz-card button { border-color: var(--accent); }
+.puz-card.ok button { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+.puz-card.ng button { border-color: var(--ng); box-shadow: inset 0 0 0 1px var(--ng); }
+.puz-mark { display: block; font-family: var(--gothic); font-size: 13px; margin-top: 4px; color: var(--sub); }
+.puz-card.ok .puz-mark { color: var(--ok); } .puz-card.ng .puz-mark { color: var(--ng); }
