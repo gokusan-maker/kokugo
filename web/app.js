@@ -75,17 +75,38 @@
     return n;
   }
 
+  // ------------------------------------------------------------ 学習時間（画面を開いて手を動かしていた時間）
+
+  // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
+  // kokugo:v2:studytime に { "日付": 秒 } で保存
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words"];
+  var lastActive = 0;
+  ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
+  function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
+  setInterval(function () {
+    if (document.hidden || Date.now() - lastActive > 60000) return;
+    if (STUDY_PAGES.indexOf(route().page) < 0) return;
+    var t = studyTimes(), d = ymd(new Date());
+    t[d] = (t[d] || 0) + 15;
+    try { localStorage.setItem("kokugo:v2:studytime", JSON.stringify(t)); } catch (e) { /* 続ける */ }
+  }, 15000);
+  function minutesLabel(sec) {
+    var m = Math.round((sec || 0) / 60);
+    return m >= 60 ? Math.floor(m / 60) + "時間" + (m % 60 ? m % 60 + "分" : "") : m + "分";
+  }
+
   function renderCalendar() {
-    var days = studyDays(), total = Object.keys(days).length;
+    var days = studyDays(), total = Object.keys(days).length, times = studyTimes();
     var today = new Date(), WD = ["日", "月", "火", "水", "木", "金", "土"];
     var h = '<section class="study-cal" aria-label="学習カレンダー"><div class="cal-head"><b>学習カレンダー</b>' +
-      '<span>連続 <strong>' + streak(days) + '</strong> 日</span><span>これまで ' + total + ' 日</span></div><div class="cal-weeks">';
+      '<span>連続 <strong>' + streak(days) + '</strong> 日</span><span>これまで ' + total + ' 日</span>' +
+      (times[ymd(today)] ? '<span>今日 ' + minutesLabel(times[ymd(today)]) + '</span>' : '') + '</div><div class="cal-weeks">';
     // 4週間分（今日がいちばん右下）
     var start = new Date(today); start.setDate(today.getDate() - 27);
     for (var i = 0; i < 28; i++) {
       var d = new Date(start); d.setDate(start.getDate() + i);
       var k = ymd(d), n = days[k] || 0, isToday = i === 27;
-      h += '<span class="cal-day' + (n ? " on" : "") + (n >= 3 ? " many" : "") + (isToday ? " today" : "") + '" title="' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）' + (n ? '　答え合わせ' + n + '回' : '') + '">' +
+      h += '<span class="cal-day' + (n ? " on" : "") + (n >= 3 ? " many" : "") + (isToday ? " today" : "") + '" title="' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）' + (n ? '　答え合わせ' + n + '回' : '') + (times[k] ? '　学習時間' + minutesLabel(times[k]) : '') + '">' +
         '<i>' + d.getDate() + '</i></span>';
     }
     h += '</div><p class="muted small">答え合わせをした日に色がつきます（この端末の記録）。' +
@@ -1616,7 +1637,9 @@
     var bd = badgeDates(), badges = badgeList().filter(function (b) { return inM(bd[b.id]); });
     var best = 0, run = 0;
     for (var d2 = 1; d2 <= last; d2++) { if (days[ymd(new Date(y, m - 1, d2))]) { run++; best = Math.max(best, run); } else run = 0; }
-    return { ym: ym, y: y, m: m, last: last, days: days, studied: studied, by: by, n: mlog.length, weeks: weeks, names: names, badges: badges, streak: best };
+    var tt = studyTimes(), sec = 0;
+    Object.keys(tt).forEach(function (d3) { if (inM(d3)) sec += tt[d3]; });
+    return { ym: ym, y: y, m: m, last: last, days: days, studied: studied, by: by, n: mlog.length, weeks: weeks, names: names, badges: badges, streak: best, sec: sec };
   }
 
   function monthOptions() {
@@ -1632,7 +1655,8 @@
 
   function monthReportHTML(M) {
     var h = '<div class="mr-head"><h2>' + M.y + '年' + M.m + '月の学習レポート</h2><span class="muted small">国語演習　作成日 ' + ymd(new Date()) + '</span></div>';
-    h += '<div class="scores mr-scores"><div>学習した日<b>' + M.studied.length + '</b>/ ' + M.last + '日</div><div>いちばん長い連続<b>' + M.streak + '</b>日</div><div>答え合わせ<b>' + M.n + '</b>回</div>';
+    h += '<div class="scores mr-scores"><div>学習した日<b>' + M.studied.length + '</b>/ ' + M.last + '日</div><div>いちばん長い連続<b>' + M.streak + '</b>日</div><div>答え合わせ<b>' + M.n + '</b>回</div>' +
+      (M.sec ? '<div>学習時間<b>' + minutesLabel(M.sec) + '</b>' + (M.studied.length ? '1日平均 ' + minutesLabel(M.sec / Math.max(1, M.studied.length)) : '') + '</div>' : '');
     ["漢字", "語句", "長文", "直し", "クイズ"].forEach(function (k) {
       if (M.by[k]) h += '<div>' + k + (k === "長文" ? "（設問）" : "") + '<b>' + pctOf(M.by[k]) + '</b>' + M.by[k].ok + ' / ' + M.by[k].n + '</div>';
     });
