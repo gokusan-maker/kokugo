@@ -3200,9 +3200,44 @@
       }).join("") + '</tr>';
     });
     h += '</tbody></table></div></section>';
+    h += classQuestionStats(lv);
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
       '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+  }
+
+  // 設問ごとの正答率と、多く選ばれたまちがいの選択肢
+  function classQuestionStats(lv) {
+    var rows = [];
+    lv.lessons.forEach(function (L) {
+      L.passage.questions.forEach(function (Q) {
+        var n = 0, ok = 0, picks = {};
+        classFiles.forEach(function (f) {
+          var st = null;
+          try { st = JSON.parse(f.data[key(L)]); } catch (e) { st = null; }
+          var q = st && st.q && st.q[Q.no];
+          if (!q || !q.graded || !q.pick) return;
+          n++;
+          if (q.pick === Q.answer) ok++; else picks[q.pick] = (picks[q.pick] || 0) + 1;
+        });
+        if (!n) return;
+        var worst = Object.keys(picks).sort(function (a, b) { return picks[b] - picks[a]; })[0];
+        var wc = worst ? Q.choices.filter(function (c) { return c.kana === worst; })[0] : null;
+        rows.push({ L: L, Q: Q, n: n, ok: ok, worst: worst, wn: worst ? picks[worst] : 0, wc: wc });
+      });
+    });
+    var h = '<section class="panel record"><h2>設問ごとの正答率</h2>';
+    if (!rows.length) return h + '<p class="muted">長文の設問の答え合わせの記録がまだありません。</p></section>';
+    h += '<p class="muted small">正答率の低い順。「多かったまちがい」は、いちばん多く選ばれた×の選択肢と、その×の種類です。授業でとり上げる設問を選ぶのに使えます。</p>' +
+      '<div class="table-wrap"><table class="dl-table qstat"><thead><tr><th>回・問</th><th>種類</th><th>正答率</th><th>多かったまちがい</th></tr></thead><tbody>';
+    rows.sort(function (a, b) { return a.ok / a.n - b.ok / b.n || b.n - a.n; });
+    rows.forEach(function (r) {
+      var rate = Math.round(r.ok / r.n * 100);
+      h += '<tr><td><a href="' + path(r.L, "q" + r.Q.no) + '">' + esc(noLabel(r.L)) + ' 問' + r.Q.kanji + '</a></td><td>' + esc(r.Q.kind) + '</td>' +
+        '<td><span class="qs-bar"><i style="width:' + rate + '%"></i></span>' + rate + '%<span class="muted small">（' + r.ok + '/' + r.n + '）</span></td>' +
+        '<td>' + (r.worst ? r.worst + '（' + r.wn + '人）' + (r.wc && r.wc.type ? ' ' + esc(r.wc.type + ' ' + TYPE[r.wc.type].name) : '') : '―') + '</td></tr>';
+    });
+    return h + '</tbody></table></div></section>';
   }
 
   // クラスの記録を CSV に（Excel で文字化けしないよう BOM つき UTF-8、改行は CRLF）

@@ -786,3 +786,9 @@ p { margin: 0 0 .8em; }
 .char-diff .cd-w, .char-diff .cd-r { font-family: var(--mincho); font-size: 19px; }
 .char-diff mark { background: none; color: var(--ng); border-bottom: 2px solid var(--ng); padding: 0 1px; }
 .char-diff .cd-r mark { color: var(--ok); border-color: var(--ok); }
+
+/* 設問ごとの正答率（クラス） */
+.qstat td { vertical-align: middle; }
+.qs-bar { display: inline-block; width: 48px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; margin-right: 6px; vertical-align: middle; }
+.qs-bar i { display: block; height: 100%; background: var(--accent); }
+.qstat td:nth-child(2) { white-space: nowrap; }
