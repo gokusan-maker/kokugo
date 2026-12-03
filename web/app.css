@@ -756,3 +756,27 @@ p { margin: 0 0 .8em; }
 .prof-list li.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .prof-list input { flex: 1 1 140px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
 .prof-cur { font-size: 13px; color: var(--accent); font-weight: 700; }
+
+/* 配布用の学習計画表 */
+.plan-form { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0; }
+.plan-form input[type=date] { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; }
+.plan-days { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.plan-days .chip input { position: absolute; opacity: 0; pointer-events: none; }
+.plan-days .chip { position: relative; }
+.plan-days .chip:focus-within { outline: 2px solid var(--accent); }
+.plan-sheet { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 10px; background: var(--paper); overflow-x: auto; }
+.ps-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.ps-head h3 { margin: 0; font-family: var(--mincho); }
+.ps-table { font-size: 13px; min-width: 520px; }
+.ps-table td.ps-box { width: 2.6em; border-left: 1px solid var(--line); }
+.ps-date { white-space: nowrap; }
+.ps-note { font-size: 12px; color: var(--sub); margin: 6px 0 0; }
+@media print {
+  body.printing-plan main > :not(.plan-maker) { display: none !important; }
+  body.printing-plan .plan-maker > :not(.plan-sheet) { display: none !important; }
+  body.printing-plan .plan-maker { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-plan .plan-sheet { border: 0; padding: 0; background: #fff; color: #000; overflow: visible; }
+  body.printing-plan .ps-table { font-size: 11pt; min-width: 0; }
+  body.printing-plan .ps-table td, body.printing-plan .ps-table th { border: 1px solid #555; padding: 6pt 5pt; color: #000; }
+}
+.ps-table th { white-space: nowrap; }

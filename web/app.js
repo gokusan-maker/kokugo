@@ -1481,6 +1481,67 @@
     return h + '<p class="muted small">この端末で答え合わせをした記録から集計しています（全レベル）。</p></section>';
   }
 
+  // ------------------------------------------------------------ 配布用の学習計画表（先生用）
+
+  // 設定は kokugo:planopt に { start, days: [曜日0-6], from, n } で保存（学習の記録ではないので記録の書き出しには入れない）
+  function planOpt(lv) {
+    var o = null;
+    try { o = JSON.parse(localStorage.getItem("kokugo:planopt")); } catch (e) { o = null; }
+    o = o || {};
+    return { start: o.start || ymd(new Date()), days: o.days && o.days.length ? o.days : [1, 3, 5], from: Math.min(o.from || 1, lv.lessons.length), n: o.n || 10 };
+  }
+
+  function planRows(lv, o) {
+    var rows = [], d = new Date(o.start + "T00:00:00"), guard = 0;
+    var list = lv.lessons.filter(function (L) { return L.no >= o.from; }).slice(0, o.n);
+    list.forEach(function (L) {
+      while (o.days.indexOf(d.getDay()) < 0 && guard++ < 400) d.setDate(d.getDate() + 1);
+      rows.push({ L: L, d: new Date(d) });
+      d.setDate(d.getDate() + 1);
+    });
+    return rows;
+  }
+
+  var WD = ["日", "月", "火", "水", "木", "金", "土"];
+
+  function renderPlanMaker(lv) {
+    var o = planOpt(lv), rows = planRows(lv, o), unit = lv.unit || "回";
+    var h = '<section class="panel plan-maker"><h2>配布用の学習計画表（先生用）</h2>' +
+      '<p class="muted small">開始日と学習する曜日を選ぶと、' + unit + 'ごとの予定日が入った計画表をA4で印刷できます。</p>' +
+      '<div class="plan-form"><label>開始日 <input type="date" data-plan="start" value="' + esc(o.start) + '"></label>' +
+      '<label>第 <input type="number" class="num" data-plan="from" min="1" max="' + lv.lessons.length + '" value="' + o.from + '"> ' + unit + 'から</label>' +
+      '<label><input type="number" class="num" data-plan="n" min="1" max="40" value="' + o.n + '"> ' + unit + '分</label></div>' +
+      '<div class="plan-days" role="group" aria-label="学習する曜日">' + [1, 2, 3, 4, 5, 6, 0].map(function (w) {
+        return '<label class="chip' + (o.days.indexOf(w) >= 0 ? " on" : "") + '"><input type="checkbox" data-plan="day" value="' + w + '"' + (o.days.indexOf(w) >= 0 ? " checked" : "") + '> ' + WD[w] + '</label>';
+      }).join("") + '</div>' +
+      '<div class="btn-row"><button class="btn primary" data-act="plan-print">計画表を印刷する</button></div>';
+    h += '<div class="plan-sheet"><div class="ps-head"><h3>国語演習　学習計画表（' + esc(lv.name) + '）</h3><span>名前（　　　　　　　　　）</span></div>' +
+      '<table class="dl-table ps-table"><thead><tr><th>' + unit + '</th><th>予定日</th><th>題名</th><th>漢字</th><th>語句</th><th>長文</th><th>直し</th><th>先生</th></tr></thead><tbody>';
+    rows.forEach(function (r) {
+      h += '<tr><td>第' + r.L.no + unit + '</td><td class="ps-date">' + (r.d.getMonth() + 1) + '/' + r.d.getDate() + '（' + WD[r.d.getDay()] + '）</td>' +
+        '<td class="ps-title">' + esc(r.L.passage.kind) + '「' + esc(r.L.passage.title) + '」</td><td class="ps-box"></td><td class="ps-box"></td><td class="ps-box"></td><td class="ps-box"></td><td class="ps-box"></td></tr>';
+    });
+    h += '</tbody></table><p class="ps-note">終わったらそのらんに○、まちがい直しまでできたら「直し」に○。先生のらんには確認の印を。</p></div>';
+    return h + '</section>';
+  }
+
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || !t.dataset.plan) return;
+    var lv = levelOf(route().level), o = planOpt(lv);
+    if (t.dataset.plan === "start" && t.value) o.start = t.value;
+    if (t.dataset.plan === "from") o.from = Math.max(1, Math.min(lv.lessons.length, +t.value || 1));
+    if (t.dataset.plan === "n") o.n = Math.max(1, Math.min(40, +t.value || 10));
+    if (t.dataset.plan === "day") {
+      var days = [];
+      view.querySelectorAll('[data-plan="day"]').forEach(function (c) { if (c.checked) days.push(+c.value); });
+      if (!days.length) { toast("曜日を1つ以上選んでください"); t.checked = true; return; }
+      o.days = days;
+    }
+    try { localStorage.setItem("kokugo:planopt", JSON.stringify(o)); } catch (err) { /* 続ける */ }
+    render();
+  });
+
   // ------------------------------------------------------------ 月間レポート（保護者用・A4で印刷）
 
   var monthSel = null;   // "YYYY-MM"
@@ -1815,6 +1876,7 @@
     h += renderWeekly(lv);
     h += renderMonthly();
     h += renderSpeedHistory(lv);
+    h += renderPlanMaker(lv);
     h += renderTrend(lv);
     h += renderTypeStats(lv, "×の種類の苦手分析（この端末・" + lv.name + "）");
     h += '<a class="teacher-banner" href="#/class/' + lv.key + '"><b>クラスの記録をまとめて見る（先生用）</b>' +
@@ -3191,7 +3253,7 @@
   // ------------------------------------------------------------ 記録の書き出し・読みこみ
 
   var PREFIX = "kokugo:";
-  function isRecordKey(k) { return k && k.indexOf(PREFIX) === 0 && k.indexOf("kokugo:profile") !== 0; }
+  function isRecordKey(k) { return k && k.indexOf(PREFIX) === 0 && k.indexOf("kokugo:profile") !== 0 && k !== "kokugo:planopt"; }
 
   function exportRecords() {
     var data = {};
@@ -3411,6 +3473,12 @@
     if (el && el.dataset.act === "export") { exportRecords(); return; }
     if (el && /^(code-|class-code)/.test(el.dataset.act) && codeClick(el)) return;
     if (el && el.dataset.act === "range-dl") { rangeDownload(el); return; }
+    if (el && el.dataset.act === "plan-print") {
+      document.body.classList.add("printing-plan");
+      window.print();
+      document.body.classList.remove("printing-plan");
+      return;
+    }
     if (el && el.dataset.act === "month-print") {
       document.body.classList.add("printing-month");
       window.print();
