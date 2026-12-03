@@ -745,3 +745,6 @@ p { margin: 0 0 .8em; }
 .kw.in { background: var(--ok); color: #fff; }
 .kw.out { border: 1px solid var(--ng); color: var(--ng); }
 @media (prefers-color-scheme: dark) { .kw.in { color: #1b1a18; } }
+
+/* 漢字テストの読みの音声 */
+.say-btn { margin-left: 6px; padding: 2px 8px; }

@@ -724,6 +724,11 @@
           }).join("") + '</div>'
         : '<input type="text" autocomplete="off" aria-label="(' + (i + 1) + ')の答え" data-act="ans" data-kind="' + kind + '" data-i="' + i + '" value="' + esc(s.ans[i] || "") + '"' + (s.graded ? " disabled" : "") + '>');
     if (kind === "goku" && !(sec && choiceMode() && !s.graded)) h += hintHTML(it, i, s);
+    if (kind === "kanji" && s.graded && sec && ttsOK()) {
+      // 読みの問題は答え（ひらがな）、書き取りは傍線部（カタカナ）を読み上げる
+      var yomi = /読み/.test(sec.name) ? it.a : it.q.filter(function (g) { return g.u; }).map(function (g) { return g.t; }).join("");
+      if (yomi) h += '<button class="btn small say-btn" data-act="say" data-t="' + esc(yomi) + '" aria-label="「' + esc(yomi) + '」の読みを聞く">🔊</button>';
+    }
     if (s.graded) {
       h += ok ? '<span class="mark-ok">○</span>' : '<span class="mark-ng">×</span><span class="correct">' + esc(it.a) + '</span>';
       if (s.over[i] || !ok) {
@@ -1170,6 +1175,17 @@
     });
     if (cur.text.trim()) chunks.push(cur);
     return chunks;
+  }
+
+  // 1語だけ読み上げる（漢字テストの読み）
+  function sayWord(text) {
+    if (!ttsOK() || !text) return;
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = "ja-JP"; u.rate = 0.85;
+    var voice = (window.speechSynthesis.getVoices() || []).filter(function (v) { return /^ja/i.test(v.lang); })[0];
+    if (voice) u.voice = voice;
+    window.speechSynthesis.speak(u);
   }
 
   function ttsStart() {
@@ -3405,6 +3421,8 @@
       var tm2 = timers();
       if (act === "timer-start") tm2[timerId(L, d.kind)] = { start: Date.now() }; else delete tm2[timerId(L, d.kind)];
       saveTimers(tm2); render();
+    } else if (act === "say") {
+      sayWord(d.t);
     } else if (act === "ghint") {
       var hs = loadHints(L); hs[d.i] = 1;
       try { localStorage.setItem(hintKey(L), JSON.stringify(hs)); } catch (err) { /* 続ける */ }
