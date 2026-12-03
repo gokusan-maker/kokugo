@@ -748,3 +748,11 @@ p { margin: 0 0 .8em; }
 
 /* 漢字テストの読みの音声 */
 .say-btn { margin-left: 6px; padding: 2px 8px; }
+
+/* 学習する人の切りかえ */
+.prof-line { margin: -4px 0 10px; }
+.prof-list { list-style: none; padding: 0; display: grid; gap: 8px; }
+.prof-list li { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.prof-list li.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.prof-list input { flex: 1 1 140px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; }
+.prof-cur { font-size: 13px; color: var(--accent); font-weight: 700; }

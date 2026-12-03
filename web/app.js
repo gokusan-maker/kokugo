@@ -216,6 +216,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/profiles/);
+    if (m) return { page: "profiles", level: lastLevel() };
     m = location.hash.match(/^#\/write\/([a-z]+)/);
     if (m) return { page: "write", level: m[1] };
     m = location.hash.match(/^#\/kinddrill\/([a-z]+)(?:\/(\d+))?/);
@@ -258,6 +260,8 @@
       view.innerHTML = renderCards(levelOf(r.level), r.cat);
     } else if (r.page === "review") {
       view.innerHTML = renderReview(levelOf(r.level));
+    } else if (r.page === "profiles") {
+      view.innerHTML = renderProfiles();
     } else if (r.page === "write") {
       view.innerHTML = renderWrite(levelOf(r.level));
       setupWriteCanvas();
@@ -297,7 +301,7 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      resumeBanner() + renderLastWeek() + renderTodayMenu(lv) +
+      profileLine() + resumeBanner() + renderLastWeek() + renderTodayMenu(lv) +
       (allBookmarks().length || allWords().length ? '<p class="small bm-home">' +
         (allBookmarks().length ? '<a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a>' : '') +
         (allBookmarks().length && allWords().length ? '　' : '') +
@@ -2027,6 +2031,100 @@
     return false;
   }
 
+  // ------------------------------------------------------------ 学習する人の切りかえ（きょうだいで1台を使う）
+
+  // 学習者の一覧は kokugo:profiles に { list: [{ id, name }], cur: id }。
+  // 今の学習者の記録はふだんどおり kokugo:v2:... に置き、ほかの学習者の記録は kokugo:profile:<id> にまとめて預けておく。
+  // （切りかえのときに入れかえるので、これまでの記録のキーと中身はそのまま使える）
+  function profiles() {
+    try { var p = JSON.parse(localStorage.getItem("kokugo:profiles")); if (p && p.list && p.list.length) return p; } catch (e) { /* 続ける */ }
+    return { list: [{ id: "p0", name: "" }], cur: "p0" };
+  }
+  function saveProfiles(p) { try { localStorage.setItem("kokugo:profiles", JSON.stringify(p)); } catch (e) { /* 続ける */ } }
+  function curProfile() { var p = profiles(); return p.list.filter(function (x) { return x.id === p.cur; })[0] || p.list[0]; }
+
+  function liveRecordKeys() {
+    var keys = [];
+    for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf("kokugo:v2:") === 0) keys.push(k); }
+    return keys;
+  }
+
+  function switchProfile(id) {
+    var p = profiles();
+    if (id === p.cur) return true;
+    try {
+      // 今の学習者の記録を預ける
+      var mine = {}, keys = liveRecordKeys();
+      keys.forEach(function (k) { mine[k] = localStorage.getItem(k); });
+      localStorage.setItem("kokugo:profile:" + p.cur, JSON.stringify(mine));
+      // 切りかえ先の記録を出す
+      var theirs = {};
+      try { theirs = JSON.parse(localStorage.getItem("kokugo:profile:" + id)) || {}; } catch (e) { theirs = {}; }
+      keys.forEach(function (k) { localStorage.removeItem(k); });
+      Object.keys(theirs).forEach(function (k) { if (k.indexOf("kokugo:v2:") === 0) localStorage.setItem(k, theirs[k]); });
+      localStorage.removeItem("kokugo:profile:" + id);
+      p.cur = id; saveProfiles(p);
+      return true;
+    } catch (e) {
+      toast("切りかえられませんでした（保存できる量をこえた可能性があります）");
+      return false;
+    }
+  }
+
+  function profileLine() {
+    var p = profiles(), c = curProfile();
+    if (p.list.length < 2 && !c.name) return '<p class="small prof-line"><a href="#/profiles">👤 きょうだいで使うときは、学習する人を分けられます</a></p>';
+    return '<p class="small prof-line">👤 学習する人：<b>' + esc(c.name || "1人目") + '</b>　<a href="#/profiles">切りかえ</a></p>';
+  }
+
+  function renderProfiles() {
+    var p = profiles();
+    var h = '<section class="hero"><h1>学習する人</h1><p class="muted">1台の端末をきょうだいなどで使うときに、人ごとに記録（答え・まちがい直し・カレンダー・カードなど）を分けられます。文字の大きさなどの設定は共通です。</p></section>';
+    h += '<ul class="prof-list">';
+    p.list.forEach(function (x, i) {
+      var on = x.id === p.cur;
+      h += '<li class="' + (on ? "on" : "") + '"><input type="text" data-act="prof-name" data-id="' + x.id + '" value="' + esc(x.name || "") + '" placeholder="' + (i + 1) + '人目の名前" aria-label="' + (i + 1) + '人目の名前" maxlength="12">' +
+        (on ? '<span class="prof-cur">使っている人</span>' : '<button class="btn small primary" data-act="prof-use" data-id="' + x.id + '">この人に切りかえ</button>' +
+          '<button class="btn small" data-act="prof-del" data-id="' + x.id + '" aria-label="この人の記録を消す">消す</button>') + '</li>';
+    });
+    h += '</ul>';
+    if (p.list.length < 6) h += '<div class="btn-row"><button class="btn" data-act="prof-add">＋ 学習する人を追加</button></div>';
+    h += '<p class="muted small">記録はこの端末の中だけにあります。別の端末に移すときは、その人に切りかえてから「先生・保護者の方へ」の「記録をファイルに保存」を使ってください。</p>';
+    return h + '<div class="pager"><a class="btn" href="#/">← ホームへ</a></div>';
+  }
+
+  function profileClick(el) {
+    var act = el.dataset.act, p = profiles();
+    if (act === "prof-add") {
+      if (!p.list.some(function (x) { return x.id === p.cur; })) p.cur = p.list[0].id;
+      var id = "p" + Date.now().toString(36);
+      p.list.push({ id: id, name: "" }); saveProfiles(p); render();
+      var inp = view.querySelector('[data-act="prof-name"][data-id="' + id + '"]'); if (inp) inp.focus();
+      return true;
+    }
+    if (act === "prof-use") {
+      if (switchProfile(el.dataset.id)) { var c = curProfile(); toast("👤 " + (c.name || "この人") + " に切りかえました"); location.hash = "#/"; }
+      return true;
+    }
+    if (act === "prof-del") {
+      var x = p.list.filter(function (y) { return y.id === el.dataset.id; })[0];
+      if (!x || x.id === p.cur) return true;
+      if (!window.confirm((x.name || "この人") + " の記録をすべて消します。よろしいですか？")) return true;
+      try { localStorage.removeItem("kokugo:profile:" + x.id); } catch (e) { /* 続ける */ }
+      p.list = p.list.filter(function (y) { return y.id !== x.id; }); saveProfiles(p); render();
+      return true;
+    }
+    return false;
+  }
+
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || t.dataset.act !== "prof-name") return;
+    var p = profiles();
+    p.list.forEach(function (x) { if (x.id === t.dataset.id) x.name = t.value.trim(); });
+    saveProfiles(p);
+  });
+
   // ------------------------------------------------------------ 漢字を手で書く（書き取りの手書き練習）
 
   // 自分で「書けた／もう一度」をつける。kokugo:v2:write:<レベル> に { カードid: "ok" | "ng" } で保存
@@ -3093,13 +3191,14 @@
   // ------------------------------------------------------------ 記録の書き出し・読みこみ
 
   var PREFIX = "kokugo:";
+  function isRecordKey(k) { return k && k.indexOf(PREFIX) === 0 && k.indexOf("kokugo:profile") !== 0; }
 
   function exportRecords() {
     var data = {};
     try {
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        if (k && k.indexOf(PREFIX) === 0) data[k] = localStorage.getItem(k);
+        if (k && isRecordKey(k)) data[k] = localStorage.getItem(k);
       }
     } catch (e) { toast("この端末では記録を読み出せませんでした"); return; }
     var body = JSON.stringify({ app: "kokugo", version: 1, saved: new Date().toISOString(), data: data }, null, 1);
@@ -3119,7 +3218,7 @@
     var data = {};
     for (var i = 0; i < localStorage.length; i++) {
       var k = localStorage.key(i);
-      if (k && k.indexOf(PREFIX) === 0) data[k] = localStorage.getItem(k);
+      if (k && isRecordKey(k)) data[k] = localStorage.getItem(k);
     }
     var o = { app: "kokugo", version: 1, saved: new Date().toISOString(), data: data };
     if (name) o.name = name;
@@ -3164,13 +3263,13 @@
   }
 
   function applyRecords(obj) {
-    var keys = Object.keys(obj.data).filter(function (k) { return k.indexOf(PREFIX) === 0 && typeof obj.data[k] === "string"; });
+    var keys = Object.keys(obj.data).filter(function (k) { return isRecordKey(k) && typeof obj.data[k] === "string"; });
     if (!window.confirm("記録（" + keys.length + "件・" + String(obj.saved || "").slice(0, 10) + " 保存" + (obj.name ? "・" + obj.name : "") + "）を読みこみます。この端末の今の記録は置きかわります。よろしいですか？")) return;
     try {
       var old = [];
       for (var i = 0; i < localStorage.length; i++) {
         var k = localStorage.key(i);
-        if (k && k.indexOf(PREFIX) === 0) old.push(k);
+        if (k && isRecordKey(k)) old.push(k);
       }
       old.forEach(function (k) { localStorage.removeItem(k); });
       keys.forEach(function (k) { localStorage.setItem(k, obj.data[k]); });
@@ -3228,13 +3327,13 @@
         toast("この国語演習の記録ファイルではないようです");
         return;
       }
-      var keys = Object.keys(obj.data).filter(function (k) { return k.indexOf(PREFIX) === 0 && typeof obj.data[k] === "string"; });
+      var keys = Object.keys(obj.data).filter(function (k) { return isRecordKey(k) && typeof obj.data[k] === "string"; });
       if (!window.confirm("記録ファイル（" + keys.length + "件・" + String(obj.saved || "").slice(0, 10) + " 保存）を読みこみます。この端末の今の記録は置きかわります。よろしいですか？")) return;
       try {
         var old = [];
         for (var i = 0; i < localStorage.length; i++) {
           var k = localStorage.key(i);
-          if (k && k.indexOf(PREFIX) === 0) old.push(k);
+          if (k && isRecordKey(k)) old.push(k);
         }
         old.forEach(function (k) { localStorage.removeItem(k); });
         keys.forEach(function (k) { localStorage.setItem(k, obj.data[k]); });
@@ -3341,6 +3440,7 @@
     if (el && rr.page === "typedrill" && typeDrillClick(el, rr)) return;
     if (el && rr.page === "kinddrill" && kindDrillClick(el, rr)) return;
     if (el && rr.page === "write" && writeClick(el, rr)) return;
+    if (el && rr.page === "profiles" && profileClick(el)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
       if (el.dataset.act === "rprint") {
