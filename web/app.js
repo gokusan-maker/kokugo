@@ -1302,7 +1302,8 @@
 
     // ステップ3
     h += '<div class="step"><h3><span class="step-label">ステップ3</span>選択肢を区切って○×をつける</h3>' +
-      '<p class="muted">区切りをタップすると「・→○→×」と変わります。×があれば、その種類（A〜F）も選ぼう。</p>';
+      '<p class="muted">区切りをタップすると「・→○→×」と変わります。×があれば、その種類（A〜F）も選ぼう。</p>' +
+      (qs.graded ? '' : partHintHTML(L, Q, qs));
     Q.choices.forEach(function (c, ci) {
       var pm = partMarks(qs, ci, c.parts.length);
       h += '<div class="choice-row"><span class="kana">' + c.kana + '</span><div class="parts">';
@@ -1337,6 +1338,34 @@
       h += renderExplanation(Q, qs);
     }
     return h + '</div></div>';
+  }
+
+  // ------------------------------------------------------------ 区切りのヒント（くらべる行を1つだけ教える）
+
+  var partHint = {};   // "<回のキー>|<問>" → 何回目のヒントか（画面を開いている間だけ）
+
+  function partHintTarget(Q, qs, k) {
+    // まだ×をつけていない×の選択肢から、k番目を選ぶ
+    var cand = [];
+    Q.choices.forEach(function (c, ci) {
+      if (c.ok || c.bad === null || c.bad === undefined) return;
+      if (partMarks(qs, ci, c.parts.length)[c.bad] === 2) return;
+      cand.push({ c: c, ci: ci });
+    });
+    return cand.length ? cand[k % cand.length] : null;
+  }
+
+  function partHintHTML(L, Q, qs) {
+    var id = key(L) + "|" + Q.no, k = partHint[id];
+    var h = '<div class="btn-row"><button class="btn small" data-act="part-hint" data-no="' + Q.no + '">区切りのヒント</button></div>';
+    if (k === undefined) return h;
+    var t = partHintTarget(Q, qs, k);
+    if (!t) return h + '<div class="msg ok">×の選択肢の、×になる区切りにはみんな×がついています。あとは×の種類を確かめよう。</div>';
+    var m = String(t.c.why || "").match(/(\d+)(?:〜(\d+))?行目/), where;
+    if (m) where = '<button class="goline" data-act="goline" data-s="' + m[1] + '" data-e="' + (m[2] || m[1]) + '">' + lineLabel(+m[1], +(m[2] || m[1])) + '</button>のあたり';
+    else where = '傍線部の前後10行（' + Q.window[0] + '〜' + Q.window[1] + '行目）';
+    return h + '<div class="msg hint">ヒント：選択肢' + t.c.kana + 'の「' + esc(t.c.parts[t.c.bad]) + '」の部分を、本文の' + where + 'とくらべてみよう。同じことが書いてあるかな？' +
+      '<span class="muted small">（もう一度押すと、別の選択肢のヒント）</span></div>';
   }
 
   // ------------------------------------------------------------ 根拠さがしのヒント
@@ -3651,6 +3680,10 @@
       saveTimers(tm2); render();
     } else if (act === "say") {
       sayWord(d.t);
+    } else if (act === "part-hint") {
+      var phid = key(L) + "|" + d.no;
+      partHint[phid] = partHint[phid] === undefined ? 0 : partHint[phid] + 1;
+      render();
     } else if (act === "ghint") {
       var hs = loadHints(L); hs[d.i] = 1;
       try { localStorage.setItem(hintKey(L), JSON.stringify(hs)); } catch (err) { /* 続ける */ }
