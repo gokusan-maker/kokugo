@@ -715,6 +715,18 @@
       : '<button class="btn small hint-btn" data-act="ghint" data-i="' + i + '" aria-label="(' + (i + 1) + ')のヒント（最初の1字）">ヒント</button>';
   }
 
+  // 書き取りで字数は合っているのに一部の字がちがうとき、ちがう字を色で示す（例：侯補 → 候補）
+  function charDiff(ans, right) {
+    var a = Array.from(String(ans || "").trim()), r = Array.from(right);
+    if (!a.length || a.length !== r.length || !/[一-龥々]/.test(right)) return "";
+    var diff = 0;
+    a.forEach(function (ch, j) { if (ch !== r[j]) diff++; });
+    if (!diff || diff > Math.max(1, Math.floor(r.length / 2))) return "";
+    function mark(list, other) { return list.map(function (ch, j) { return ch !== other[j] ? '<mark>' + esc(ch) + '</mark>' : esc(ch); }).join(""); }
+    return '<div class="char-diff">あなた <span class="cd-w">' + mark(a, r) + '</span> → 正しくは <span class="cd-r">' + mark(r, a) + '</span>' +
+      '<span class="muted small">　色の字に注意（形や部首の似た字に気をつけよう）</span></div>';
+  }
+
   function renderTestItem(it, i, s, kind, sec) {
     var h = "";
     var ok = s.over[i] || isRight(it, s.ans[i]);
@@ -736,6 +748,7 @@
     }
     if (s.graded) {
       h += ok ? '<span class="mark-ok">○</span>' : '<span class="mark-ng">×</span><span class="correct">' + esc(it.a) + '</span>';
+      if (!ok && kind === "kanji") h += charDiff(s.ans[i], it.a);
       if (s.over[i] || !ok) {
         h += '<button class="btn small" data-act="over" data-kind="' + kind + '" data-i="' + i + '">' + (s.over[i] ? "×にもどす" : "○にする") + '</button>';
       }

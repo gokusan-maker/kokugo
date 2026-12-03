@@ -780,3 +780,9 @@ p { margin: 0 0 .8em; }
   body.printing-plan .ps-table td, body.printing-plan .ps-table th { border: 1px solid #555; padding: 6pt 5pt; color: #000; }
 }
 .ps-table th { white-space: nowrap; }
+
+/* 書き取りのちがう字 */
+.char-diff { flex-basis: 100%; font-size: 14px; margin-top: 4px; }
+.char-diff .cd-w, .char-diff .cd-r { font-family: var(--mincho); font-size: 19px; }
+.char-diff mark { background: none; color: var(--ng); border-bottom: 2px solid var(--ng); padding: 0 1px; }
+.char-diff .cd-r mark { color: var(--ok); border-color: var(--ok); }
