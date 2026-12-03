@@ -275,6 +275,7 @@
       var L = lessonOf(r.level, r.n);
       if (!L) { location.hash = "#/"; return; }
       view.innerHTML = renderLesson(L, r.step);
+      if (r.step === "read") markReread(L);
     }
     if ((r.page === "drill" && !drillState.pick) || (r.page === "kinddrill" && !kdState.pick) || (r.page === "typedrill" && !tdState.graded && tdState.part === null && !tdState.type)) {
       // 傍線部が見えるところまで本文を横にスクロールする
@@ -2814,6 +2815,11 @@
     var M = mistakes(lv), R = loadReview(lv);
     var left = M.items.filter(function (x) { return !R.done[x.id]; }).length + M.qs.length;
     if (left) rows.push({ done: false, html: '<a href="#/review/' + lv.key + '">まちがい直し</a>（のこり' + left + '問）' });
+    // 長文の読み直し（解いてから3日後・7日後）
+    rereadDue(lv).slice(0, 2).forEach(function (x) {
+      rows.push({ done: x.doneToday, html: '<a href="' + path(x.L, "read") + '">' + noLabel(x.L) + '「' + esc(x.L.passage.title) + '」をもう一度読もう</a>' +
+        '<span class="muted small">（解いてから' + x.days + '日）</span>' });
+    });
     // 4. めあて
     var g = getGoal();
     if (g) {
@@ -2826,6 +2832,47 @@
     return '<section class="today-menu" aria-label="今日のメニュー"><div class="tm-head"><b>今日のメニュー</b><span class="muted small">' + n + ' / ' + rows.length + ' できた</span></div><ul>' +
       rows.map(function (r) { return '<li class="' + (r.done ? "done" : "") + '"><span class="tm-check" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span>' + r.html + '</span></li>'; }).join("") +
       '</ul></section>';
+  }
+
+  // ------------------------------------------------------------ 長文の読み直しのお知らせ
+
+  // 長文を最初に答え合わせした日から3日後・7日後に「もう一度読もう」を出す。
+  // 読んだ記録は kokugo:v2:reread に { "<レベル>:<回>": { r3: 日付, r7: 日付 } } で保存
+  function rereadAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:reread")) || {}; } catch (e) { return {}; } }
+  function firstChobunDates(lvKey) {
+    var log, first = {};
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    log.forEach(function (x) { if (x.k === "長文" && x.lv === lvKey && x.no && (!first[x.no] || x.d < first[x.no])) first[x.no] = x.d; });
+    return first;
+  }
+  function daysSince(d) { return Math.round((new Date(ymd(new Date()) + "T00:00:00") - new Date(d + "T00:00:00")) / 86400000); }
+
+  function rereadDue(lv) {
+    var first = firstChobunDates(lv.key), R = rereadAll(), today = ymd(new Date()), out = [];
+    Object.keys(first).forEach(function (no) {
+      var L = lessonOf(lv.key, +no), r = R[lv.key + ":" + no] || {}, n = daysSince(first[no]);
+      if (!L) return;
+      var stage = n >= 7 ? "r7" : n >= 3 ? "r3" : null;
+      if (!stage) return;
+      if (r[stage] && r[stage] !== today) return;   // もう読んだ
+      if (stage === "r3" && n >= 7) return;
+      out.push({ L: L, days: stage === "r7" ? 7 : 3, doneToday: r[stage] === today, n: n });
+    });
+    // 7日後を先に、同じなら古い順
+    out.sort(function (a, b) { return b.days - a.days || b.n - a.n; });
+    return out;
+  }
+
+  function markReread(L) {
+    var first = firstChobunDates(L.level)[L.no];
+    if (!first) return;
+    var n = daysSince(first), stage = n >= 7 ? "r7" : n >= 3 ? "r3" : null;
+    if (!stage) return;
+    var R = rereadAll(), k = L.level + ":" + L.no, r = R[k] = R[k] || {};
+    if (r[stage]) return;
+    r[stage] = ymd(new Date());
+    if (stage === "r7" && !r.r3) r.r3 = r.r7;
+    try { localStorage.setItem("kokugo:v2:reread", JSON.stringify(R)); } catch (e) { /* 続ける */ }
   }
 
   // ------------------------------------------------------------ 学習のめあて（1週間）
