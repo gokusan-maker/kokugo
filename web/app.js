@@ -2019,6 +2019,7 @@
       '別の端末でそのファイルを読みこむと、続きから学習できます。読みこむと、その端末の記録は置きかわります。</p>' +
       '<div class="btn-row"><button class="btn primary" data-act="export">記録をファイルに保存</button>' +
       '<label class="btn file-btn">ファイルから読みこむ<input type="file" accept=".json,application/json" data-act="import" hidden></label></div>' +
+      renderBackupStatus() +
       '<h3>文字にして送る（メール・メッセージ用）</h3>' +
       '<p class="muted small">ファイルを送れないときは、記録を1行の文字（「KOKUGO」で始まる）にしてコピーし、メールやメッセージに貼りつけて送れます。受け取った人は下の「文字から読みこむ」や、先生用の「クラスの記録」に貼りつけます。</p>' +
       '<div class="wa-row"><input type="text" data-rc="name" aria-label="名前（先生に送るとき）" placeholder="名前（先生に送るとき・なくてもよい）" maxlength="20"></div>' +
@@ -2409,6 +2410,38 @@
       toast("切りかえられませんでした（保存できる量をこえた可能性があります）");
       return false;
     }
+  }
+
+  // 学習する人ごとの、最後に記録を保存した日（ファイル保存・文字での送信）
+  function backupInfo() {
+    var p = profiles();
+    return p.list.map(function (x) {
+      var last = "", days = {};
+      if (x.id === p.cur) {
+        try { last = localStorage.getItem("kokugo:v2:lastExport") || ""; days = JSON.parse(localStorage.getItem("kokugo:v2:days")) || {}; } catch (e) { /* 続ける */ }
+      } else {
+        var st = {};
+        try { st = JSON.parse(localStorage.getItem("kokugo:profile:" + x.id)) || {}; } catch (e) { st = {}; }
+        last = st["kokugo:v2:lastExport"] || "";
+        try { days = JSON.parse(st["kokugo:v2:days"] || "{}"); } catch (e) { days = {}; }
+      }
+      // 最後に保存してから学習した日数
+      var after = Object.keys(days).filter(function (d) { return !last || d > last; }).length;
+      return { name: x.name || "1人目", cur: x.id === p.cur, last: last, after: after, any: Object.keys(days).length };
+    });
+  }
+
+  function renderBackupStatus() {
+    var rows = backupInfo();
+    if (!rows.some(function (r) { return r.any; })) return "";
+    var h = '<div class="table-wrap"><table class="dl-table backup-tbl"><thead><tr><th>学習する人</th><th>最後に保存</th><th>保存後の学習日</th></tr></thead><tbody>';
+    rows.forEach(function (r) {
+      var warn = r.any && (!r.last || daysSince(r.last) >= 14 || r.after >= 7);
+      h += '<tr' + (warn ? ' class="warn"' : '') + '><td>' + esc(r.name) + (r.cur ? '<span class="muted small">（今）</span>' : '') + '</td>' +
+        '<td>' + (r.last ? esc(r.last) + '<span class="muted small">（' + daysSince(r.last) + '日前）</span>' : 'まだ保存していません') + '</td>' +
+        '<td>' + r.after + '日' + (warn ? ' ⚠' : '') + '</td></tr>';
+    });
+    return h + '</tbody></table></div><p class="muted small">⚠ は、保存してから14日以上たったか、保存後に7日以上学習した人です。その人に切りかえてから保存してください。</p>';
   }
 
   function profileLine() {
@@ -3806,6 +3839,7 @@
       encodeRecord(obj).then(function (code) {
         var out = view.querySelector('[data-rc="out"]');
         if (out) { out.hidden = false; out.value = code; out.focus(); out.select(); }
+        try { localStorage.setItem("kokugo:v2:lastExport", ymd(new Date())); } catch (e) { /* 続ける */ }
         var done = function () { toast("記録を文字にしてコピーしました（" + code.length + "文字）。メールなどに貼りつけて送れます"); };
         if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(code).then(done, function () { toast("文字を作りました。表示された文字を選んでコピーしてください"); });
         else toast("文字を作りました。表示された文字を選んでコピーしてください");

@@ -827,3 +827,6 @@ p { margin: 0 0 .8em; }
 /* レベルのおすすめ */
 .lv-suggest { background: var(--card); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; font-size: 14px; }
 .lv-suggest p { margin: 0 0 8px; }
+
+/* 学習する人ごとの保存状況 */
+.backup-tbl tr.warn td { color: var(--ng); }
