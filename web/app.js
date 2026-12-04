@@ -2784,6 +2784,17 @@
 
   var cardState = { key: null, order: [], pos: 0, flipped: false };
 
+  // カードの読み上げる文：分野ごとに、答えを入れた形にする（敬語は読み上げない）
+  function cardSpeech(deck, it) {
+    var q = it.q.map(function (g) { return g.t; }).join(""), u = it.q.filter(function (g) { return g.u; }).map(function (g) { return g.t; }).join("");
+    if (/読み/.test(deck)) return it.a;
+    if (/書き取り|同音/.test(deck)) return u;
+    if (/ことわざ|慣用句|故事/.test(deck)) return q.replace(/（[　\s]*）/, it.a);
+    if (/四字熟語/.test(deck)) return it.a;
+    if (/対義語|類義語/.test(deck)) return q.replace(/□/, it.a).replace(/[　\s]*[⇔＝][　\s]*/, "、");
+    return "";
+  }
+
   // にがてカード：「もう一度」を押した回数を kokugo:v2:cardmiss:<レベル> に { カードid: 回数 } で保存
   function loadMiss(lv) { try { return JSON.parse(localStorage.getItem("kokugo:v2:cardmiss:" + lv.key)) || {}; } catch (e) { return {}; } }
   function saveMiss(lv, m) { try { localStorage.setItem("kokugo:v2:cardmiss:" + lv.key, JSON.stringify(m)); } catch (e) { /* 続ける */ } }
@@ -2866,6 +2877,7 @@
           : '<span class="fc-hint">タップして' + (rev ? "問題" : "答え") + 'を見る</span>') +
         '<span class="fc-from">' + esc(noLabel(c.from)) + ((loadMiss(lv)[c.id] || 0) >= 2 ? '　<span class="fc-nigate">にがて（もう一度 ' + loadMiss(lv)[c.id] + '回）</span>' : '') + '</span></button>' +
         '<div class="btn-row card-btns">' +
+        (cardState.flipped && ttsOK() && cardSpeech(d.name, c.it) ? '<button class="btn say-btn" data-act="card-say" data-t="' + esc(cardSpeech(d.name, c.it)) + '" aria-label="読みを聞く">🔊</button>' : '') +
         '<button class="btn" data-act="card-again" data-id="' + esc(c.id) + '">もう一度</button>' +
         '<button class="btn primary" data-act="card-known" data-id="' + esc(c.id) + '">覚えた</button></div>' +
         '<p class="muted small">' + (cardState.pos + 1) + ' / ' + cardState.order.length + ' 枚目　' + esc(d.inst) + '</p>';
@@ -3007,6 +3019,7 @@
       document.body.classList.remove("printing-cards");
       return true;
     }
+    if (act === "card-say") { sayWord(el.dataset.t); return true; }
     if (act === "card-flip") { cardState.flipped = !cardState.flipped; render(); return true; }
     if (act === "card-again" && el.dataset.id) { var ms = loadMiss(lv); ms[el.dataset.id] = (ms[el.dataset.id] || 0) + 1; saveMiss(lv, ms); }
     if (act === "card-again") { cardState.pos = (cardState.pos + 1) % Math.max(1, cardState.order.length); cardState.flipped = false; render(); return true; }
