@@ -1956,8 +1956,12 @@
     h += renderMonthly();
     h += renderSpeedHistory(lv);
     h += renderPlanMaker(lv);
+    h += '<div class="graph-print-head" aria-hidden="true"><h1>学習のようす（' + esc(lv.name) + '）</h1><p>' +
+      (curProfile().name ? esc(curProfile().name) + '　' : '') + '作成日 ' + ymd(new Date()) + '　国語演習</p></div>';
     h += renderTrend(lv);
     h += renderTypeStats(lv, "×の種類の苦手分析（この端末・" + lv.name + "）");
+    h += '<div class="btn-row graph-print-btn"><button class="btn" data-act="graph-print">グラフを1枚に印刷する（保護者用）</button>' +
+      '<span class="muted small">点数の推移と×の種類の分析を、A4・1枚にまとめて印刷します。</span></div>';
     h += '<a class="teacher-banner" href="#/class/' + lv.key + '"><b>クラスの記録をまとめて見る（先生用）</b>' +
       '<span>生徒が「記録をファイルに保存」したファイルを何人分でも読みこんで、点数と苦手な×の種類を一覧で比べられます。</span></a>';
     h += '<section class="panel"><h2>記録の書き出し・読みこみ</h2>' +
@@ -3779,6 +3783,12 @@
     if (el && el.dataset.act === "export") { exportRecords(); return; }
     if (el && /^(code-|class-code)/.test(el.dataset.act) && codeClick(el)) return;
     if (el && el.dataset.act === "range-dl") { rangeDownload(el); return; }
+    if (el && el.dataset.act === "graph-print") {
+      document.body.classList.add("printing-graphs");
+      window.print();
+      document.body.classList.remove("printing-graphs");
+      return;
+    }
     if (el && el.dataset.act === "plan-print") {
       document.body.classList.add("printing-plan");
       window.print();

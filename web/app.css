@@ -803,3 +803,14 @@ p { margin: 0 0 .8em; }
 .puz-card.ng button { border-color: var(--ng); box-shadow: inset 0 0 0 1px var(--ng); }
 .puz-mark { display: block; font-family: var(--gothic); font-size: 13px; margin-top: 4px; color: var(--sub); }
 .puz-card.ok .puz-mark { color: var(--ok); } .puz-card.ng .puz-mark { color: var(--ng); }
+
+/* グラフの印刷（保護者用） */
+.graph-print-head { display: none; }
+@media print {
+  body.printing-graphs main > :not(.trend):not(.type-stats):not(.graph-print-head) { display: none !important; }
+  body.printing-graphs .graph-print-head { display: block; color: #000; margin-bottom: 6pt; }
+  body.printing-graphs .graph-print-head h1 { font-size: 16pt; margin: 0; }
+  body.printing-graphs .graph-print-head p { margin: 2pt 0 0; font-size: 10pt; }
+  body.printing-graphs .trend, body.printing-graphs .type-stats { break-inside: avoid; box-shadow: none; margin-bottom: 8pt; }
+  body.printing-graphs .type-stats a { display: none; }
+}
