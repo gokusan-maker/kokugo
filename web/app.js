@@ -1309,9 +1309,18 @@
     var h = renderTA(L, st) + renderPassage(P, { active: no, window: showWin ? Q.window : null, marks: qs.marks, evidence: ev, legend: true,
       evLines: qs.graded ? evidenceLines(Q) : null,
       note: "行をタップすると印をつけられます。" });
-    h += '<div class="panel ws"><h2>問' + Q.kanji + '　' + esc(Q.kind) + '</h2><p>' + esc(Q.prompt) + '</p><div class="choices-read">';
-    Q.choices.forEach(function (c) { h += '<p><b>' + c.kana + '</b>　' + esc(c.parts.join("")) + '</p>'; });
-    h += '</div>';
+    var own = loadOwn(L, no), hideChoices = ownMode() && !qs.graded && !own.open;
+    h += '<div class="panel ws"><h2>問' + Q.kanji + '　' + esc(Q.kind) + '</h2><p>' + esc(Q.prompt) + '</p>' +
+      (qs.graded ? '' : '<label class="hide-mean-toggle"><input type="checkbox" data-act="ownmode"' + (ownMode() ? " checked" : "") + '> 自分のことばで先に答える<span class="muted small">　選択肢を見る前に、答えを短く書いてみる</span></label>');
+    if (hideChoices) {
+      h += '<div class="own-box"><label>自分のことばで答えを書こう（本文の根拠をもとに、30〜60字くらい）<textarea data-own="' + no + '" rows="3" maxlength="200">' + esc(own.t || "") + '</textarea></label>' +
+        '<div class="btn-row"><button class="btn primary" data-act="own-open" data-no="' + no + '">書けたので選択肢を見る</button></div></div>';
+    } else {
+      h += '<div class="choices-read">';
+      Q.choices.forEach(function (c) { h += '<p><b>' + c.kana + '</b>　' + esc(c.parts.join("")) + '</p>'; });
+      h += '</div>';
+      if (own.t && !qs.graded) h += '<p class="small own-mine">あなたのことば：' + esc(own.t) + '<br><span class="muted">いちばん近い選択肢はどれかな？ ちがうところが×の手がかりです。</span></p>';
+    }
 
     // ステップ1
     h += '<div class="step"><h3><span class="step-label">ステップ1</span>範囲を決める</h3>' +
@@ -1333,6 +1342,7 @@
       (qs.graded ? '' : renderEvidenceHint(L, Q, qs)) + '</div>';
 
     // ステップ3
+    if (hideChoices) return h + '<p class="muted small">ステップ3・4（選択肢の○×）は、自分のことばで答えを書いてから出てきます。</p></div></div>';
     h += '<div class="step"><h3><span class="step-label">ステップ3</span>選択肢を区切って○×をつける</h3>' +
       '<p class="muted">区切りをタップすると「・→○→×」と変わります。×があれば、その種類（A〜F）も選ぼう。</p>' +
       (qs.graded ? '' : partHintHTML(L, Q, qs));
@@ -1367,10 +1377,36 @@
         '<span class="muted small key-hint">キーボードの 1〜4 でも選べます</span></div>';
     } else {
       Q.usedTime = qtimeUsed(L, no);
+      if (own.t) {
+        var okc = Q.choices.filter(function (c) { return c.ok; })[0];
+        h += '<div class="msg hint own-cmp"><b>自分のことばとくらべよう</b><br>あなた：' + esc(own.t) + '<br>正解（' + okc.kana + '）：' + esc(okc.parts.join("")) + '</div>';
+      }
       h += renderExplanation(Q, qs);
     }
     return h + '</div></div>';
   }
+
+  // ------------------------------------------------------------ 自分のことばで先に答える（記述の練習）
+
+  // 設定は kokugo:v2:ownmode（"1"）、書いた答えは kokugo:v2:own に { "<回のキー>|<問>": { t, open } }
+  function ownMode() { try { return localStorage.getItem("kokugo:v2:ownmode") === "1"; } catch (e) { return false; } }
+  function ownAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:own")) || {}; } catch (e) { return {}; } }
+  function loadOwn(L, no) { return ownAll()[key(L) + "|" + no] || {}; }
+  function saveOwn(L, no, patch) {
+    var a = ownAll(), k = key(L) + "|" + no, x = a[k] = a[k] || {};
+    Object.keys(patch).forEach(function (p) { x[p] = patch[p]; });
+    try { localStorage.setItem("kokugo:v2:own", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+  }
+  view.addEventListener("input", function (e) {
+    var t = e.target, L = current();
+    if (L && t.dataset && t.dataset.own) saveOwn(L, +t.dataset.own, { t: t.value.trim() });
+  });
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || t.dataset.act !== "ownmode") return;
+    try { localStorage.setItem("kokugo:v2:ownmode", t.checked ? "1" : "0"); } catch (err) { /* 続ける */ }
+    render();
+  });
 
   // ------------------------------------------------------------ 区切りのヒント（くらべる行を1つだけ教える）
 
@@ -3972,6 +4008,11 @@
       saveTimers(tm2); render();
     } else if (act === "say") {
       sayWord(d.t);
+    } else if (act === "own-open") {
+      var ownTa = view.querySelector('[data-own="' + d.no + '"]');
+      if (ownTa && !ownTa.value.trim()) { toast("まず、自分のことばで答えを書いてみよう"); return; }
+      saveOwn(L, +d.no, { t: ownTa ? ownTa.value.trim() : "", open: true });
+      render();
     } else if (act === "part-hint") {
       var phid = key(L) + "|" + d.no;
       partHint[phid] = partHint[phid] === undefined ? 0 : partHint[phid] + 1;
@@ -4050,6 +4091,7 @@
       var Q2 = P.questions.filter(function (q) { return q.no === +d.no; })[0];
       toast(qs.pick === Q2.answer ? "正解！ 解説を読んで根拠を確かめよう" : "答えは " + Q2.answer + "。解説で×の部分を確かめよう");
     } else if (act === "qreset") {
+      var oa = ownAll(); delete oa[key(L) + "|" + d.no]; try { localStorage.setItem("kokugo:v2:own", JSON.stringify(oa)); } catch (err) { /* 続ける */ }
       delete st.q[d.no];
       qtimeReset(L, d.no);
       save(L, st); render();

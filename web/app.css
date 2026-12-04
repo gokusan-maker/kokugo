@@ -814,3 +814,8 @@ p { margin: 0 0 .8em; }
   body.printing-graphs .trend, body.printing-graphs .type-stats { break-inside: avoid; box-shadow: none; margin-bottom: 8pt; }
   body.printing-graphs .type-stats a { display: none; }
 }
+
+/* 自分のことばで先に答える */
+.own-box label { display: grid; gap: 6px; font-size: 14px; }
+.own-box textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-family: var(--mincho); }
+.own-mine { background: var(--card); border-left: 3px solid var(--accent); padding: 6px 10px; border-radius: 6px; }
