@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -239,6 +239,8 @@
     if (m) return { page: "class", level: m[1] };
     m = location.hash.match(/^#\/puzzle\/([a-z]+)\/(\d+)/);
     if (m) return { page: "puzzle", level: m[1], n: +m[2] };
+    m = location.hash.match(/^#\/usage/);
+    if (m) return { page: "usage", level: lastLevel() };
     m = location.hash.match(/^#\/profiles/);
     if (m) return { page: "profiles", level: lastLevel() };
     m = location.hash.match(/^#\/write\/([a-z]+)/);
@@ -287,6 +289,8 @@
       var PL = lessonOf(r.level, r.n);
       if (!PL) { location.hash = "#/"; return; }
       view.innerHTML = renderPuzzle(PL);
+    } else if (r.page === "usage") {
+      view.innerHTML = renderUsage();
     } else if (r.page === "profiles") {
       view.innerHTML = renderProfiles();
     } else if (r.page === "write") {
@@ -2168,6 +2172,72 @@
     return false;
   }
 
+  // ------------------------------------------------------------ 語句の使い方クイズ
+
+  // 正しい使い方の文1つと、よくある誤用の文3つ（人が確かめて書いた問題）
+  var USAGE_Q = [{"w": "気が置けない", "m": "遠慮や気づかいをしなくてよい。うちとけている。", "ok": "気が置けない友だちと、旅行の計画を気楽に話し合った。", "ng": ["気が置けない相手なので、話すときはいつも緊張してしまう。", "あの人は気が置けないので、何をするかわからず油断できない。", "気が置けないほど忙しい一日だった。"]}, {"w": "情けは人のためならず", "m": "人に親切にすれば、めぐりめぐって自分にもよいことが返ってくる。", "ok": "情けは人のためならずというから、困っている人には進んで手を貸そう。", "ng": ["情けは人のためならずというから、甘やかさずに自分で解決させよう。", "情けは人のためならずで、親切にしても損をするだけだ。", "情けは人のためならずというように、人にたよらず一人で生きるべきだ。"]}, {"w": "役不足", "m": "力に対して、あたえられた役目が軽すぎること。", "ok": "全国大会で活躍した選手に球拾いだけをさせるのは、役不足だ。", "ng": ["わたしには役不足の大役ですが、精一杯がんばります。", "人手が役不足で、作業がなかなか進まない。", "まだ練習が役不足なので、もっと練習してから出場したい。"]}, {"w": "手をこまねく", "m": "何もしないで、ただ見ている。", "ok": "問題が起きているのに、手をこまねいて見ているだけではいけない。", "ng": ["手をこまねいて、遠くにいる友だちをこちらへ呼んだ。", "手をこまねいて、一生懸命に準備を進めた。", "手をこまねくほどおいしい料理だった。"]}, {"w": "舌を巻く", "m": "あまりにすぐれていて、ひどく感心する。", "ok": "小学生とは思えない見事な演奏に、大人たちは舌を巻いた。", "ng": ["苦い薬を飲んで、思わず舌を巻いた。", "うそがばれそうになり、舌を巻いてごまかした。", "舌を巻くほど退屈な話だった。"]}, {"w": "足が出る", "m": "予定していたお金より多くかかる。赤字になる。", "ok": "旅行先で買い物をしすぎて、足が出てしまった。", "ng": ["毎日走っているので、足が出るようになった。", "あわてて家を出たので、足が出た。", "練習の成果で、試合では足が出る活躍をした。"]}, {"w": "鼻が高い", "m": "ほこらしい。得意である。", "ok": "弟が絵のコンクールで入賞し、家族みんな鼻が高い。", "ng": ["失敗ばかりして、鼻が高い思いをした。", "先生にしかられて、すっかり鼻が高くなった。", "鼻が高いので、遠くのにおいまでよくわかる。"]}, {"w": "腹を割る", "m": "かくさずに本心を打ち明ける。", "ok": "けんかをした二人は、腹を割って話し合い、仲直りした。", "ng": ["腹を割るほど大笑いした。", "腹を割って、言いたいことをぐっとがまんした。", "おなかがすきすぎて、腹を割った。"]}, {"w": "耳が痛い", "m": "自分の弱点や欠点を言われて、聞くのがつらい。", "ok": "「部屋をかたづけなさい」と言われ、いつも散らかしているぼくは耳が痛かった。", "ng": ["ほめられてばかりで、耳が痛い。", "好きな音楽を聞いて、耳が痛いほど楽しかった。", "耳が痛いので、小さな音までよく聞こえる。"]}, {"w": "猫の手も借りたい", "m": "とてもいそがしくて、だれでもいいから手伝ってほしい。", "ok": "年末の大そうじで、猫の手も借りたいほどいそがしい。", "ng": ["毎日ひまなので、猫の手も借りたい。", "猫の手も借りたいほどかわいい子犬だ。", "一人で十分にできるので、猫の手も借りたい。"]}, {"w": "石橋をたたいてわたる", "m": "用心の上にも用心を重ねて、物事を行う。", "ok": "慎重な兄は、石橋をたたいてわたるように、何度も計画を確かめた。", "ng": ["石橋をたたいてわたるように、思いついたらすぐに行動した。", "石橋をたたいてわたるほど急いで、駅まで走った。", "大胆でこわいもの知らずの彼女は、石橋をたたいてわたる性格だ。"]}, {"w": "二の足を踏む", "m": "思い切れずに、ためらう。", "ok": "値段が高すぎて、買うのに二の足を踏んだ。", "ng": ["二の足を踏んで、すぐに決めた。", "二の足を踏んで、勢いよく走り出した。", "一度は失敗したが、二の足を踏んで成功した。"]}, {"w": "胸をなでおろす", "m": "心配がなくなって、ほっとする。", "ok": "迷子になった妹が見つかり、母は胸をなでおろした。", "ng": ["これから発表なので、胸をなでおろして緊張した。", "試合に負けて、くやしさのあまり胸をなでおろした。", "胸をなでおろすほど心配が大きくなった。"]}, {"w": "焼け石に水", "m": "わずかな助けや努力では、まったく効き目がない。", "ok": "大きな赤字に対して、少しの節約では焼け石に水だ。", "ng": ["焼け石に水で、問題はすっかり解決した。", "暑い日に飲む冷たい水は、焼け石に水でおいしい。", "焼け石に水のように、努力がすぐに実を結んだ。"]}, {"w": "雨降って地固まる", "m": "もめごとのあとは、かえって前よりよい状態になる。", "ok": "大げんかをしたが、雨降って地固まるで、前より仲よくなった。", "ng": ["雨降って地固まるで、二人はそれきり口をきかなくなった。", "雨降って地固まるというから、雨の日は外で遊ぼう。", "雨降って地固まるように、急に計画がくずれた。"]}, {"w": "水を差す", "m": "うまくいっていることや、もり上がっている場のじゃまをする。", "ok": "みんなが楽しくもり上がっているのに、水を差すようなことを言ってしまった。", "ng": ["落ちこんでいる友だちに水を差して、元気づけた。", "水を差すように、会をいっそうもり上げた。", "試合に勝って、みんなで水を差し合って喜んだ。"]}, {"w": "肩を持つ", "m": "対立している一方の味方をする。", "ok": "先生は、いつも弱い立場の子の肩を持ってくれる。", "ng": ["責任が重くて、肩を持つ思いだ。", "試合に負けて、肩を持って落ちこんだ。", "肩を持つように強く反対した。"]}, {"w": "歯が立たない", "m": "相手が強すぎて、とてもかなわない。", "ok": "強い相手に、まったく歯が立たなかった。", "ng": ["やさしい問題ばかりで、歯が立たない。", "歯が立たないほど、かんたんに勝った。", "よくかんで食べると、歯が立たない。"]}, {"w": "目から鼻へぬける", "m": "非常にかしこく、物事の理解がはやい。", "ok": "彼は目から鼻へぬけるような子で、一度説明を聞いただけですぐに理解する。", "ng": ["目から鼻へぬけるほど、理解がおそい。", "花粉のせいで、目から鼻へぬけるほど涙が出た。", "目から鼻へぬけるように、習ったことを何も覚えていない。"]}, {"w": "気が気でない", "m": "心配で落ち着いていられない。", "ok": "大雨の中、帰りのおそい弟のことが気が気でなかった。", "ng": ["好きな本を読んでいるときは、気が気でないほど落ち着く。", "気が気でないので、のんびり昼寝をした。", "気が気でないほど、まったく心配していない。"]}];
+  var usageState = { items: null, pos: 0, pick: null, ok: 0, choices: null };
+
+  function usageNew() {
+    var miss = {};
+    try { miss = JSON.parse(localStorage.getItem("kokugo:v2:usage")) || {}; } catch (e) { miss = {}; }
+    var m = miss.miss || {};
+    // まちがえたことのある語を先に
+    var list = shuffle(USAGE_Q.slice()).sort(function (a, b) { return (m[b.w] ? 1 : 0) - (m[a.w] ? 1 : 0); });
+    usageState = { items: list.slice(0, 10), pos: 0, pick: null, ok: 0, choices: null };
+  }
+
+  function renderUsage() {
+    if (!usageState.items) usageNew();
+    var h = '<section class="hero"><h1>使い方クイズ</h1><p class="muted">ことわざ・慣用句が<b>正しく使われている文</b>を、4つから1つ選ぼう。意味を知っていても、使い方をまちがえやすい言葉ばかりです。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/cards/' + lastLevel() + '">← 暗記カードへ</a></div>';
+    var it = usageState.items[usageState.pos];
+    if (!it) {
+      return h + '<section class="panel"><h2>10問おわり</h2><p class="score-big">' + usageState.ok + ' / ' + usageState.items.length + '</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="us-again">もう一度（ちがう問題も出ます）</button></div></section>' + back;
+    }
+    if (!usageState.choices) usageState.choices = shuffle([{ t: it.ok, ok: true }].concat(it.ng.map(function (t) { return { t: t, ok: false }; })));
+    var picked = usageState.pick;
+    h += '<p class="muted small drill-meta">' + (usageState.pos + 1) + ' / ' + usageState.items.length + '問' + (usageState.pos ? '・' + usageState.ok + '問正解' : '') + '</p>' +
+      '<div class="panel ws"><h2>「' + esc(it.w) + '」</h2><p>正しく使われている文はどれ？</p><div class="drill-choices">';
+    usageState.choices.forEach(function (c, i) {
+      var cls = "drill-choice";
+      if (picked !== null) cls += c.ok ? " right" : picked === i ? " wrong" : "";
+      h += '<button class="' + cls + '" data-act="us-pick" data-i="' + i + '"' + (picked !== null ? " disabled" : "") + '><b>' + "アイウエ".charAt(i) + '</b>' + esc(c.t) + '</button>';
+    });
+    h += '</div>';
+    if (picked === null) h += '<p class="muted small key-hint">キーボードの 1〜4 でも選べます</p>';
+    else {
+      var right = usageState.choices[picked].ok;
+      h += '<div class="msg ' + (right ? 'ok' : 'ng') + '">' + (right ? '正解！' : 'ざんねん。') + '「' + esc(it.w) + '」は「' + esc(it.m) + '」という意味です。</div>' +
+        '<div class="btn-row"><button class="btn primary" data-act="us-next">' + (usageState.pos + 1 < usageState.items.length ? '次の問題へ' : '結果を見る') + '</button></div>';
+    }
+    return h + '</div>' + back;
+  }
+
+  function usageClick(el) {
+    var act = el.dataset.act;
+    if (!/^us-/.test(act)) return false;
+    if (act === "us-pick" && usageState.pick === null) {
+      usageState.pick = +el.dataset.i;
+      var it = usageState.items[usageState.pos], right = usageState.choices[usageState.pick].ok;
+      if (right) usageState.ok++;
+      var st = {};
+      try { st = JSON.parse(localStorage.getItem("kokugo:v2:usage")) || {}; } catch (e) { st = {}; }
+      st.miss = st.miss || {};
+      if (right) delete st.miss[it.w]; else st.miss[it.w] = 1;
+      try { localStorage.setItem("kokugo:v2:usage", JSON.stringify(st)); } catch (e) { /* 続ける */ }
+      markStudied();
+      logGrade({ lv: lastLevel(), no: 0, k: "クイズ", ok: right ? 1 : 0, n: 1 });
+    } else if (act === "us-next") {
+      usageState.pos++; usageState.pick = null; usageState.choices = null; window.scrollTo(0, 0);
+    } else if (act === "us-again") {
+      usageState.items = null;
+    }
+    render();
+    return true;
+  }
+
   // ------------------------------------------------------------ 段落の並べかえパズル
 
   // 段落を6つ前後のかたまりにまとめ、ばらばらにして正しい順に並べる。
@@ -2746,6 +2816,7 @@
       var ng = nigateDeck(lv, decks, known);
       if (ng.cards.length) h += '<a class="deck today-deck nigate-deck" href="#/cards/' + lv.key + '/nigate"><b>にがてカード</b><span>「もう一度」を2回以上押したカード ' + ng.cards.length + ' 枚</span></a>';
       h += '<a class="deck today-deck write-deck" href="#/write/' + lv.key + '"><b>✍ 漢字を手で書く</b><span>書き取りの問題を、画面に指で書いて練習（なぞり書きもできます）</span></a>';
+      h += '<a class="deck today-deck quiz-deck" href="#/usage"><b>使い方クイズ（4択）</b><span>ことわざ・慣用句が正しく使われている文を選ぶ（10問）</span></a>';
       h += '<a class="deck today-deck quiz-deck" href="#/quiz/' + lv.key + '"><b>意味クイズ（4択）</b><span>ことわざ・慣用句・四字熟語・故事成語の意味を4つから選ぶ（10問）</span></a>';
       h += '<div class="deck-list">';
       decks.forEach(function (d, i) {
@@ -3745,6 +3816,7 @@
     if (el && rr.page === "write" && writeClick(el, rr)) return;
     if (el && rr.page === "profiles" && profileClick(el)) return;
     if (el && rr.page === "puzzle" && puzzleClick(el, rr)) return;
+    if (el && rr.page === "usage" && usageClick(el)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
       if (el.dataset.act === "rprint") {
@@ -3928,8 +4000,8 @@
 
   document.addEventListener("keydown", function (e) {
     var r = route();
-    if ((r.page === "drill" || r.page === "kinddrill") && /^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      var db = view.querySelectorAll('[data-act="drill-pick"]:not([disabled]), [data-act="kd-pick"]:not([disabled])')[+e.key - 1];
+    if ((r.page === "drill" || r.page === "kinddrill" || r.page === "usage") && /^[1-4]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      var db = view.querySelectorAll('[data-act="drill-pick"]:not([disabled]), [data-act="kd-pick"]:not([disabled]), [data-act="us-pick"]:not([disabled])')[+e.key - 1];
       if (db) { e.preventDefault(); db.click(); }
       return;
     }
