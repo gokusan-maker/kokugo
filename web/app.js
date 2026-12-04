@@ -746,6 +746,20 @@
       : '<button class="btn small hint-btn" data-act="ghint" data-i="' + i + '" aria-label="(' + (i + 1) + ')のヒント（最初の1字）">ヒント</button>';
   }
 
+  // まちがえた漢字の覚え方メモ（部首・形・まちがえたところなど）。kokugo:v2:kanjimemo に { 答えの語: メモ } で保存
+  function kanjiMemos() { try { return JSON.parse(localStorage.getItem("kokugo:v2:kanjimemo")) || {}; } catch (e) { return {}; } }
+  function kanjiMemoHTML(word) {
+    var m = kanjiMemos()[word] || "";
+    return '<label class="kmemo">📝 覚え方メモ<input type="text" data-kmemo="' + esc(word) + '" value="' + esc(m) + '" maxlength="60" placeholder="例：「候」は人べんの右に縦ぼうがある"></label>';
+  }
+  view.addEventListener("input", function (e) {
+    var t = e.target;
+    if (!t.dataset || t.dataset.kmemo === undefined) return;
+    var m = kanjiMemos();
+    if (t.value.trim()) m[t.dataset.kmemo] = t.value.trim(); else delete m[t.dataset.kmemo];
+    try { localStorage.setItem("kokugo:v2:kanjimemo", JSON.stringify(m)); } catch (err) { /* 続ける */ }
+  });
+
   // 書き取りで字数は合っているのに一部の字がちがうとき、ちがう字を色で示す（例：侯補 → 候補）
   function charDiff(ans, right) {
     var a = Array.from(String(ans || "").trim()), r = Array.from(right);
@@ -779,7 +793,7 @@
     }
     if (s.graded) {
       h += ok ? '<span class="mark-ok">○</span>' : '<span class="mark-ng">×</span><span class="correct">' + esc(it.a) + '</span>';
-      if (!ok && kind === "kanji") h += charDiff(s.ans[i], it.a);
+      if (!ok && kind === "kanji") h += charDiff(s.ans[i], it.a) + kanjiMemoHTML(it.a);
       if (s.over[i] || !ok) {
         h += '<button class="btn small" data-act="over" data-kind="' + kind + '" data-i="' + i + '">' + (s.over[i] ? "×にもどす" : "○にする") + '</button>';
       }
@@ -2082,7 +2096,7 @@
           (x.it.mean ? '<br>意味：' + esc(x.it.mean) : '') + '</div>' +
           '<div class="ans"><input type="text" autocomplete="off" aria-label="(' + (n + 1) + ')の答え" data-act="rans" data-id="' + esc(x.id) + '" value="' + esc(a) + '"' + (graded ? " disabled" : "") + '>' +
           (graded ? (ok ? '<span class="mark-ok">○</span>' : '<span class="mark-ng">×</span><span class="correct">' + esc(x.it.a) + '</span>') : '') +
-          '<span class="muted small">前の答え：' + esc(x.was || "（空らん）") + '</span></div></div>';
+          '<span class="muted small">前の答え：' + esc(x.was || "（空らん）") + '</span>' + (x.kind === "kanji" ? kanjiMemoHTML(x.it.a) : '') + '</div></div>';
       });
       h += '</div><div class="score-line"><button class="btn primary" data-act="rgrade">答え合わせ</button>' +
         '<button class="btn" data-act="rclear">次へ（正解した問題を外し、まちがえた問題をもう一度）</button></div>';

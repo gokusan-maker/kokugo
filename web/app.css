@@ -819,3 +819,7 @@ p { margin: 0 0 .8em; }
 .own-box label { display: grid; gap: 6px; font-size: 14px; }
 .own-box textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-family: var(--mincho); }
 .own-mine { background: var(--card); border-left: 3px solid var(--accent); padding: 6px 10px; border-radius: 6px; }
+
+/* 漢字の覚え方メモ */
+.kmemo { flex-basis: 100%; display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--sub); margin-top: 4px; }
+.kmemo input { flex: 1 1 auto; min-width: 0; padding: 5px 8px; border: 1px dashed var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 14px; }
