@@ -333,7 +333,7 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      profileLine() + resumeBanner() + renderLastWeek() + renderTodayMenu(lv) +
+      profileLine() + resumeBanner() + levelSuggest(lv) + renderLastWeek() + renderTodayMenu(lv) +
       (allBookmarks().length || allWords().length ? '<p class="small bm-home">' +
         (allBookmarks().length ? '<a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a>' : '') +
         (allBookmarks().length && allWords().length ? '　' : '') +
@@ -3131,6 +3131,37 @@
       '</ul></section>';
   }
 
+  // ------------------------------------------------------------ レベルのおすすめ（基礎 ⇔ 発展）
+
+  // この14日間の答え合わせから、基礎で長文・漢字とも85%以上なら発展を、発展で長文が40%未満なら基礎を、ひかえめにすすめる。
+  // 「閉じる」を押した日から7日間は出さない（kokugo:v2:lvsuggest に日付）
+  function levelSuggest(lv) {
+    if (lv.key !== "kiso" && lv.key !== "hatten") return "";
+    var closed = "";
+    try { closed = localStorage.getItem("kokugo:v2:lvsuggest") || ""; } catch (e) { /* 続ける */ }
+    if (closed && daysSince(closed) < 7) return "";
+    var log;
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    var from = new Date(); from.setDate(from.getDate() - 13);
+    var f = ymd(from), c = { ok: 0, n: 0 }, k = { ok: 0, n: 0 }, lessons = {};
+    log.forEach(function (x) {
+      if (x.lv !== lv.key || x.d < f) return;
+      if (x.k === "長文") { c.ok += x.ok; c.n += x.n; if (x.no) lessons[x.no] = 1; }
+      if (x.k === "漢字") { k.ok += x.ok; k.n += x.n; }
+    });
+    var nl = Object.keys(lessons).length;
+    if (nl < 3 || c.n < 9) return "";
+    var cr = c.ok / c.n, kr = k.n ? k.ok / k.n : null, msg = "", to = null;
+    if (lv.key === "kiso" && cr >= 0.85 && (kr === null || kr >= 0.85)) {
+      to = "hatten"; msg = "この2週間、基礎の長文の正答率が " + Math.round(cr * 100) + "%" + (kr !== null ? "、漢字が " + Math.round(kr * 100) + "%" : "") + " です。発展にも挑戦してみませんか？（基礎の記録はそのまま残ります）";
+    } else if (lv.key === "hatten" && cr < 0.4) {
+      to = "kiso"; msg = "この2週間、発展の長文の正答率が " + Math.round(cr * 100) + "% です。基礎で「根拠をさがす→×を見つける」の手順をかためてから、また発展に戻るのもおすすめです。";
+    }
+    if (!to) return "";
+    return '<div class="lv-suggest"><p>' + esc(msg) + '</p><div class="btn-row"><a class="btn small primary" href="#/level/' + to + '">' + esc(levelOf(to).name) + 'を開く</a>' +
+      '<button class="btn small" data-act="lvsuggest-close">閉じる</button></div></div>';
+  }
+
   // ------------------------------------------------------------ おすすめの1問
 
   // 答え合わせした設問を種類（心情・理由など）ごとに集計し、いちばん正答率の低い種類から、
@@ -3877,6 +3908,10 @@
     var el = e.target.closest("[data-act]");
     if (el && /^goal-/.test(el.dataset.act) && goalClick(el)) return;
     if (el && el.dataset.act === "class-clear") { classFiles = []; render(); return; }
+    if (el && el.dataset.act === "lvsuggest-close") {
+      try { localStorage.setItem("kokugo:v2:lvsuggest", ymd(new Date())); } catch (err) { /* 続ける */ }
+      render(); return;
+    }
     if (el && el.dataset.act === "lastweek-close") {
       try { localStorage.setItem("kokugo:v2:lastweekclosed", el.dataset.f); } catch (err) { /* 続ける */ }
       render(); return;

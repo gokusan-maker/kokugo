@@ -823,3 +823,7 @@ p { margin: 0 0 .8em; }
 /* 漢字の覚え方メモ */
 .kmemo { flex-basis: 100%; display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--sub); margin-top: 4px; }
 .kmemo input { flex: 1 1 auto; min-width: 0; padding: 5px 8px; border: 1px dashed var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 14px; }
+
+/* レベルのおすすめ */
+.lv-suggest { background: var(--card); border: 1px solid var(--accent); border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; font-size: 14px; }
+.lv-suggest p { margin: 0 0 8px; }
