@@ -3043,6 +3043,12 @@
     var M = mistakes(lv), R = loadReview(lv);
     var left = M.items.filter(function (x) { return !R.done[x.id]; }).length + M.qs.length;
     if (left) rows.push({ done: false, html: '<a href="#/review/' + lv.key + '">まちがい直し</a>（のこり' + left + '問）' });
+    // おすすめの1問（苦手な設問の種類から）
+    var rec = recommendQ(lv);
+    if (rec) {
+      rows.push({ done: rec.doneToday, html: '<a href="' + path(rec.L, "q" + rec.Q.no) + '">おすすめの1問：' + noLabel(rec.L) + ' 問' + rec.Q.kanji + '</a>' +
+        '<span class="muted small">（' + esc(rec.why) + '）</span>' });
+    }
     // 長文の読み直し（解いてから3日後・7日後）
     rereadDue(lv).slice(0, 2).forEach(function (x) {
       rows.push({ done: x.doneToday, html: '<a href="' + path(x.L, "read") + '">' + noLabel(x.L) + '「' + esc(x.L.passage.title) + '」をもう一度読もう</a>' +
@@ -3060,6 +3066,50 @@
     return '<section class="today-menu" aria-label="今日のメニュー"><div class="tm-head"><b>今日のメニュー</b><span class="muted small">' + n + ' / ' + rows.length + ' できた</span></div><ul>' +
       rows.map(function (r) { return '<li class="' + (r.done ? "done" : "") + '"><span class="tm-check" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span>' + r.html + '</span></li>'; }).join("") +
       '</ul></section>';
+  }
+
+  // ------------------------------------------------------------ おすすめの1問
+
+  // 答え合わせした設問を種類（心情・理由など）ごとに集計し、いちばん正答率の低い種類から、
+  // まだ解いていない設問を1つ選ぶ（同じ日は同じ設問）。記録がなければ出さない
+  function recommendQ(lv) {
+    var stat = {}, cand = {};
+    KIND_GROUPS.forEach(function (G, gi) { stat[gi] = { ok: 0, n: 0 }; cand[gi] = []; });
+    function groupOf(kind) { var g = -1; KIND_GROUPS.forEach(function (G, gi) { if (G.kinds.indexOf(kind) >= 0) g = gi; }); return g; }
+    var today = ymd(new Date()), solvedToday = null;
+    lv.lessons.forEach(function (L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) {
+        var g = groupOf(Q.kind); if (g < 0) return;
+        var q = st.q[Q.no];
+        if (q && q.graded) { stat[g].n++; if (q.pick === Q.answer) stat[g].ok++; }
+        else cand[g].push({ L: L, Q: Q });
+      });
+    });
+    var best = null;
+    Object.keys(stat).forEach(function (g) {
+      var x = stat[g];
+      if (x.n < 2 || !cand[g].length) return;
+      var r = x.ok / x.n;
+      if (best === null || r < best.r) best = { g: +g, r: r, n: x.n };
+    });
+    if (best === null) return null;
+    // 日付で決まる1問（同じ日は同じ）
+    var seed = 0, t = today + lv.key;
+    for (var i = 0; i < t.length; i++) seed = (seed * 31 + t.charCodeAt(i)) >>> 0;
+    var list = cand[best.g], pick = list[seed % list.length];
+    // 今日すでに解いたか（kokugo:v2:rec に今日の分を覚えておく）
+    var memo = {};
+    try { memo = JSON.parse(localStorage.getItem("kokugo:v2:rec")) || {}; } catch (e) { memo = {}; }
+    var mk = today + ":" + lv.key;
+    if (memo.k === mk && memo.lv === lv.key) {
+      var L2 = lessonOf(lv.key, memo.no), Q2 = L2 && L2.passage.questions.filter(function (q) { return q.no === memo.q; })[0];
+      if (L2 && Q2) { pick = { L: L2, Q: Q2 }; var s2 = load(L2).q[Q2.no]; solvedToday = !!(s2 && s2.graded); }
+    } else {
+      try { localStorage.setItem("kokugo:v2:rec", JSON.stringify({ k: mk, lv: lv.key, no: pick.L.no, q: pick.Q.no })); } catch (e) { /* 続ける */ }
+    }
+    return { L: pick.L, Q: pick.Q, doneToday: !!solvedToday,
+      why: KIND_GROUPS[best.g].name + "の設問が苦手・正答率" + Math.round(best.r * 100) + "%" };
   }
 
   // ------------------------------------------------------------ 長文の読み直しのお知らせ
