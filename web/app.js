@@ -3646,7 +3646,7 @@
     return '<div class="range-dl"><b>範囲を選んでダウンロード</b>' +
       '<label><select data-rf="from">' + opts + '</select></label>〜' +
       '<label><select data-rf="to">' + opts.replace('value="' + Math.min(lv.lessons.length, 5) + '"', 'value="' + Math.min(lv.lessons.length, 5) + '" selected') + '</select></label>' +
-      '<label><select data-rf="kind"><option value="student">生徒用</option><option value="full">解答つき</option></select></label>' +
+      '<label><select data-rf="kind"><option value="student">生徒用</option><option value="full">解答つき</option><option value="chobun">長文読解だけ</option></select></label>' +
       '<button class="btn small" data-act="range-dl" data-level="' + lv.key + '">ZIPでダウンロード</button>' +
       '<span class="muted small range-msg"></span></div>';
   }
@@ -3687,8 +3687,11 @@
     var done = 0, files = [];
     msg.textContent = "準備中… 0 / " + list.length;
     Promise.all(list.map(function (L) {
-      return fetch(L.pdf[kind]).then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(function (buf) {
-        files.push({ no: L.no, name: L.download[kind], data: new Uint8Array(buf) });
+      // 長文読解だけ：その回の長文の問題・解説のPDF（pdf/<レベル>/chobun/<長文番号>.pdf）
+      var url = kind === "chobun" ? "pdf/" + lv.key + "/chobun/" + L.passage.id + ".pdf" : L.pdf[kind];
+      var name = kind === "chobun" ? "長文読解_" + lv.name + "_" + L.passage.id + "_" + L.passage.kind + "_" + L.passage.title + ".pdf" : L.download[kind];
+      return fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(function (buf) {
+        files.push({ no: L.no, name: name.replace(/[\\/:*?"<>|]/g, ""), data: new Uint8Array(buf) });
         msg.textContent = "準備中… " + (++done) + " / " + list.length;
       });
     })).then(function () {
