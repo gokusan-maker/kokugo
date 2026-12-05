@@ -883,3 +883,15 @@ p { margin: 0 0 .8em; }
 .linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; text-align: left; }
 .sd-types { padding-left: 1.2em; }
 .sd-types li { margin-bottom: 6px; }
+
+/* この7日間の学習時間 */
+.wt-chart { margin: 10px 0 4px; }
+.wt-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
+.wt-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; height: 90px; margin-top: 6px; }
+.wt-col { display: flex; flex-direction: column; align-items: center; height: 100%; }
+.wt-bar { flex: 1 1 auto; width: 70%; display: flex; align-items: flex-end; background: var(--line); border-radius: 4px; overflow: hidden; }
+.wt-bar i { display: block; width: 100%; background: var(--accent); opacity: .75; }
+.wt-col.today .wt-bar i { opacity: 1; }
+.wt-v { font-size: 11px; color: var(--sub); height: 14px; }
+.wt-d { font-size: 11px; color: var(--sub); margin-top: 2px; }
+.wt-col.today .wt-d { color: var(--accent); font-weight: 700; }

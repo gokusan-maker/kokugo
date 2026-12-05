@@ -122,6 +122,23 @@
     render();
   });
 
+  // この7日間の学習時間（日ごとの小さな棒グラフ）
+  function weekTimeChart(times) {
+    var days = [], max = 0, total = 0, WD = ["日", "月", "火", "水", "木", "金", "土"];
+    for (var i = 6; i >= 0; i--) {
+      var d = new Date(); d.setDate(d.getDate() - i);
+      var sec = times[ymd(d)] || 0;
+      days.push({ d: d, sec: sec }); max = Math.max(max, sec); total += sec;
+    }
+    if (!total) return "";
+    return '<div class="wt-chart" aria-label="この7日間の学習時間"><div class="wt-head"><b>この7日間の学習時間</b><span class="small">合計 ' + minutesLabel(total) + '</span></div><div class="wt-bars">' +
+      days.map(function (x, i) {
+        var h = Math.round(x.sec / max * 100);
+        return '<div class="wt-col' + (i === 6 ? " today" : "") + '" title="' + (x.d.getMonth() + 1) + '/' + x.d.getDate() + '　' + minutesLabel(x.sec) + '">' +
+          '<span class="wt-v">' + (x.sec ? Math.round(x.sec / 60) : "") + '</span><span class="wt-bar"><i style="height:' + h + '%"></i></span><span class="wt-d">' + WD[x.d.getDay()] + '</span></div>';
+      }).join("") + '</div><p class="muted small">棒の上の数字は分。</p></div>';
+  }
+
   function renderCalendar() {
     var days = studyDays(), total = Object.keys(days).length, times = studyTimes();
     var today = new Date(), WD = ["日", "月", "火", "水", "木", "金", "土"];
@@ -136,7 +153,7 @@
       h += '<span class="cal-day' + (n ? " on" : "") + (n >= 3 ? " many" : "") + (isToday ? " today" : "") + '" title="' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）' + (n ? '　答え合わせ' + n + '回' : '') + (times[k] ? '　学習時間' + minutesLabel(times[k]) : '') + '">' +
         '<i>' + d.getDate() + '</i></span>';
     }
-    h += '</div><p class="muted small">答え合わせをした日に色がつきます（この端末の記録）。' +
+    h += '</div>' + weekTimeChart(times) + '<p class="muted small">答え合わせをした日に色がつきます（この端末の記録）。' +
       (days[ymd(today)] ? '今日も学習できました！' : '今日はまだ答え合わせをしていません。') + '</p></section>';
     return h;
   }
