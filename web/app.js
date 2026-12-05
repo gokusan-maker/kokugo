@@ -652,7 +652,45 @@
     } else {
       h += '<button class="btn primary" data-act="grade" data-kind="' + kind + '">答え合わせ</button>';
     }
-    return h + '</div>';
+    h += '</div>';
+    if (s.graded) h += renderWrongRetry(L, st, kind);
+    return h;
+  }
+
+  // ------------------------------------------------------------ まちがえた問題だけ、その場でもう一度（点数は変えない）
+
+  var wrongRetry = {};   // "<回のキー>|<kind>" → { on, ans: {}, graded }
+
+  function wrongItems(L, st, kind) {
+    var s = st[kind], out = [], i = -1;
+    L[kind].sections.forEach(function (sec) {
+      sec.items.forEach(function (it) { i++; if (!(s.over[i] || isRight(it, s.ans[i]))) out.push({ i: i, it: it, sec: sec }); });
+    });
+    return out;
+  }
+
+  function renderWrongRetry(L, st, kind) {
+    var list = wrongItems(L, st, kind);
+    if (!list.length) return "";
+    var k = key(L) + "|" + kind, W = wrongRetry[k];
+    if (!W || !W.on) return '<div class="btn-row wr-start"><button class="btn primary" data-act="wr-start" data-kind="' + kind + '">まちがえた' + list.length + '問だけ、もう一度</button>' +
+      '<span class="muted small">今の点数はそのまま。その場で確かめるための練習です。</span></div>';
+    var h = '<section class="panel wr-box"><h3>まちがえた問題だけ、もう一度（' + list.length + '問）</h3><div class="qlist">';
+    list.forEach(function (x, n) {
+      var a = W.ans[x.i] || "", ok = W.graded && isRight(x.it, a);
+      h += '<div class="qitem' + (W.graded ? (ok ? " ok" : " ng") : "") + '"><span class="no">' + (n + 1) + '</span><div class="text">' + segHTML(x.it.q) + '</div>' +
+        (x.it.mean ? '<div class="mean">意味：' + esc(x.it.mean) + '</div>' : '') +
+        '<div class="ans"><input type="text" autocomplete="off" aria-label="もう一度(' + (n + 1) + ')の答え" data-act="wr-ans" data-kind="' + kind + '" data-i="' + x.i + '" value="' + esc(a) + '"' + (W.graded ? " disabled" : "") + '>' +
+        (W.graded ? (ok ? '<span class="mark-ok">○</span>' : '<span class="mark-ng">×</span><span class="correct">' + esc(x.it.a) + '</span>') : '') + '</div></div>';
+    });
+    h += '</div><div class="score-line">';
+    if (!W.graded) h += '<button class="btn primary" data-act="wr-grade" data-kind="' + kind + '">答え合わせ</button>';
+    else {
+      var okN = list.filter(function (x) { return isRight(x.it, W.ans[x.i]); }).length;
+      h += '<span class="score-big">' + okN + ' / ' + list.length + '</span>' + (okN === list.length ? '<span>全部書けました！</span>' : '') +
+        '<button class="btn" data-act="wr-start" data-kind="' + kind + '">もう一度（まちがえた問題だけ）</button>';
+    }
+    return h + '</div></section>';
   }
 
   // ------------------------------------------------------------ 意味をかくすモード（語句テスト）
@@ -4212,6 +4250,24 @@
       var tm2 = timers();
       if (act === "timer-start") tm2[timerId(L, d.kind)] = { start: Date.now() }; else delete tm2[timerId(L, d.kind)];
       saveTimers(tm2); render();
+    } else if (act === "wr-start") {
+      var wk = key(L) + "|" + d.kind, prev = wrongRetry[wk];
+      // 2回目以降は、前回まちがえた問題の答えだけ消す
+      var keepAns = {};
+      if (prev && prev.graded) wrongItems(L, st, d.kind).forEach(function (x) { if (isRight(x.it, prev.ans[x.i])) keepAns[x.i] = prev.ans[x.i]; });
+      wrongRetry[wk] = { on: true, ans: keepAns, graded: false };
+      render();
+      var first = view.querySelector('.wr-box input:not([disabled])'); if (first) first.focus();
+    } else if (act === "wr-grade") {
+      var wg = wrongRetry[key(L) + "|" + d.kind];
+      if (wg) {
+        view.querySelectorAll('.wr-box [data-act="wr-ans"]').forEach(function (inp) { wg.ans[+inp.dataset.i] = inp.value; });
+        wg.graded = true;
+        var wl = wrongItems(L, st, d.kind), wok = wl.filter(function (x) { return isRight(x.it, wg.ans[x.i]); }).length;
+        markStudied();
+        logGrade({ lv: L.level, no: 0, k: "直し", ok: wok, n: wl.length });
+        render();
+      }
     } else if (act === "say") {
       sayWord(d.t);
     } else if (act === "own-open") {
@@ -4230,6 +4286,7 @@
       var inp = view.querySelector('[data-act="ans"][data-kind="goku"][data-i="' + d.i + '"]');
       if (inp) inp.focus();
     } else if (act === "retest") {
+      delete wrongRetry[key(L) + "|" + d.kind];
       if (d.kind === "goku") { try { localStorage.removeItem(hintKey(L)); } catch (err) { /* 続ける */ } }
       var tm3 = timers(); delete tm3[timerId(L, d.kind)]; saveTimers(tm3);
       st[d.kind] = { ans: [], graded: false, over: {} };

@@ -846,3 +846,7 @@ p { margin: 0 0 .8em; }
 .sg-row select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; font-size: 13px; }
 .sg-bar { flex: 1 1 80px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; max-width: 160px; }
 .sg-bar i { display: block; height: 100%; background: var(--accent); }
+
+/* まちがえた問題だけもう一度 */
+.wr-box { margin-top: 12px; border-color: var(--accent); }
+.wr-box h3 { margin-top: 0; }
