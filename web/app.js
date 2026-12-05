@@ -95,12 +95,39 @@
     return m >= 60 ? Math.floor(m / 60) + "時間" + (m % 60 ? m % 60 + "分" : "") : m + "分";
   }
 
+  // 連続日数の目標：kokugo:v2:streakgoal に { goal, done: [たっせいした目標] }
+  var STREAK_GOALS = [3, 7, 14, 30, 50, 100];
+  function streakGoal() { try { return JSON.parse(localStorage.getItem("kokugo:v2:streakgoal")) || null; } catch (e) { return null; } }
+  function streakGoalHTML(n) {
+    var g = streakGoal();
+    var sel = '<select data-act="streak-goal" aria-label="連続日数の目標"><option value="">目標を決める</option>' + STREAK_GOALS.map(function (x) {
+      return '<option value="' + x + '"' + (g && g.goal === x ? " selected" : "") + '>' + x + '日れんぞく</option>';
+    }).join("") + '</select>';
+    if (!g || !g.goal) return '<div class="sg-row">' + sel + '</div>';
+    var left = Math.max(0, g.goal - n), pct = Math.min(100, Math.round(n / g.goal * 100));
+    if (!left && (g.done || []).indexOf(g.goal) < 0) {
+      g.done = (g.done || []).concat([g.goal]);
+      try { localStorage.setItem("kokugo:v2:streakgoal", JSON.stringify(g)); } catch (e) { /* 続ける */ }
+      setTimeout(function () { toast("🎉 目標の " + g.goal + "日れんぞく をたっせいしました！ 次の目標を決めよう"); }, 400);
+    }
+    return '<div class="sg-row">' + sel + '<span class="sg-bar" aria-hidden="true"><i style="width:' + pct + '%"></i></span><span class="small">' +
+      (left ? 'あと <b>' + left + '</b> 日' : '🎉 たっせい！') + '</span></div>';
+  }
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || t.dataset.act !== "streak-goal") return;
+    var g = streakGoal() || { done: [] };
+    g.goal = +t.value || null;
+    try { localStorage.setItem("kokugo:v2:streakgoal", JSON.stringify(g)); } catch (err) { /* 続ける */ }
+    render();
+  });
+
   function renderCalendar() {
     var days = studyDays(), total = Object.keys(days).length, times = studyTimes();
     var today = new Date(), WD = ["日", "月", "火", "水", "木", "金", "土"];
     var h = '<section class="study-cal" aria-label="学習カレンダー"><div class="cal-head"><b>学習カレンダー</b>' +
       '<span>連続 <strong>' + streak(days) + '</strong> 日</span><span>これまで ' + total + ' 日</span>' +
-      (times[ymd(today)] ? '<span>今日 ' + minutesLabel(times[ymd(today)]) + '</span>' : '') + '</div><div class="cal-weeks">';
+      (times[ymd(today)] ? '<span>今日 ' + minutesLabel(times[ymd(today)]) + '</span>' : '') + '</div>' + streakGoalHTML(streak(days)) + '<div class="cal-weeks">';
     // 4週間分（今日がいちばん右下）
     var start = new Date(today); start.setDate(today.getDate() - 27);
     for (var i = 0; i < 28; i++) {

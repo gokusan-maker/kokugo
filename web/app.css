@@ -840,3 +840,9 @@ p { margin: 0 0 .8em; }
 .conj-btns .btn.right { box-shadow: 0 0 0 2px var(--ok); }
 .conj-btns .btn.wrong { box-shadow: 0 0 0 2px var(--ng); }
 .conj-ok { color: var(--ok); margin: 6px 0 0; } .conj-ng { color: var(--ng); margin: 6px 0 0; }
+
+/* 連続日数の目標 */
+.sg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: -4px 0 10px; }
+.sg-row select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; font-size: 13px; }
+.sg-bar { flex: 1 1 80px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; max-width: 160px; }
+.sg-bar i { display: block; height: 100%; background: var(--accent); }
