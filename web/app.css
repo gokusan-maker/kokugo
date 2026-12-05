@@ -875,3 +875,6 @@ p { margin: 0 0 .8em; }
   .bp-no { position: absolute; top: -1.6em; right: 0; writing-mode: horizontal-tb; font-size: 8pt; font-family: var(--gothic); }
   .bp-u { text-decoration: underline; text-underline-position: left; }
 }
+
+/* 例文づくり */
+.fc-ex { display: block; font-size: 13px; color: var(--sub); margin-top: 6px; font-family: var(--mincho); }

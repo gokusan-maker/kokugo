@@ -817,6 +817,21 @@
       : '<button class="btn small hint-btn" data-act="ghint" data-i="' + i + '" aria-label="(' + (i + 1) + ')のヒント（最初の1字）">ヒント</button>';
   }
 
+  // ことわざ・慣用句・故事成語の自分の例文。kokugo:v2:examples に { ことば全体: 例文 } で保存
+  function examples() { try { return JSON.parse(localStorage.getItem("kokugo:v2:examples")) || {}; } catch (e) { return {}; } }
+  function exampleHTML(phrase) {
+    if (!phrase) return "";
+    var ex = examples()[phrase] || "";
+    return '<label class="kmemo exmemo">✏️ 例文<input type="text" data-example="' + esc(phrase) + '" value="' + esc(ex) + '" maxlength="80" placeholder="「' + esc(phrase) + '」を使った文を作ろう"></label>';
+  }
+  view.addEventListener("input", function (e) {
+    var t = e.target;
+    if (!t.dataset || t.dataset.example === undefined) return;
+    var m = examples();
+    if (t.value.trim()) m[t.dataset.example] = t.value.trim(); else delete m[t.dataset.example];
+    try { localStorage.setItem("kokugo:v2:examples", JSON.stringify(m)); } catch (err) { /* 続ける */ }
+  });
+
   // まちがえた漢字の覚え方メモ（部首・形・まちがえたところなど）。kokugo:v2:kanjimemo に { 答えの語: メモ } で保存
   function kanjiMemos() { try { return JSON.parse(localStorage.getItem("kokugo:v2:kanjimemo")) || {}; } catch (e) { return {}; } }
   function kanjiMemoHTML(word) {
@@ -857,6 +872,7 @@
           }).join("") + '</div>'
         : '<input type="text" autocomplete="off" aria-label="(' + (i + 1) + ')の答え" data-act="ans" data-kind="' + kind + '" data-i="' + i + '" value="' + esc(s.ans[i] || "") + '"' + (s.graded ? " disabled" : "") + '>');
     if (kind === "goku" && !(sec && choiceMode() && !s.graded)) h += hintHTML(it, i, s);
+    if (kind === "goku" && s.graded && sec && /ことわざ|慣用句|故事/.test(sec.name)) h += exampleHTML(cardSpeech(sec.name, it));
     if (kind === "kanji" && s.graded && sec && ttsOK()) {
       // 読みの問題は答え（ひらがな）、書き取りは傍線部（カタカナ）を読み上げる
       var yomi = /読み/.test(sec.name) ? it.a : it.q.filter(function (g) { return g.u; }).map(function (g) { return g.t; }).join("");
@@ -3135,6 +3151,7 @@
         (c.it.mean ? '<span class="fc-mean">' + esc(c.it.mean) + '</span>' : '') +
         (cardState.flipped ? (rev ? '<span class="fc-q">' + segHTML(c.it.q) + '</span>' : '<span class="fc-a">' + esc(c.it.a) + '</span>')
           : '<span class="fc-hint">タップして' + (rev ? "問題" : "答え") + 'を見る</span>') +
+        (cardState.flipped && examples()[cardSpeech(d.name, c.it)] ? '<span class="fc-ex">あなたの例文：' + esc(examples()[cardSpeech(d.name, c.it)]) + '</span>' : '') +
         '<span class="fc-from">' + esc(noLabel(c.from)) + ((loadMiss(lv)[c.id] || 0) >= 2 ? '　<span class="fc-nigate">にがて（もう一度 ' + loadMiss(lv)[c.id] + '回）</span>' : '') + '</span></button>' +
         '<div class="btn-row card-btns">' +
         (cardState.flipped && ttsOK() && cardSpeech(d.name, c.it) ? '<button class="btn say-btn" data-act="card-say" data-t="' + esc(cardSpeech(d.name, c.it)) + '" aria-label="読みを聞く">🔊</button>' : '') +
