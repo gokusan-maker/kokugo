@@ -3696,10 +3696,33 @@
       }).join("") + '</tr>';
     });
     h += '</tbody></table></div></section>';
+    h += classProgress(lv, sums);
     h += classQuestionStats(lv);
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
       '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+  }
+
+  // 回ごとの取り組み状況（生徒×回のマス。全部すんだ＝濃い色、一部＝うすい色）
+  function classProgress(lv, sums) {
+    var unit = lv.unit || "回";
+    var h = '<section class="panel record"><h2>' + unit + 'ごとの取り組み状況</h2><p class="muted small"><span class="cp-key cp-full"></span>漢字・語句・長文がすべてすんだ　<span class="cp-key cp-part"></span>一部だけ　<span class="cp-key"></span>まだ。マスにふれると回と内容が出ます。</p><div class="table-wrap"><table class="cprog"><tbody>';
+    sums.forEach(function (x) {
+      var full = 0;
+      h += '<tr><th>' + esc(x.name) + '</th><td><div class="cp-row">';
+      lv.lessons.forEach(function (L, i) {
+        var c = x.s.cells[i], st = "", tip = "第" + L.no + unit;
+        if (c) {
+          var all = c.k !== null && c.g !== null && c.done >= L.passage.questions.length;
+          st = all ? " cp-full" : " cp-part";
+          if (all) full++;
+          tip += "：漢字" + (c.k === null ? "―" : c.k) + "・語句" + (c.g === null ? "―" : c.g) + "・長文" + (c.done ? c.ok + "/" + c.done : "―");
+        }
+        h += '<span class="cp-cell' + st + '" title="' + esc(tip) + '">' + (L.no % 5 === 0 ? L.no : "") + '</span>';
+      });
+      h += '</div></td><td class="cp-n">' + full + '/' + lv.lessons.length + '</td></tr>';
+    });
+    return h + '</tbody></table></div></section>';
   }
 
   // 設問ごとの正答率と、多く選ばれたまちがいの選択肢

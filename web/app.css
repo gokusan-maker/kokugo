@@ -850,3 +850,14 @@ p { margin: 0 0 .8em; }
 /* まちがえた問題だけもう一度 */
 .wr-box { margin-top: 12px; border-color: var(--accent); }
 .wr-box h3 { margin-top: 0; }
+
+/* 回ごとの取り組み状況（クラス） */
+.cprog { border-collapse: collapse; font-size: 13px; }
+.cprog th { text-align: left; white-space: nowrap; padding: 4px 8px 4px 0; font-weight: 500; }
+.cprog td { padding: 4px 0; }
+.cp-row { display: flex; flex-wrap: nowrap; gap: 2px; }
+.cp-cell, .cp-key { display: inline-block; width: 14px; height: 18px; border-radius: 3px; background: var(--line); font-size: 9px; line-height: 18px; text-align: center; color: var(--sub); flex: 0 0 auto; }
+.cp-key { vertical-align: -4px; margin: 0 2px 0 6px; }
+.cp-cell.cp-full, .cp-key.cp-full { background: var(--ok); color: #fff; }
+.cp-cell.cp-part, .cp-key.cp-part { background: color-mix(in srgb, var(--ok) 35%, var(--card)); }
+.cp-n { padding-left: 8px !important; white-space: nowrap; color: var(--sub); }
