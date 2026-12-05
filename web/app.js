@@ -929,6 +929,7 @@
   function renderRead(L) {
     return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' +
       renderTTS() + renderOndoku(L) + renderSpeed(L) +
+      '<div class="btn-row"><button class="btn small" data-act="bigprint">🖨 本文だけを大きな文字で印刷</button><span class="muted small">音読や書きこみ用（縦書き・行番号つき）</span></div>' + renderBigPrint(L) +
       '<p class="muted small">本文の行をタップすると、しおり（🔖）をはさめます。もう一度タップで外れます。<a href="#/bookmarks">しおりの一覧</a></p>' +
       renderPassage(L.passage, { bookmarks: lessonBookmarks(L).map(function (b) { return b.line; }),
         evidence: memoCheck === key(L) ? summaryKey(L).tags : [] }) + renderWordAdd(L) + renderMemo(L) +
@@ -999,6 +1000,25 @@
     });
     h += '</div>';
     if (log.length >= 6) h += '<p class="small">はじめの3回の平均 ' + first + '字/分 → 最近の3回の平均 ' + lastA + '字/分</p>';
+    return h + '</section>';
+  }
+
+  // ------------------------------------------------------------ 本文だけを大きな文字で印刷
+
+  function renderBigPrint(L) {
+    var P = L.passage, PER = 14, pages = Math.ceil(P.lines.length / PER);
+    var h = '<section class="bigprint" aria-hidden="true">';
+    for (var pg = 0; pg < pages; pg++) {
+      h += '<div class="bp-page"><div class="bp-head">' + esc(L.levelName + " " + noLabel(L)) + '　' + esc(P.kind) + '「' + esc(P.title) + '」（' + (pg + 1) + '/' + pages + '）　名前（　　　　　　）</div><div class="bp-body">';
+      P.lines.slice(pg * PER, pg * PER + PER).forEach(function (line, j) {
+        var no = pg * PER + j + 1;
+        h += '<div class="bp-line">' + (no % 5 === 0 ? '<span class="bp-no">' + no + '</span>' : '') + line.map(function (g) {
+          var u = g.tags.filter(function (t) { return t[0] === "u"; })[0];
+          return u ? '<span class="bp-u">' + esc(g.t) + '</span>' : esc(g.t);
+        }).join("") + '</div>';
+      });
+      h += '</div></div>';
+    }
     return h + '</section>';
   }
 
@@ -4237,6 +4257,12 @@
     if (el.dataset.act === "wa-add") {
       var ww = view.querySelector('[data-wa="w"]'), wm = view.querySelector('[data-wa="mean"]');
       if (addWord(L, ww.value, wm.value, +ww.dataset.line || null)) { wordSel = { w: "", line: null }; render(); }
+      return;
+    }
+    if (el.dataset.act === "bigprint") {
+      document.body.classList.add("printing-big");
+      window.print();
+      document.body.classList.remove("printing-big");
       return;
     }
     if (el.dataset.act === "memo-check") {

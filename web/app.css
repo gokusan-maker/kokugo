@@ -861,3 +861,17 @@ p { margin: 0 0 .8em; }
 .cp-cell.cp-full, .cp-key.cp-full { background: var(--ok); color: #fff; }
 .cp-cell.cp-part, .cp-key.cp-part { background: color-mix(in srgb, var(--ok) 35%, var(--card)); }
 .cp-n { padding-left: 8px !important; white-space: nowrap; color: var(--sub); }
+
+/* 本文だけを大きな文字で印刷 */
+.bigprint { display: none; }
+@media print {
+  body.printing-big main * { visibility: hidden; }
+  body.printing-big .bigprint, body.printing-big .bigprint * { visibility: visible; }
+  body.printing-big .bigprint { display: block; position: absolute; left: 0; top: 0; width: 100%; color: #000; }
+  .bp-head { font-size: 11pt; margin-bottom: 6pt; }
+  .bp-page { break-after: page; } .bp-page:last-child { break-after: auto; }
+  .bp-body { writing-mode: vertical-rl; font-family: var(--mincho); font-size: 17pt; line-height: 2.1; height: 230mm; margin-left: auto; padding-top: 4mm; }
+  .bp-line { position: relative; white-space: nowrap; }
+  .bp-no { position: absolute; top: -1.6em; right: 0; writing-mode: horizontal-tb; font-size: 8pt; font-family: var(--gothic); }
+  .bp-u { text-decoration: underline; text-underline-position: left; }
+}
