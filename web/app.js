@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -264,6 +264,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/evgame\/([a-z]+)/);
+    if (m) return { page: "evgame", level: m[1] };
     m = location.hash.match(/^#\/conj\/([a-z]+)\/(\d+)/);
     if (m) return { page: "conj", level: m[1], n: +m[2] };
     m = location.hash.match(/^#\/puzzle\/([a-z]+)\/(\d+)/);
@@ -314,6 +316,8 @@
       view.innerHTML = renderCards(levelOf(r.level), r.cat);
     } else if (r.page === "review") {
       view.innerHTML = renderReview(levelOf(r.level));
+    } else if (r.page === "evgame") {
+      view.innerHTML = renderEvGame(levelOf(r.level));
     } else if (r.page === "conj") {
       var CL = lessonOf(r.level, r.n);
       if (!CL) { location.hash = "#/"; return; }
@@ -341,7 +345,7 @@
       view.innerHTML = renderLesson(L, r.step);
       if (r.step === "read") markReread(L);
     }
-    if ((r.page === "drill" && !drillState.pick) || (r.page === "kinddrill" && !kdState.pick) || (r.page === "typedrill" && !tdState.graded && tdState.part === null && !tdState.type)) {
+    if ((r.page === "drill" && !drillState.pick) || (r.page === "kinddrill" && !kdState.pick) || (r.page === "evgame" && !evg.flash) || (r.page === "typedrill" && !tdState.graded && tdState.part === null && !tdState.type)) {
       // 傍線部が見えるところまで本文を横にスクロールする
       var dp = view.querySelector(".passage"), du = dp && dp.querySelector(".u.active");
       if (dp && du) dp.scrollLeft += du.getBoundingClientRect().left + du.offsetWidth / 2 - (dp.getBoundingClientRect().left + dp.clientWidth / 2);
@@ -377,6 +381,8 @@
       '<span>長文の×の選択肢を1つずつ見て、どこが×か・×の種類（A〜F）を当てる練習。苦手な種類が多めに出ます。</span></a>' +
       '<a class="teacher-banner cards-banner" href="#/kinddrill/' + lv.key + '"><b>設問の種類別ドリル（' + esc(lv.name) + '）</b>' +
       '<span>心情・理由・内容説明・筆者の考え・表現など、設問の種類を選んで、その種類の長文の設問だけを続けて解けます。</span></a>' +
+      '<a class="teacher-banner cards-banner" href="#/evgame/' + lv.key + '"><b>⏱ 根拠さがしタイムアタック</b>' +
+      '<span>正解の選択肢を見て、その根拠になっている本文の行をできるだけ早くタップ。5問の合計タイムをきそおう。</span></a>' +
       '<div class="how">' +
       '<div><b>アプリで学習</b>答えを入力するとその場で採点。長文は縦書きで、選択肢を区切って○×をつけます。</div>' +
       '<div><b>PDFで印刷</b>同じ回の授業プリントをダウンロード。生徒用と、解答つき（先生用）があります。</div>' +
@@ -2402,6 +2408,75 @@
     return true;
   }
 
+  // ------------------------------------------------------------ 根拠さがしタイムアタック
+
+  // 5問。正解の選択肢を見せ、根拠の行をタップするまでの時間をはかる（まちがえると5秒たす）。ベストは kokugo:v2:evgame に { レベル: 秒 }
+  var evg = { lv: null, items: null, pos: 0, start: 0, total: 0, miss: 0, done: false, flash: null };
+
+  function evgNew(lv) {
+    var all = [];
+    lv.lessons.forEach(function (L) { L.passage.questions.forEach(function (Q) { if (Q.evidence.length) all.push({ L: L, Q: Q }); }); });
+    evg = { lv: lv.key, items: shuffle(all).slice(0, 5), pos: 0, start: 0, total: 0, miss: 0, done: false, flash: null };
+  }
+  function evgBest(lv) { try { return (JSON.parse(localStorage.getItem("kokugo:v2:evgame")) || {})[lv.key] || null; } catch (e) { return null; } }
+
+  function renderEvGame(lv) {
+    if (evg.lv !== lv.key || !evg.items) evgNew(lv);
+    var best = evgBest(lv);
+    var h = '<section class="hero"><h1>⏱ 根拠さがしタイムアタック</h1><p class="muted">正解の選択肢の内容が書いてある本文の行（根拠）を、できるだけ早くタップしよう。まちがえると5秒プラス。5問の合計タイムをきそいます。' +
+      (best ? '<br>ベスト：<b>' + best + '秒</b>' : '') + '</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (evg.done) {
+      return h + '<section class="panel"><h2>タイム：' + evg.total.toFixed(1) + '秒</h2><p class="muted">まちがえたタップ ' + evg.miss + '回（+' + evg.miss * 5 + '秒）</p>' +
+        (best && evg.total <= best ? '<p class="msg ok">ベスト記録です！</p>' : '') +
+        '<div class="btn-row"><button class="btn primary" data-act="evg-again">もう一度（ちがう問題）</button></div></section>' + back;
+    }
+    if (!evg.start) {
+      return h + '<div class="btn-row"><button class="btn primary" data-act="evg-start">スタート</button></div>' + back;
+    }
+    var x = evg.items[evg.pos], L = x.L, Q = x.Q, P = L.passage, okc = Q.choices.filter(function (c) { return c.ok; })[0];
+    var excerpt = { kind: P.kind, title: P.title, lines: P.lines.slice(Q.window[0] - 1, Q.window[1]) };
+    h += '<p class="muted small drill-meta">' + (evg.pos + 1) + ' / ' + evg.items.length + '問　<span class="evg-time" data-start="' + evg.start + '">' + evg.total.toFixed(1) + '秒</span>' +
+      (evg.miss ? '　まちがい ' + evg.miss : '') + '</p>';
+    h += '<div class="panel ws evg-q"><p class="small">' + esc(noLabel(L)) + '　問' + Q.kanji + '（' + esc(Q.kind) + '）</p><p><b>正解：' + okc.kana + '</b>　' + esc(okc.parts.join("")) + '</p>' +
+      '<p class="muted small">この内容が書いてある行は？（傍線部' + CIRCLED[Q.no] + 'の前後10行）</p></div>';
+    h += renderPassage(excerpt, { offset: Q.window[0] - 1, active: Q.no, marks: evg.flash ? [evg.flash] : [], note: "根拠の行をタップ" });
+    return h + back;
+  }
+
+  function evgClick(el, rr) {
+    var lv = levelOf(rr.level), act = el.dataset.act;
+    if (act === "evg-start") { evg.start = Date.now(); evg.total = 0; render(); return true; }
+    if (act === "evg-again") { evgNew(lv); render(); return true; }
+    if (act === "line" && evg.start && !evg.done) {
+      var x = evg.items[evg.pos], no = +el.dataset.no;
+      if (evidenceLines(x.Q)[no]) {
+        evg.total = (Date.now() - evg.start) / 1000 + evg.miss * 5;
+        evg.pos++; evg.flash = null;
+        if (evg.pos >= evg.items.length) {
+          evg.done = true;
+          var b = {};
+          try { b = JSON.parse(localStorage.getItem("kokugo:v2:evgame")) || {}; } catch (e) { b = {}; }
+          var t = Math.round(evg.total * 10) / 10;
+          if (!b[lv.key] || t < b[lv.key]) { b[lv.key] = t; try { localStorage.setItem("kokugo:v2:evgame", JSON.stringify(b)); } catch (e) { /* 続ける */ } }
+          markStudied();
+        } else toast("○ 根拠の行です！");
+      } else {
+        evg.miss++; evg.flash = no;
+        toast("× その行ではありません（+5秒）");
+      }
+      render();
+      return true;
+    }
+    return act === "line";
+  }
+
+  setInterval(function () {
+    var el = view.querySelector(".evg-time");
+    if (!el || !evg.start || evg.done) return;
+    el.textContent = ((Date.now() - evg.start) / 1000 + evg.miss * 5).toFixed(1) + "秒";
+  }, 200);
+
   // ------------------------------------------------------------ 接続語さがし
 
   var CONJ = [
@@ -4229,6 +4304,7 @@
     if (el && rr.page === "profiles" && profileClick(el)) return;
     if (el && rr.page === "puzzle" && puzzleClick(el, rr)) return;
     if (el && rr.page === "conj" && conjClick(el, rr)) return;
+    if (el && rr.page === "evgame" && evgClick(el, rr)) return;
     if (el && rr.page === "usage" && usageClick(el)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
