@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -237,6 +237,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/conj\/([a-z]+)\/(\d+)/);
+    if (m) return { page: "conj", level: m[1], n: +m[2] };
     m = location.hash.match(/^#\/puzzle\/([a-z]+)\/(\d+)/);
     if (m) return { page: "puzzle", level: m[1], n: +m[2] };
     m = location.hash.match(/^#\/usage/);
@@ -285,6 +287,10 @@
       view.innerHTML = renderCards(levelOf(r.level), r.cat);
     } else if (r.page === "review") {
       view.innerHTML = renderReview(levelOf(r.level));
+    } else if (r.page === "conj") {
+      var CL = lessonOf(r.level, r.n);
+      if (!CL) { location.hash = "#/"; return; }
+      view.innerHTML = renderConj(CL);
     } else if (r.page === "puzzle") {
       var PL = lessonOf(r.level, r.n);
       if (!PL) { location.hash = "#/"; return; }
@@ -861,7 +867,8 @@
       '<p class="muted small">本文の行をタップすると、しおり（🔖）をはさめます。もう一度タップで外れます。<a href="#/bookmarks">しおりの一覧</a></p>' +
       renderPassage(L.passage, { bookmarks: lessonBookmarks(L).map(function (b) { return b.line; }),
         evidence: memoCheck === key(L) ? summaryKey(L).tags : [] }) + renderWordAdd(L) + renderMemo(L) +
-      '<p class="small"><a href="#/puzzle/' + L.level + '/' + L.no + '">🧩 段落の並べかえパズルに挑戦</a>（読んだあとに、話の流れを確かめよう）</p>';
+      '<p class="small"><a href="#/puzzle/' + L.level + '/' + L.no + '">🧩 段落の並べかえパズルに挑戦</a>（読んだあとに、話の流れを確かめよう）</p>' +
+      (findConj(L).length ? '<p class="small"><a href="#/conj/' + L.level + '/' + L.no + '">🔗 接続語さがし（' + findConj(L).length + 'か所）</a>（「しかし」「つまり」などの前後の関係を考えよう）</p>' : '');
   }
 
   // ------------------------------------------------------------ 長文の読む速さ
@@ -1908,7 +1915,8 @@
       '<div class="btn-row">' + (P.questions.some(function (Q) { return st.q[Q.no]; }) ? '<button class="btn" data-act="reset-chobun">長文をもう一度最初から解く</button>' : '') +
       '<button class="btn" data-act="reset-lesson">この回を最初からやり直す</button></div>' +
       '<p class="muted small">「長文をもう一度最初から解く」は、長文の答え・印・区切り・時間だけを消します（漢字・語句の結果やメモはそのまま）。</p>';
-    h += '<p class="small"><a href="#/puzzle/' + L.level + '/' + L.no + '">🧩 段落の並べかえパズル</a>' + (puzzleBest(L) ? '（ベスト：' + puzzleBest(L) + '）' : '') + '</p>';
+    h += '<p class="small"><a href="#/puzzle/' + L.level + '/' + L.no + '">🧩 段落の並べかえパズル</a>' + (puzzleBest(L) ? '（ベスト：' + puzzleBest(L) + '）' : '') +
+      (findConj(L).length ? '　<a href="#/conj/' + L.level + '/' + L.no + '">🔗 接続語さがし</a>' : '') + '</p>';
     if (levelOf(L.level).unit) h += renderFurikaeri(L);
     return h + renderTypeStats(levelOf(L.level), "×の種類の苦手分析（" + L.levelName + "・これまでの全回）");
   }
@@ -2289,6 +2297,90 @@
     } else if (act === "us-again") {
       usageState.items = null;
     }
+    render();
+    return true;
+  }
+
+  // ------------------------------------------------------------ 接続語さがし
+
+  var CONJ = [
+    { k: "逆接", d: "前とは反対・くいちがうことが、あとに続く", w: ["しかし", "だが", "けれども", "ところが", "それでも", "でも"] },
+    { k: "順接", d: "前のことが理由・原因で、あとがその結果", w: ["だから", "そのため", "それで", "したがって", "すると"] },
+    { k: "言いかえ・まとめ", d: "前のことを、まとめたり言いかえたりする", w: ["つまり", "すなわち", "要するに", "このように"] },
+    { k: "理由の説明", d: "あとに、前のことの理由が続く", w: ["なぜなら"] },
+    { k: "つけ加え", d: "前のことに、さらにつけ加える", w: ["また", "さらに", "そのうえ", "しかも"] },
+    { k: "例を挙げる", d: "前のことの例が、あとに続く", w: ["たとえば"] },
+    { k: "話題を変える", d: "話をかえる", w: ["ところで", "さて"] }
+  ];
+
+  // 文の頭が「接続語＋、」になっている所をさがす（最大8か所）
+  function findConj(L) {
+    var lines = L.passage.lines, sents = [], cur = { t: "", line: 1 };
+    lines.forEach(function (line, i) {
+      line.map(function (g) { return g.t; }).join("").split(/(?<=[。！？])/).forEach(function (piece) {
+        if (!cur.t) cur.line = i + 1;
+        cur.t += piece;
+        if (/[。！？]$/.test(piece)) { sents.push(cur); cur = { t: "", line: i + 2 }; }
+      });
+    });
+    if (cur.t) sents.push(cur);
+    var out = [];
+    sents.forEach(function (sn, j) {
+      var x = sn.t.replace(/^[　\s「」]+/, "");
+      CONJ.forEach(function (c, ci) {
+        c.w.forEach(function (w) {
+          if (out.length < 8 && x.indexOf(w + "、") === 0 && !out.some(function (o) { return o.j === j; })) {
+            out.push({ j: j, w: w, ci: ci, line: sn.line, prev: j ? sents[j - 1].t.replace(/^[　\s]+/, "") : "", text: x });
+          }
+        });
+      });
+    });
+    return out;
+  }
+
+  var conjState = { key: null, picks: {} };
+
+  function renderConj(L) {
+    var list = findConj(L), k = key(L);
+    if (conjState.key !== k) conjState = { key: k, picks: {} };
+    var h = '<section class="hero"><h1>🔗 接続語さがし</h1><p class="muted">' + esc(L.levelName + " " + noLabel(L) + "　" + L.passage.kind + "「" + L.passage.title + "」") +
+      '。文の頭にある接続語（つなぎの言葉）が、前の文とどんな関係でつないでいるかを選ぼう。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="' + path(L, "read") + '">← 長文を読む</a></div>';
+    if (!list.length) return h + '<p class="muted">この長文には、文の頭の接続語が見つかりませんでした。</p>' + back;
+    var done = 0, ok = 0;
+    list.forEach(function (x, i) {
+      var pk = conjState.picks[i];
+      if (pk !== undefined) { done++; if (pk === x.ci) ok++; }
+      h += '<div class="panel conj-item"><p class="muted small">' + x.line + '行目のあたり</p>' +
+        (x.prev ? '<p class="conj-prev">' + esc(x.prev.length > 60 ? "…" + x.prev.slice(-60) : x.prev) + '</p>' : '') +
+        '<p class="conj-text"><mark>' + esc(x.w) + '</mark>' + esc(x.text.slice(x.w.length, x.w.length + 50)) + (x.text.length > x.w.length + 50 ? "…" : "") + '</p>' +
+        '<div class="conj-btns">';
+      CONJ.forEach(function (c, ci) {
+        var cls = "btn small";
+        if (pk !== undefined) cls += ci === x.ci ? " right" : pk === ci ? " wrong" : "";
+        h += '<button class="' + cls + '" data-act="conj-pick" data-i="' + i + '" data-c="' + ci + '"' + (pk !== undefined ? " disabled" : "") + '>' + esc(c.k) + '</button>';
+      });
+      h += '</div>';
+      if (pk !== undefined) h += '<p class="small ' + (pk === x.ci ? "conj-ok" : "conj-ng") + '">' + (pk === x.ci ? "○ " : "× ") + '「' + esc(x.w) + '」は' + esc(CONJ[x.ci].k) + '：' + esc(CONJ[x.ci].d) + '</p>';
+      h += '</div>';
+    });
+    if (done === list.length) h += '<div class="msg ' + (ok === list.length ? "ok" : "hint") + '">' + list.length + 'か所のうち ' + ok + 'か所 正解。接続語に注目すると、筆者の言いたいこと（「しかし」のあと・「つまり」のあと）が見つけやすくなります。</div>' +
+      '<div class="btn-row"><button class="btn" data-act="conj-again">もう一度</button></div>';
+    return h + back;
+  }
+
+  function conjClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^conj-/.test(act)) return false;
+    if (act === "conj-pick" && conjState.picks[+el.dataset.i] === undefined) {
+      conjState.picks[+el.dataset.i] = +el.dataset.c;
+      var L = lessonOf(rr.level, rr.n), list = L ? findConj(L) : [];
+      if (L && Object.keys(conjState.picks).length === list.length) {
+        var ok = list.filter(function (x, i) { return conjState.picks[i] === x.ci; }).length;
+        markStudied();
+        logGrade({ lv: L.level, no: 0, k: "クイズ", ok: ok, n: list.length });
+      }
+    } else if (act === "conj-again") conjState.picks = {};
     render();
     return true;
   }
@@ -4011,6 +4103,7 @@
     if (el && rr.page === "write" && writeClick(el, rr)) return;
     if (el && rr.page === "profiles" && profileClick(el)) return;
     if (el && rr.page === "puzzle" && puzzleClick(el, rr)) return;
+    if (el && rr.page === "conj" && conjClick(el, rr)) return;
     if (el && rr.page === "usage" && usageClick(el)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);

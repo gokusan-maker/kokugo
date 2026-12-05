@@ -830,3 +830,13 @@ p { margin: 0 0 .8em; }
 
 /* 学習する人ごとの保存状況 */
 .backup-tbl tr.warn td { color: var(--ng); }
+
+/* 接続語さがし */
+.conj-item { margin-bottom: 10px; }
+.conj-prev { color: var(--sub); font-family: var(--mincho); margin: 0 0 4px; font-size: 14px; }
+.conj-text { font-family: var(--mincho); font-size: 16px; margin: 0 0 8px; }
+.conj-text mark { background: none; color: var(--accent); font-weight: 700; border-bottom: 2px solid var(--accent); }
+.conj-btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.conj-btns .btn.right { box-shadow: 0 0 0 2px var(--ok); }
+.conj-btns .btn.wrong { box-shadow: 0 0 0 2px var(--ng); }
+.conj-ok { color: var(--ok); margin: 6px 0 0; } .conj-ng { color: var(--ng); margin: 6px 0 0; }
