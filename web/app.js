@@ -3787,11 +3787,13 @@
       '<textarea class="rec-code" data-rc="class" rows="4" aria-label="記録の文字を貼りつける（1人1行）"></textarea>' +
       '<div class="btn-row"><button class="btn" data-act="class-code">貼りつけた記録を読みこむ</button></div></details>';
     if (!classFiles.length) return h + '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+    var detailF = classDetail && classFiles.filter(function (f) { return f.name === classDetail; })[0];
+    if (detailF) return h + renderStudentDetail(lv, detailF);
     var sums = classFiles.map(function (f) { return { name: f.name, s: studentSummary(lv, f.data) }; });
     h += '<section class="panel record"><h2>まとめ（' + sums.length + '人）</h2><div class="table-wrap"><table class="dl-table"><thead><tr>' +
       '<th>生徒（ファイル名）</th><th>取り組んだ' + (lv.unit || "回") + '</th><th>漢字</th><th>語句</th><th>長文</th><th>いちばん多い×</th></tr></thead><tbody>';
     sums.forEach(function (x) {
-      h += '<tr><td>' + esc(x.name) + '</td><td>' + x.s.n + '</td><td>' + pct(x.s.k) + '</td><td>' + pct(x.s.g) + '</td><td>' + pct(x.s.c) + '</td><td>' +
+      h += '<tr><td><button class="linkbtn" data-act="class-student" data-name="' + esc(x.name) + '">' + esc(x.name) + '</button></td><td>' + x.s.n + '</td><td>' + pct(x.s.k) + '</td><td>' + pct(x.s.g) + '</td><td>' + pct(x.s.c) + '</td><td>' +
         (x.s.worst !== "―" ? esc(x.s.worst.charAt(0) + " " + TYPE[x.s.worst.charAt(0)].name + x.s.worst.slice(1)) : "―") + '</td></tr>';
     });
     h += '</tbody></table></div></section>';
@@ -3813,6 +3815,39 @@
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
       '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+  }
+
+  // 生徒ごとの詳細（クラスの記録で名前をタップ）
+  var classDetail = null;
+
+  function renderStudentDetail(lv, f) {
+    var S = studentSummary(lv, f.data), unit = lv.unit || "回", fell = {}, days = {};
+    try { days = JSON.parse(f.data["kokugo:v2:days"] || "{}"); } catch (e) { days = {}; }
+    lv.lessons.forEach(function (L) {
+      var st = null;
+      try { st = JSON.parse(f.data[key(L)]); } catch (e) { st = null; }
+      if (!st || !st.q) return;
+      L.passage.questions.forEach(function (Q) {
+        var q = st.q[Q.no];
+        if (q && q.graded) Q.choices.forEach(function (c) { if (!c.ok && q.pick === c.kana) fell[c.type] = (fell[c.type] || 0) + 1; });
+      });
+    });
+    var dk = Object.keys(days).sort(), last = dk[dk.length - 1] || "";
+    var h = '<section class="panel record"><div class="btn-row"><button class="btn small" data-act="class-student" data-name="">← クラス全体へ</button></div>' +
+      '<h2>' + esc(f.name) + ' さんの記録（' + esc(lv.name) + '）</h2>' +
+      '<div class="scores"><div>取り組んだ' + unit + '<b>' + S.n + '</b>/ ' + lv.lessons.length + '</div><div>漢字<b>' + pct(S.k) + '</b></div><div>語句<b>' + pct(S.g) + '</b></div><div>長文<b>' + pct(S.c) + '</b></div>' +
+      '<div>学習した日<b>' + dk.length + '</b>日' + (last ? '<br><span class="small">最後：' + esc(last) + '</span>' : '') + '</div></div>';
+    var types = Object.keys(fell).sort(function (a, b) { return fell[b] - fell[a]; });
+    h += '<h3>選んでしまった×の種類</h3>' + (types.length ? '<ul class="sd-types">' + types.map(function (t) {
+      return '<li><b>' + t + ' ' + esc(TYPE[t].name) + '</b>　' + fell[t] + '回<br><span class="muted small">' + esc(TYPE[t].hint) + '</span></li>';
+    }).join("") + '</ul>' : '<p class="muted">長文でまちがえた選択肢はありません。</p>');
+    h += '<h3>' + unit + 'ごとの点数</h3><div class="table-wrap"><table class="dl-table"><thead><tr><th>' + unit + '</th><th>長文</th><th>漢字</th><th>語句</th><th>長文の正解</th></tr></thead><tbody>';
+    lv.lessons.forEach(function (L, i) {
+      var c = S.cells[i];
+      if (!c) return;
+      h += '<tr><td>第' + L.no + unit + '</td><td class="small">' + esc(L.passage.title) + '</td><td>' + (c.k === null ? "―" : c.k) + '</td><td>' + (c.g === null ? "―" : c.g) + '</td><td>' + (c.done ? c.ok + "/" + c.done : "―") + '</td></tr>';
+    });
+    return h + '</tbody></table></div><div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button></div></section>';
   }
 
   // 回ごとの取り組み状況（生徒×回のマス。全部すんだ＝濃い色、一部＝うすい色）
@@ -4236,7 +4271,8 @@
   view.addEventListener("click", function (e) {
     var el = e.target.closest("[data-act]");
     if (el && /^goal-/.test(el.dataset.act) && goalClick(el)) return;
-    if (el && el.dataset.act === "class-clear") { classFiles = []; render(); return; }
+    if (el && el.dataset.act === "class-clear") { classFiles = []; classDetail = null; render(); return; }
+    if (el && el.dataset.act === "class-student") { classDetail = el.dataset.name || null; render(); window.scrollTo(0, 0); return; }
     if (el && el.dataset.act === "lvsuggest-close") {
       try { localStorage.setItem("kokugo:v2:lvsuggest", ymd(new Date())); } catch (err) { /* 続ける */ }
       render(); return;

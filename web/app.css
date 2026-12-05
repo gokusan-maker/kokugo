@@ -878,3 +878,8 @@ p { margin: 0 0 .8em; }
 
 /* 例文づくり */
 .fc-ex { display: block; font-size: 13px; color: var(--sub); margin-top: 6px; font-family: var(--mincho); }
+
+/* クラスの記録：生徒ごとの詳細 */
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; text-align: left; }
+.sd-types { padding-left: 1.2em; }
+.sd-types li { margin-bottom: 6px; }
