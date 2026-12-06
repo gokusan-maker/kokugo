@@ -2069,6 +2069,36 @@
     return { fell: fell, missed: missed, nQ: nQ };
   }
 
+  // 漢字・語句テストの分野別の正答率（答え合わせした回から集計）
+  function renderGokuStats(lv) {
+    var stat = {}, order = [];
+    lv.lessons.forEach(function (L) {
+      var st = load(L);
+      ["kanji", "goku"].forEach(function (kind) {
+        var s = st[kind];
+        if (!s.graded) return;
+        var i = -1;
+        L[kind].sections.forEach(function (sec) {
+          if (!stat[sec.name]) { stat[sec.name] = { ok: 0, n: 0, kind: kind }; order.push(sec.name); }
+          sec.items.forEach(function (it) { i++; stat[sec.name].n++; if (s.over[i] || isRight(it, s.ans[i])) stat[sec.name].ok++; });
+        });
+      });
+    });
+    var h = '<section class="panel record goku-stats"><h2>漢字・語句の分野別の正答率（' + esc(lv.name) + '）</h2>';
+    if (!order.length) return h + '<p class="muted">漢字・語句テストの答え合わせをすると、分野ごとの正答率がここに出ます。</p></section>';
+    var worst = null;
+    h += '<div class="ts-rows">';
+    order.forEach(function (nm) {
+      var x = stat[nm], r = x.ok / x.n;
+      if (x.kind === "goku" && x.n >= 5 && (!worst || r < worst.r)) worst = { nm: nm, r: r };
+      h += '<div class="ts-row"><span class="ts-name">' + esc(nm) + '</span><span class="ts-bar"><i class="f" style="width:' + Math.round(r * 100) + '%;background:var(--ok)"></i></span>' +
+        '<span class="small">' + Math.round(r * 100) + '%（' + x.ok + '/' + x.n + '）</span></div>';
+    });
+    h += '</div>';
+    if (worst && worst.r < 0.8) h += '<p class="small">いちばん苦手な語句の分野は <b>' + esc(worst.nm) + '</b>（' + Math.round(worst.r * 100) + '%）。暗記カードのこの分野や「意味クイズ」でくり返そう。</p>';
+    return h + '</section>';
+  }
+
   function renderTypeStats(lv, title) {
     var S = typeStats(lv);
     var h = '<section class="panel type-stats"><h2>' + esc(title) + '</h2>';
@@ -2241,6 +2271,7 @@
       (curProfile().name ? esc(curProfile().name) + '　' : '') + '作成日 ' + ymd(new Date()) + '　国語演習</p></div>';
     h += renderTrend(lv);
     h += renderTypeStats(lv, "×の種類の苦手分析（この端末・" + lv.name + "）");
+    h += renderGokuStats(lv);
     h += '<div class="btn-row graph-print-btn"><button class="btn" data-act="graph-print">グラフを1枚に印刷する（保護者用）</button>' +
       '<span class="muted small">点数の推移と×の種類の分析を、A4・1枚にまとめて印刷します。</span></div>';
     h += '<a class="teacher-banner" href="#/class/' + lv.key + '"><b>クラスの記録をまとめて見る（先生用）</b>' +
