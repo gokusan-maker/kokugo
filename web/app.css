@@ -906,3 +906,8 @@ p { margin: 0 0 .8em; }
 .char-tbl th { text-align: left; color: var(--sub); font-weight: 500; padding: 4px; }
 .char-tbl td { padding: 3px; }
 .char-tbl input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; }
+
+/* 暗記カードのテストモード */
+.ct-card { cursor: default; }
+.ct-ng { padding-left: 1.2em; font-family: var(--mincho); }
+.ct-ng li { margin-bottom: 4px; }

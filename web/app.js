@@ -271,8 +271,8 @@
     if (m) return { page: "lesson", level: m[1], n: +m[2], step: m[3] };
     m = location.hash.match(/^#\/lesson\/(\d+)\/(\w+)/);   // レベル導入前のURL（基礎）
     if (m) return { page: "lesson", level: "kiso", n: +m[1], step: m[2] };
-    m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today|nigate))?/);
-    if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : /^\d+$/.test(m[2]) ? +m[2] : m[2] };
+    m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today|nigate))?(\/test)?/);
+    if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : /^\d+$/.test(m[2]) ? +m[2] : m[2], test: !!m[3] };
     m = location.hash.match(/^#\/words(?:\/(cards))?/);
     if (m) return { page: "words", level: lastLevel(), cards: !!m[1] };
     m = location.hash.match(/^#\/bookmarks/);
@@ -330,7 +330,7 @@
     } else if (r.page === "class") {
       view.innerHTML = renderClass(levelOf(r.level));
     } else if (r.page === "cards") {
-      view.innerHTML = renderCards(levelOf(r.level), r.cat);
+      view.innerHTML = renderCards(levelOf(r.level), r.cat, r.test);
     } else if (r.page === "review") {
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
@@ -3204,6 +3204,62 @@
 
   var cardState = { key: null, order: [], pos: 0, flipped: false };
 
+  // テストモード：10枚を続けて出し、答えを書いてから見て、自分で○×をつける。×はにがてカードの回数に入れる
+  var cardTest = { key: null, ids: null, pos: 0, show: false, res: [], ans: "" };
+
+  function renderCardTest(lv, d, catRaw, known) {
+    var k = lv.key + "/" + catRaw;
+    if (cardTest.key !== k || !cardTest.ids) {
+      var left = d.cards.filter(function (c) { return !known[c.id]; }), rest = d.cards.filter(function (c) { return known[c.id]; });
+      cardTest = { key: k, ids: shuffle(left).concat(shuffle(rest)).slice(0, 10).map(function (c) { return c.id; }), pos: 0, show: false, res: [], ans: "" };
+    }
+    var byId = {};
+    d.cards.forEach(function (c) { byId[c.id] = c; });
+    var back = '<div class="pager"><a class="btn" href="#/cards/' + lv.key + '/' + catRaw + '">← カードへもどる</a></div>';
+    var h = '<div class="deck-head"><b>' + esc(d.name) + '　テストモード</b><span>' + Math.min(cardTest.pos + 1, cardTest.ids.length) + ' / ' + cardTest.ids.length + '</span></div>';
+    if (!cardTest.ids.length) return h + '<p class="muted">カードがありません。</p>' + back;
+    if (cardTest.pos >= cardTest.ids.length) {
+      var ok = cardTest.res.filter(function (r) { return r.ok; }).length;
+      h += '<section class="panel"><h2>' + ok + ' / ' + cardTest.ids.length + '</h2>';
+      var ng = cardTest.res.filter(function (r) { return !r.ok; });
+      if (ng.length) h += '<p>×だったカード（にがてカードに入りやすくなります）</p><ul class="ct-ng">' + ng.map(function (r) {
+        var c = byId[r.id]; return '<li>' + segHTML(c.it.q) + '　→ <b>' + esc(c.it.a) + '</b>' + (r.ans ? '<span class="muted small">（あなた：' + esc(r.ans) + '）</span>' : '') + '</li>';
+      }).join("") + '</ul>';
+      else h += '<p class="msg ok">全部○です！</p>';
+      return h + '<div class="btn-row"><button class="btn primary" data-act="ct-again">もう一度（別の10枚）</button></div></section>' + back;
+    }
+    var c = byId[cardTest.ids[cardTest.pos]];
+    h += '<div class="flashcard ct-card"><span class="fc-q">' + segHTML(c.it.q) + '</span>' + (c.it.mean ? '<span class="fc-mean">' + esc(c.it.mean) + '</span>' : '') +
+      (cardTest.show ? '<span class="fc-a">' + esc(c.it.a) + '</span>' : '') + '<span class="fc-from">' + esc(noLabel(c.from)) + '</span></div>';
+    if (!cardTest.show) {
+      h += '<div class="wa-row"><input type="text" data-ct="ans" value="' + esc(cardTest.ans) + '" placeholder="答えを書こう" aria-label="答え"><button class="btn primary" data-act="ct-show">答えを見る</button></div>';
+    } else {
+      h += (cardTest.ans ? '<p class="small">あなたの答え：<b>' + esc(cardTest.ans) + '</b></p>' : '') +
+        '<div class="btn-row card-btns"><button class="btn" data-act="ct-mark" data-ok="0">× まちがえた</button><button class="btn primary" data-act="ct-mark" data-ok="1">○ 合っていた</button></div>';
+    }
+    return h + back;
+  }
+
+  function cardTestClick(el, lv) {
+    var act = el.dataset.act;
+    if (!/^ct-/.test(act)) return false;
+    if (act === "ct-show") { var inp = view.querySelector('[data-ct="ans"]'); cardTest.ans = inp ? inp.value.trim() : ""; cardTest.show = true; }
+    else if (act === "ct-mark") {
+      var id = cardTest.ids[cardTest.pos], ok = el.dataset.ok === "1";
+      cardTest.res.push({ id: id, ok: ok, ans: cardTest.ans });
+      if (!ok) { var ms = loadMiss(lv); ms[id] = (ms[id] || 0) + 1; saveMiss(lv, ms); }
+      cardTest.pos++; cardTest.show = false; cardTest.ans = "";
+      if (cardTest.pos >= cardTest.ids.length) {
+        var okN = cardTest.res.filter(function (r) { return r.ok; }).length;
+        markStudied();
+        logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: okN, n: cardTest.ids.length });
+      }
+    } else if (act === "ct-again") cardTest.ids = null;
+    render();
+    if (act !== "ct-show") { var f = view.querySelector('[data-ct="ans"]'); if (f) f.focus(); }
+    return true;
+  }
+
   // カードの読み上げる文：分野ごとに、答えを入れた形にする（敬語は読み上げない）
   function cardSpeech(deck, it) {
     var q = it.q.map(function (g) { return g.t; }).join(""), u = it.q.filter(function (g) { return g.u; }).map(function (g) { return g.t; }).join("");
@@ -3237,9 +3293,9 @@
     return { name: "今日の10枚", inst: "いろいろな分野から10枚。毎日入れかわります。", cards: pool.slice(0, 10) };
   }
 
-  function renderCards(lv, cat) {
+  function renderCards(lv, cat, testMode) {
     var decks = cardDecks(lv), known = loadKnown(lv);
-    var nigateMode = cat === "nigate";
+    var catRaw = cat, nigateMode = cat === "nigate";
     if (cat === "today") { decks = decks.concat([todayDeck(lv, decks, known)]); cat = decks.length - 1; }
     else if (nigateMode) { decks = decks.concat([nigateDeck(lv, decks, known)]); cat = decks.length - 1; }
     var h = '<section class="hero"><h1>暗記カード（' + esc(lv.name) + '）</h1>' +
@@ -3264,6 +3320,7 @@
       return h + '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
     }
     var d = decks[cat], key = lv.key + "/" + (nigateMode ? "nigate" : cat);
+    if (testMode) return h + renderCardTest(lv, d, catRaw, known);
     var left = d.cards.filter(function (c) { return !known[c.id]; });
     var opt = cardOpt();
     if (cardState.key !== key) {
@@ -3303,6 +3360,7 @@
         '<button class="btn primary" data-act="card-known" data-id="' + esc(c.id) + '">覚えた</button></div>' +
         '<p class="muted small">' + (cardState.pos + 1) + ' / ' + cardState.order.length + ' 枚目　' + esc(d.inst) + '</p>';
     }
+    h += '<div class="btn-row" style="margin-top:10px"><a class="btn" href="#/cards/' + lv.key + '/' + catRaw + '/test">📝 テストモード（10枚）</a><span class="muted small">答えを書いてから見て、自分で○×をつける</span></div>';
     var printCards = left.length ? left : d.cards;
     h += '<div class="btn-row" style="margin-top:10px"><button class="btn" data-act="cards-print">カードを印刷する（' + printCards.length + '枚）</button>' +
       '<span class="muted small">まだ覚えていないカード（全部覚えたときは全部）を、切って使えるカードにします。裏面は両面印刷（長辺とじ）用です。</span></div>';
@@ -3434,6 +3492,7 @@
 
   function cardsClick(el, r) {
     var lv = levelOf(r.level), act = el.dataset.act;
+    if (cardTestClick(el, lv)) return true;
     if (act === "cards-print") {
       document.body.classList.add("printing-cards");
       window.print();
