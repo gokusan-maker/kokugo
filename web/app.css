@@ -943,3 +943,7 @@ p { margin: 0 0 .8em; }
 .next-badge { margin: 4px 0 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .nb-bar { display: inline-block; width: 80px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
 .nb-bar i { display: block; height: 100%; background: var(--accent); }
+
+/* クラスのまとめの並べかえ */
+.sort-th { color: var(--sub); text-decoration: none; font-size: 13px; }
+.sort-th.on { color: var(--accent); font-weight: 700; }

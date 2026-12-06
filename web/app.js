@@ -4019,8 +4019,9 @@
     var detailF = classDetail && classFiles.filter(function (f) { return f.name === classDetail; })[0];
     if (detailF) return h + renderStudentDetail(lv, detailF);
     var sums = classFiles.map(function (f) { return { name: f.name, s: studentSummary(lv, f.data) }; });
+    sortSums(sums);
     h += '<section class="panel record"><h2>まとめ（' + sums.length + '人）</h2><div class="table-wrap"><table class="dl-table"><thead><tr>' +
-      '<th>生徒（ファイル名）</th><th>取り組んだ' + (lv.unit || "回") + '</th><th>漢字</th><th>語句</th><th>長文</th><th>いちばん多い×</th></tr></thead><tbody>';
+      sortTh("name", "生徒（ファイル名）") + sortTh("n", "取り組んだ" + (lv.unit || "回")) + sortTh("k", "漢字") + sortTh("g", "語句") + sortTh("c", "長文") + '<th>いちばん多い×</th></tr></thead><tbody>';
     sums.forEach(function (x) {
       h += '<tr><td><button class="linkbtn" data-act="class-student" data-name="' + esc(x.name) + '">' + esc(x.name) + '</button></td><td>' + x.s.n + '</td><td>' + pct(x.s.k) + '</td><td>' + pct(x.s.g) + '</td><td>' + pct(x.s.c) + '</td><td>' +
         (x.s.worst !== "―" ? esc(x.s.worst.charAt(0) + " " + TYPE[x.s.worst.charAt(0)].name + x.s.worst.slice(1)) : "―") + '</td></tr>';
@@ -4044,6 +4045,23 @@
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
       '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+  }
+
+  // クラスのまとめの並べかえ（見出しをタップ。同じ見出しをもう一度で逆順）
+  var classSort = { col: "name", desc: false };
+  function sortTh(col, label) {
+    var on = classSort.col === col;
+    return '<th><button class="linkbtn sort-th' + (on ? " on" : "") + '" data-act="class-sort" data-col="' + col + '" aria-label="' + esc(label) + 'で並べかえ">' + esc(label) + (on ? (classSort.desc ? " ▼" : " ▲") : "") + '</button></th>';
+  }
+  function sortSums(sums) {
+    var c = classSort.col, d = classSort.desc ? -1 : 1;
+    sums.sort(function (a, b) {
+      if (c === "name") return (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) * d;
+      var x = c === "n" ? a.s.n : a.s[c], y = c === "n" ? b.s.n : b.s[c];
+      if (x === null && y === null) return 0;
+      if (x === null) return 1; if (y === null) return -1;   // 記録なしは最後
+      return (x - y) * d;
+    });
   }
 
   // 生徒ごとの詳細（クラスの記録で名前をタップ）
@@ -4501,6 +4519,11 @@
     var el = e.target.closest("[data-act]");
     if (el && /^goal-/.test(el.dataset.act) && goalClick(el)) return;
     if (el && el.dataset.act === "class-clear") { classFiles = []; classDetail = null; render(); return; }
+    if (el && el.dataset.act === "class-sort") {
+      var sc = el.dataset.col;
+      classSort = classSort.col === sc ? { col: sc, desc: !classSort.desc } : { col: sc, desc: sc !== "name" };
+      render(); return;
+    }
     if (el && el.dataset.act === "class-student") { classDetail = el.dataset.name || null; render(); window.scrollTo(0, 0); return; }
     if (el && el.dataset.act === "lvsuggest-close") {
       try { localStorage.setItem("kokugo:v2:lvsuggest", ymd(new Date())); } catch (err) { /* 続ける */ }
