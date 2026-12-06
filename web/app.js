@@ -1785,6 +1785,36 @@
     return h + '<p class="muted small">この端末で答え合わせをした記録から集計しています（全レベル）。</p></section>';
   }
 
+  // ------------------------------------------------------------ 答えあわせシート（先生用・答えだけを1枚に）
+
+  var ansRange = { lv: null, from: 1, to: 5 };
+
+  function renderAnswerSheet(lv) {
+    if (ansRange.lv !== lv.key) ansRange = { lv: lv.key, from: 1, to: Math.min(5, lv.lessons.length) };
+    var u = lv.unit || "回", opts = function (sel) {
+      return lv.lessons.map(function (L) { return '<option value="' + L.no + '"' + (L.no === sel ? " selected" : "") + '>第' + L.no + u + '</option>'; }).join("");
+    };
+    var list = lv.lessons.filter(function (L) { return L.no >= ansRange.from && L.no <= ansRange.to; });
+    var h = '<section class="panel ans-sheet-box"><h2>答えあわせシート（先生用）</h2><p class="muted small">選んだ' + u + 'の漢字・語句・長文の答えだけを、表にまとめて印刷できます（丸つけ用）。</p>' +
+      '<div class="plan-form"><label><select data-ans="from">' + opts(ansRange.from) + '</select></label>〜<label><select data-ans="to">' + opts(ansRange.to) + '</select></label>' +
+      '<button class="btn" data-act="ans-print">印刷する（' + list.length + u + '分）</button></div><div class="ans-sheet">';
+    list.forEach(function (L) {
+      var num = function (items) { return items.map(function (it, i) { return '<span><i>' + (i + 1) + '</i>' + esc(it.a) + '</span>'; }).join(""); };
+      h += '<div class="as-lesson"><h3>' + esc(L.levelName) + '　第' + L.no + u + '　' + esc(L.passage.kind) + '「' + esc(L.passage.title) + '」</h3>' +
+        '<p><b>漢字</b>' + num(testItems(L.kanji)) + '</p><p><b>' + esc(goName(L)) + '</b>' + num(testItems(L.goku)) + '</p>' +
+        '<p><b>長文</b>' + L.passage.questions.map(function (Q) { return '<span><i>問' + Q.kanji + '</i>' + Q.answer + '</span>'; }).join("") + '</p></div>';
+    });
+    return h + '</div></section>';
+  }
+
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || !t.dataset.ans) return;
+    ansRange[t.dataset.ans] = +t.value;
+    if (ansRange.from > ansRange.to) { var x = ansRange.from; ansRange.from = ansRange.to; ansRange.to = x; }
+    render();
+  });
+
   // ------------------------------------------------------------ 配布用の学習計画表（先生用）
 
   // 設定は kokugo:planopt に { start, days: [曜日0-6], from, n } で保存（学習の記録ではないので記録の書き出しには入れない）
@@ -2206,6 +2236,7 @@
     h += renderMonthly();
     h += renderSpeedHistory(lv);
     h += renderPlanMaker(lv);
+    h += renderAnswerSheet(lv);
     h += '<div class="graph-print-head" aria-hidden="true"><h1>学習のようす（' + esc(lv.name) + '）</h1><p>' +
       (curProfile().name ? esc(curProfile().name) + '　' : '') + '作成日 ' + ymd(new Date()) + '　国語演習</p></div>';
     h += renderTrend(lv);
@@ -4444,6 +4475,12 @@
       document.body.classList.add("printing-graphs");
       window.print();
       document.body.classList.remove("printing-graphs");
+      return;
+    }
+    if (el && el.dataset.act === "ans-print") {
+      document.body.classList.add("printing-ans");
+      window.print();
+      document.body.classList.remove("printing-ans");
       return;
     }
     if (el && el.dataset.act === "plan-print") {

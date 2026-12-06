@@ -911,3 +911,19 @@ p { margin: 0 0 .8em; }
 .ct-card { cursor: default; }
 .ct-ng { padding-left: 1.2em; font-family: var(--mincho); }
 .ct-ng li { margin-bottom: 4px; }
+
+/* 答えあわせシート */
+.ans-sheet { max-height: 360px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin-top: 8px; background: var(--paper); }
+.as-lesson h3 { font-size: 14px; margin: 8px 0 4px; }
+.as-lesson p { margin: 0 0 4px; font-size: 13px; line-height: 1.8; }
+.as-lesson p b { display: inline-block; min-width: 3.2em; color: var(--accent); }
+.as-lesson span { display: inline-block; margin-right: 10px; font-family: var(--mincho); }
+.as-lesson span i { font-style: normal; font-size: 10px; color: var(--sub); margin-right: 2px; font-family: var(--gothic); }
+@media print {
+  body.printing-ans main > :not(.ans-sheet-box) { display: none !important; }
+  body.printing-ans .ans-sheet-box > :not(.ans-sheet) { display: none !important; }
+  body.printing-ans .ans-sheet-box { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-ans .ans-sheet { max-height: none; overflow: visible; border: 0; padding: 0; background: #fff; color: #000; }
+  body.printing-ans .as-lesson { break-inside: avoid; border-bottom: 1px solid #999; padding-bottom: 4pt; }
+  body.printing-ans .as-lesson p { font-size: 9.5pt; }
+}
