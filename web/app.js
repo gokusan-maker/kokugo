@@ -1468,7 +1468,23 @@
     if (t[k] && t[k].start && t[k].used == null) { t[k].used = (Date.now() - t[k].start) / 1000; saveQtimes(t); }
   }
 
-  function qtimeReset(L, no) { var t = qtimes(); delete t[key(L) + "|" + no]; saveQtimes(t); }
+  function qtimeReset(L, no) {
+    var t = qtimes(), k = key(L) + "|" + no;
+    // 解き直しのくらべ用に、前回の時間を kokugo:v2:qtimeprev に残す（いちばん新しい1回分）
+    if (t[k] && t[k].used != null) {
+      var pv = qtimePrevAll(); pv[k] = Math.round(t[k].used);
+      try { localStorage.setItem("kokugo:v2:qtimeprev", JSON.stringify(pv)); } catch (e) { /* 続ける */ }
+    }
+    delete t[k]; saveQtimes(t);
+  }
+  function qtimePrevAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:qtimeprev")) || {}; } catch (e) { return {}; } }
+  function qtimeCompare(L, no) {
+    var prev = qtimePrevAll()[key(L) + "|" + no], now = qtimeUsed(L, no);
+    if (prev == null || now == null) return "";
+    var diff = Math.round(prev - now);
+    return '<div class="msg ' + (diff > 0 ? "ok" : "hint") + ' qt-cmp">⏱ 解き直し：前回 ' + mmss(prev) + ' → 今回 ' + mmss(now) +
+      (diff > 0 ? '（' + diff + '秒速くなりました）' : diff < 0 ? '（' + (-diff) + '秒長くかかりました。根拠をていねいにさがせたなら大丈夫）' : '（同じ時間）') + '</div>';
+  }
 
   function qtimeUsed(L, no) { var x = qtimes()[key(L) + "|" + no]; return x && x.used != null ? x.used : null; }
 
@@ -1557,7 +1573,7 @@
         var okc = Q.choices.filter(function (c) { return c.ok; })[0];
         h += '<div class="msg hint own-cmp"><b>自分のことばとくらべよう</b><br>あなた：' + esc(own.t) + '<br>正解（' + okc.kana + '）：' + esc(okc.parts.join("")) + '</div>';
       }
-      h += renderExplanation(Q, qs);
+      h += qtimeCompare(L, no) + renderExplanation(Q, qs);
     }
     return h + '</div></div>';
   }
