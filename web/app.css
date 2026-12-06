@@ -927,3 +927,9 @@ p { margin: 0 0 .8em; }
   body.printing-ans .as-lesson { break-inside: avoid; border-bottom: 1px solid #999; padding-bottom: 4pt; }
   body.printing-ans .as-lesson p { font-size: 9.5pt; }
 }
+
+/* ホームのお知らせ */
+.home-notices { background: var(--card); border: 1px solid var(--accent); border-radius: 12px; padding: 8px 12px; margin: 0 0 14px; }
+.home-notices summary { cursor: pointer; font-weight: 600; }
+.home-notices[open] summary { margin-bottom: 8px; }
+.home-notices > :not(summary) { margin-bottom: 8px; }

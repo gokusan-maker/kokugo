@@ -387,11 +387,11 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      profileLine() + resumeBanner() + levelSuggest(lv) + renderLastWeek() + renderTodayMenu(lv) +
+      profileLine() + resumeBanner() + homeNotices(lv) + renderTodayMenu(lv) +
       (allBookmarks().length || allWords().length ? '<p class="small bm-home">' +
         (allBookmarks().length ? '<a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a>' : '') +
         (allBookmarks().length && allWords().length ? '　' : '') +
-        (allWords().length ? '<a href="#/words">📒 自分の単語帳（' + allWords().length + '語）</a>' : '') + '</p>' : '') + renderGoal() + renderCalendar() + renderBadges() + backupBanner() + reviewBanner(lv) +
+        (allWords().length ? '<a href="#/words">📒 自分の単語帳（' + allWords().length + '語）</a>' : '') + '</p>' : '') + renderGoal() + renderCalendar() + renderBadges() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
       '<a class="teacher-banner cards-banner" href="#/typedrill/' + lv.key + '"><b>×の種類ドリル（' + esc(lv.name) + '）</b>' +
@@ -3607,6 +3607,24 @@
       rows.map(function (r) { return '<li class="' + (r.done ? "done" : "") + '"><span class="tm-check" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span>' + r.html + '</span></li>'; }).join("") +
       '</ul></section>';
   }
+
+  // ------------------------------------------------------------ ホームのお知らせ（2つ以上あるときは1つにたたむ）
+
+  var noticesOpen = false;
+  function homeNotices(lv) {
+    var items = [
+      { t: "先週のふり返り", h: renderLastWeek() },
+      { t: "レベルのおすすめ", h: levelSuggest(lv) },
+      { t: "記録の保存", h: backupBanner() }
+    ].filter(function (x) { return x.h; });
+    if (!items.length) return "";
+    if (items.length === 1) return items[0].h;
+    return '<details class="home-notices"' + (noticesOpen ? " open" : "") + '><summary>🔔 お知らせ（' + items.length + '件）<span class="muted small">　' +
+      items.map(function (x) { return esc(x.t); }).join("・") + '</span></summary>' + items.map(function (x) { return x.h; }).join("") + '</details>';
+  }
+  document.addEventListener("toggle", function (e) {
+    if (e.target && e.target.classList && e.target.classList.contains("home-notices")) noticesOpen = e.target.open;
+  }, true);
 
   // ------------------------------------------------------------ レベルのおすすめ（基礎 ⇔ 発展）
 
