@@ -3859,7 +3859,7 @@
 
   function badgeList() {
     var days = studyDays(), nDays = Object.keys(days).length, best = longestStreak(days);
-    var fixed = 0, cards = 0, chobunFull = false, kanjiFull = false, winterDone = false;
+    var fixed = 0, cards = 0, chobunFull = false, kanjiFull = false, winterDone = false, winterMax = 0, cur = streak(days);
     D.levels.forEach(function (lv) {
       var R = loadReview(lv), K = loadKnown(lv);
       fixed += Object.keys(R.done || {}).length;
@@ -3873,17 +3873,18 @@
         if (st.kanji.graded && testScore(L, st, "kanji") === testItems(L.kanji).length) kanjiFull = true;
       });
       if (lv.unit && finished >= lv.lessons.length) winterDone = true;
+      if (lv.unit) winterMax = Math.max(winterMax, finished);
     });
     return [
-      { id: "first", icon: "🌱", name: "はじめの一歩", desc: "はじめて答え合わせをした", ok: nDays >= 1 },
-      { id: "streak3", icon: "🔥", name: "3日れんぞく", desc: "3日続けて学習した", ok: best >= 3 },
-      { id: "streak7", icon: "🏅", name: "7日れんぞく", desc: "7日続けて学習した", ok: best >= 7 },
-      { id: "days10", icon: "📅", name: "学習10日", desc: "学習した日が10日になった", ok: nDays >= 10 },
-      { id: "kanji", icon: "✏️", name: "漢字満点", desc: "漢字テストで満点をとった", ok: kanjiFull },
-      { id: "chobun", icon: "📖", name: "長文全問正解", desc: "1回分の長文を全問正解した", ok: chobunFull },
-      { id: "fix10", icon: "🔧", name: "克服10問", desc: "まちがい直しで10問を克服した", ok: fixed >= 10 },
-      { id: "cards100", icon: "🃏", name: "カード100枚", desc: "暗記カードを100枚覚えた", ok: cards >= 100 },
-      { id: "winter", icon: "⛄", name: "冬休み完走", desc: "冬休みコースの20日分の長文を全部解いた", ok: winterDone }
+      { id: "first", icon: "🌱", name: "はじめの一歩", desc: "はじめて答え合わせをした", ok: nDays >= 1, cur: nDays, goal: 1, unit: "日" },
+      { id: "streak3", icon: "🔥", name: "3日れんぞく", desc: "3日続けて学習した", ok: best >= 3, cur: cur, goal: 3, unit: "日" },
+      { id: "streak7", icon: "🏅", name: "7日れんぞく", desc: "7日続けて学習した", ok: best >= 7, cur: cur, goal: 7, unit: "日" },
+      { id: "days10", icon: "📅", name: "学習10日", desc: "学習した日が10日になった", ok: nDays >= 10, cur: nDays, goal: 10, unit: "日" },
+      { id: "kanji", icon: "✏️", name: "漢字満点", desc: "漢字テストで満点をとった", ok: kanjiFull, hint: "漢字テストで満点をとろう" },
+      { id: "chobun", icon: "📖", name: "長文全問正解", desc: "1回分の長文を全問正解した", ok: chobunFull, hint: "1回分の長文を全問正解しよう" },
+      { id: "fix10", icon: "🔧", name: "克服10問", desc: "まちがい直しで10問を克服した", ok: fixed >= 10, cur: fixed, goal: 10, unit: "問" },
+      { id: "cards100", icon: "🃏", name: "カード100枚", desc: "暗記カードを100枚覚えた", ok: cards >= 100, cur: cards, goal: 100, unit: "枚" },
+      { id: "winter", icon: "⛄", name: "冬休み完走", desc: "冬休みコースの20日分の長文を全部解いた", ok: winterDone, cur: winterMax, goal: 20, unit: "日分" }
     ];
   }
 
@@ -3939,8 +3940,12 @@
       try { localStorage.setItem("kokugo:v2:badgedates", JSON.stringify(bd)); } catch (e) { /* 保存できなくても続ける */ }
       setTimeout(function () { toast("新しいバッジ：" + fresh.map(function (b) { return b.icon + b.name; }).join("、")); }, 300);
     }
-    if (!got.length) return "";
-    return '<section class="badges-box" aria-label="ごほうびバッジ"><b>バッジ ' + got.length + ' / ' + list.length + '</b><div class="badge-row">' +
+    // 次の目標：まだもらっていないバッジのうち、いちばん近いもの（数で進み具合がわかるもの）
+    var next = list.filter(function (b) { return !b.ok && b.goal; }).sort(function (a, b) { return b.cur / b.goal - a.cur / a.goal; })[0];
+    var nextHTML = next ? '<p class="small next-badge">次のバッジ：' + next.icon + ' <b>' + esc(next.name) + '</b> まで、あと <b>' + (next.goal - next.cur) + next.unit + '</b>' +
+      '<span class="nb-bar" aria-hidden="true"><i style="width:' + Math.round(next.cur / next.goal * 100) + '%"></i></span></p>' : '';
+    if (!got.length) return nextHTML ? '<section class="badges-box" aria-label="ごほうびバッジ">' + nextHTML + '</section>' : "";
+    return '<section class="badges-box" aria-label="ごほうびバッジ"><b>バッジ ' + got.length + ' / ' + list.length + '</b>' + nextHTML + '<div class="badge-row">' +
       list.map(function (b) {
         return '<span class="bdg' + (b.ok ? " got" : "") + (fresh.indexOf(b) >= 0 ? " new" : "") + '" title="' + esc(b.name + "：" + b.desc + (b.ok ? "" : "（まだ）")) + '">' +
           '<i aria-hidden="true">' + (b.ok ? b.icon : "🔒") + '</i><small>' + esc(b.name) + '</small></span>';
