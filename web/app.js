@@ -1734,6 +1734,7 @@
     });
     h += '</div><p class="small">取り組んだ回：' + (names.length ? esc(names.join("、")) : "―") + '</p>';
     h += weeklyAdvice(lv, log, week, by, nDays);
+    h += homeTalk(log, week, by, nDays);
     return h + '<p class="muted small">この端末で答え合わせをした記録から集計しています（全レベル）。</p></section>';
   }
 
@@ -1885,6 +1886,26 @@
   });
 
   // 週間レポートの「今週のおすすめ」：先週とのくらべ・苦手な×の種類・学習日数から1〜3行
+  // 保護者向け：今週の結果に合わせた、家庭での声かけのヒント（最大3つ）
+  function homeTalk(log, week, by, nDays) {
+    var t = new Date(), f2 = new Date(t), t2 = new Date(t);
+    f2.setDate(t.getDate() - 13); t2.setDate(t.getDate() - 7);
+    var prev = log.filter(function (x) { return x.d >= ymd(f2) && x.d <= ymd(t2); });
+    function rate(list, k) { var ok = 0, n = 0; list.forEach(function (x) { if (x.k === k) { ok += x.ok; n += x.n; } }); return n ? ok / n : null; }
+    var tips = [], st = streak(studyDays());
+    if (nDays >= 5) tips.push("「今週は" + nDays + "日も続けたね」と、続けたこと自体をほめましょう。点数より、取り組んだ回数を認める言葉が次につながります。");
+    else if (nDays >= 1) tips.push("「" + nDays + "日やったね。あと1日ふやせそう？」と、小さな目標をいっしょに決めてみましょう。");
+    else tips.push("「今日は長文を1問だけやってみよう」など、5分で終わる小さな一歩を声かけしてみましょう。");
+    var cNow = rate(week, "長文"), cPrev = rate(prev, "長文");
+    if (cNow !== null && cPrev !== null && cNow - cPrev >= 0.1) tips.push("長文の正答率が上がっています。「どこに答えの根拠があったの？」と聞くと、説明しながら考え方がかたまります。");
+    else if (cNow !== null && cNow < 0.5) tips.push("長文でまちがいが多い週です。答えを教えるより、「×の選択肢はどこがちがった？」といっしょに解説を読むのがおすすめです。");
+    var kNow = rate(week, "漢字");
+    if (kNow !== null && kNow >= 0.9) tips.push("漢字の正答率が" + Math.round(kNow * 100) + "%でした。「よく覚えているね」とすぐにほめ、まちがえた字だけ一緒に確かめましょう。");
+    else if (kNow !== null && kNow < 0.6) tips.push("漢字は短い時間で何度もくり返すのが効果的です。「寝る前に暗記カードを5枚だけ」など、習慣にしやすい声かけを。");
+    if (st >= 3 && tips.length < 3) tips.push("いま" + st + "日れんぞくで学習中です。「れんぞく記録、すごいね」と、カレンダーをいっしょに見るのもはげみになります。");
+    return '<div class="home-talk"><b>おうちでの声かけ</b><ul>' + tips.slice(0, 3).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ul></div>';
+  }
+
   function weeklyAdvice(lv, log, week, by, nDays) {
     var t = new Date(), f2 = new Date(t), t2 = new Date(t);
     f2.setDate(t.getDate() - 13); t2.setDate(t.getDate() - 7);
