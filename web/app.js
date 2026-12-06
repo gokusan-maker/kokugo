@@ -971,7 +971,7 @@
       '<div class="btn-row"><button class="btn small" data-act="bigprint">🖨 本文だけを大きな文字で印刷</button><span class="muted small">音読や書きこみ用（縦書き・行番号つき）</span></div>' + renderBigPrint(L) +
       '<p class="muted small">本文の行をタップすると、しおり（🔖）をはさめます。もう一度タップで外れます。<a href="#/bookmarks">しおりの一覧</a></p>' +
       renderPassage(L.passage, { bookmarks: lessonBookmarks(L).map(function (b) { return b.line; }),
-        evidence: memoCheck === key(L) ? summaryKey(L).tags : [] }) + renderWordAdd(L) + renderMemo(L) +
+        evidence: memoCheck === key(L) ? summaryKey(L).tags : [] }) + renderWordAdd(L) + renderMemo(L) + renderCharMemo(L) +
       '<p class="small"><a href="#/puzzle/' + L.level + '/' + L.no + '">🧩 段落の並べかえパズルに挑戦</a>（読んだあとに、話の流れを確かめよう）</p>' +
       (findConj(L).length ? '<p class="small"><a href="#/conj/' + L.level + '/' + L.no + '">🔗 接続語さがし（' + findConj(L).length + 'か所）</a>（「しかし」「つまり」などの前後の関係を考えよう）</p>' : '');
   }
@@ -1230,6 +1230,37 @@
       '</ol><p><b>全体の要約</b><br>' + esc(M.all || "").replace(/\n/g, "<br>") + '</p></section></details>';
     return h;
   }
+
+  // ------------------------------------------------------------ 登場人物メモ（物語文）
+
+  // kokugo:v2:chars:<回> に [{ n: 名前, r: 関係, a: はじめの気持ち, b: 終わりの気持ち }]
+  function charKey(L) { return "kokugo:v2:chars:" + key(L).replace(/^kokugo:v2:/, ""); }
+  function loadChars(L) { try { return JSON.parse(localStorage.getItem(charKey(L))) || []; } catch (e) { return []; } }
+  function saveChars(L, c) { try { localStorage.setItem(charKey(L), JSON.stringify(c)); } catch (e) { /* 続ける */ } }
+
+  function renderCharMemo(L) {
+    if (!/物語/.test(L.passage.kind)) return "";
+    var rows = loadChars(L);
+    if (!rows.length) rows = [{ n: "", r: "主人公", a: "", b: "" }];
+    var h = '<details class="panel char-memo"' + (loadChars(L).length ? " open" : "") + '><summary><b>登場人物メモ</b><span class="muted small">　人物ごとに、関係と気持ちの変化をまとめよう</span></summary>' +
+      '<div class="table-wrap"><table class="char-tbl"><thead><tr><th>名前</th><th>主人公との関係</th><th>はじめの気持ち</th><th>終わりの気持ち</th></tr></thead><tbody>';
+    rows.forEach(function (x, i) {
+      h += '<tr>' + ["n", "r", "a", "b"].map(function (f) {
+        return '<td><input type="text" data-char="' + i + '" data-f="' + f + '" value="' + esc(x[f] || "") + '" maxlength="40" aria-label="' + (i + 1) + '人目の' + { n: "名前", r: "関係", a: "はじめの気持ち", b: "終わりの気持ち" }[f] + '"></td>';
+      }).join("") + '</tr>';
+    });
+    return h + '</tbody></table></div><div class="btn-row"><button class="btn small" data-act="char-add">＋ 人物を追加</button>' +
+      '<span class="muted small">気持ちが変わったきっかけ（できごと・言葉）にも注目しよう。心情の設問のヒントになります。</span></div></details>';
+  }
+
+  view.addEventListener("input", function (e) {
+    var t = e.target, L = current();
+    if (!L || !t.dataset || t.dataset.char === undefined) return;
+    var rows = loadChars(L), i = +t.dataset.char;
+    while (rows.length <= i) rows.push({ n: "", r: rows.length ? "" : "主人公", a: "", b: "" });
+    rows[i][t.dataset.f] = t.value;
+    saveChars(L, rows);
+  });
 
   // ------------------------------------------------------------ 要約チェック
 
@@ -4430,6 +4461,14 @@
       document.body.classList.add("printing-big");
       window.print();
       document.body.classList.remove("printing-big");
+      return;
+    }
+    if (el.dataset.act === "char-add") {
+      var crows = loadChars(L);
+      if (!crows.length) crows.push({ n: "", r: "主人公", a: "", b: "" });
+      crows.push({ n: "", r: "", a: "", b: "" });
+      saveChars(L, crows); render();
+      var ni = view.querySelector('[data-char="' + (crows.length - 1) + '"][data-f="n"]'); if (ni) ni.focus();
       return;
     }
     if (el.dataset.act === "memo-check") {
