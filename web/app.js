@@ -1797,6 +1797,84 @@
     return h + '<p class="muted small">この端末で答え合わせをした記録から集計しています（全レベル）。</p></section>';
   }
 
+
+  // ------------------------------------------------------------ 保護者向け：今週の1問
+
+  // 家で話し合える長文の設問を、週ごとに1つ選ぶ。お子さんがまちがえた設問 → 解いた設問 → まだの回の設問 の順に候補にする。
+  // 選び方は週の番号で決まるので、同じ週なら同じ問題（「別の問題にする」で画面の中だけ切りかえ）。保存するものはない。
+  var weekQShift = 0;
+  var WQ_TALK = {
+    "心情": "このとき、どんな気持ちだったと思う？ それは本文のどの言葉からわかる？",
+    "心情の変化": "はじめと終わりで、気持ちはどう変わった？ 変わったきっかけは何？",
+    "場面の様子": "どんな場面か、目に見えるように説明してみて。",
+    "理由": "なぜそうなったの？ 理由が書いてある文はどれ？",
+    "内容説明": "傍線部を、自分の言葉で言うとどういうこと？",
+    "指示語": "「それ」「この」は、何を指している？",
+    "筆者の考え": "筆者がいちばん言いたいことは何？ あなたは賛成？ 反対？",
+    "表現": "この書き方で、どんな感じが伝わってくる？",
+    "表現の効果": "この書き方で、どんな感じが伝わってくる？"
+  };
+  function weekNo(d) { var t = new Date(d.getFullYear(), d.getMonth(), d.getDate()); return Math.floor((t - new Date(2026, 0, 5)) / 6048e5); }
+  function weekQPick(lv) {
+    var wrong = [], done = [], rest = [];
+    lv.lessons.forEach(function (L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) {
+        var q = st.q[Q.no], it = { L: L, Q: Q, q: q };
+        if (q && q.graded) (q.pick === Q.answer ? done : wrong).push(it); else rest.push(it);
+      });
+    });
+    var pool = wrong.length ? wrong : done.length ? done : rest.slice(0, 12);
+    if (!pool.length) return null;
+    var n = ((weekNo(new Date()) + weekQShift) % pool.length + pool.length) % pool.length;
+    var x = pool[n]; x.from = wrong.length ? "wrong" : done.length ? "done" : "rest";
+    return x;
+  }
+  function renderWeekQ(lv) {
+    var x = weekQPick(lv);
+    if (!x) return "";
+    var L = x.L, Q = x.Q, P = L.passage, okc = Q.choices.filter(function (c) { return c.ok; })[0], u = lv.unit || "回";
+    // 前後10行を横書きに。段落の頭で改行し、文のとちゅうで始まる・終わる部分はけずる
+    var segs = [];
+    P.lines.slice(Q.window[0] - 1, Q.window[1]).forEach(function (line, i) {
+      line.forEach(function (g, j) { segs.push({ t: g.t, u: g.tags.indexOf("u" + Q.no) >= 0, br: i > 0 && j === 0 && /^　/.test(g.t) }); });
+    });
+    if (Q.window[0] > 1 && segs.length && !segs[0].br && !/^　/.test(segs[0].t)) {
+      while (segs.length && !segs[0].u) {
+        var m = segs[0].t.search(/[。」]/);
+        if (m >= 0) { segs[0].t = segs[0].t.slice(m + 1); if (!segs[0].t) segs.shift(); break; }
+        segs.shift();
+      }
+    }
+    if (Q.window[1] < P.lines.length) {
+      while (segs.length && !segs[segs.length - 1].u) {
+        var g2 = segs[segs.length - 1], k2 = Math.max(g2.t.lastIndexOf("。"), g2.t.lastIndexOf("」"));
+        if (k2 >= 0) { g2.t = g2.t.slice(0, k2 + 1); break; }
+        segs.pop();
+      }
+    }
+    var lines = segs.map(function (g) { var t = esc(g.t); return (g.br ? "<br>" : "") + (g.u ? '<u>' + t + '</u>' : t); }).join("") + (Q.window[1] < P.lines.length ? "……" : "");
+    if (Q.window[0] > 1) lines = "……" + lines;
+    var h = '<section class="panel wq-box"><h2>今週の1問（保護者の方へ）</h2>' +
+      '<p class="muted small">お子さんと一緒に読んで、答えとその理由を話し合ってみてください。' +
+      (x.from === "wrong" ? 'お子さんが<b>まちがえた設問</b>から選んでいます。' : x.from === "done" ? 'お子さんが解いた設問から選んでいます。' : 'まだ解いていない' + u + 'から選んでいます。') +
+      '印刷すると、下半分（答えと話し合いのヒント）は切りはなせる形になります。</p>' +
+      '<div class="btn-row"><button class="btn" data-act="wq-print">印刷する</button><button class="btn" data-act="wq-next">別の問題にする</button></div>' +
+      '<div class="wq-sheet"><h3>今週の1問　' + esc(lv.name + "・" + noLabel(L)) + '　' + esc(P.kind + "「" + P.title + "」") + '</h3>' +
+      '<p class="wq-text">' + lines + '</p>' +
+      '<p class="wq-prompt"><b>問</b>　' + esc(Q.prompt) + '</p><ol class="wq-choices">' +
+      Q.choices.map(function (c) { return '<li><b>' + c.kana + '</b>　' + esc(c.parts.join("")) + '</li>'; }).join("") + '</ol>' +
+      '<div class="wq-cut">✂ ― ― ― ここから下は保護者用 ― ― ―</div><div class="wq-ans">' +
+      '<p><b>答え　' + okc.kana + '</b>' + (x.q && x.q.graded ? '　<span class="muted">（お子さんの答え：' + esc(x.q.pick || "―") + (x.q.pick === Q.answer ? '　○' : '　×') + '）</span>' : '') + '</p>' +
+      (okc.why ? '<p class="small">根拠（行の番号は本文全体の行）：' + esc(okc.why) + '</p>' : '') +
+      '<p class="small"><b>ポイント</b>　' + esc(Q.point) + '</p>' +
+      '<p class="small"><b>話し合いのヒント</b></p><ul class="small">' +
+      '<li>' + esc(WQ_TALK[Q.kind] || "答えの理由を、本文の言葉を使って説明してみて。") + '</li>' +
+      '<li>選ばなかった選択肢は、どこがちがう？ 1つ選んで説明してみて。</li>' +
+      '<li>答えを言う前に「本文のどこに書いてある？」と聞いて、指でさしてもらいましょう。</li></ul></div></div></section>';
+    return h;
+  }
+
   // ------------------------------------------------------------ 答えあわせシート（先生用・答えだけを1枚に）
 
   var ansRange = { lv: null, from: 1, to: 5 };
@@ -2279,6 +2357,7 @@
     h += renderSpeedHistory(lv);
     h += renderPlanMaker(lv);
     h += renderAnswerSheet(lv);
+    h += renderWeekQ(lv);
     h += '<div class="graph-print-head" aria-hidden="true"><h1>学習のようす（' + esc(lv.name) + '）</h1><p>' +
       (curProfile().name ? esc(curProfile().name) + '　' : '') + '作成日 ' + ymd(new Date()) + '　国語演習</p></div>';
     h += renderTrend(lv);
@@ -4806,6 +4885,13 @@
       document.body.classList.add("printing-graphs");
       window.print();
       document.body.classList.remove("printing-graphs");
+      return;
+    }
+    if (el && el.dataset.act === "wq-next") { weekQShift++; render(); return; }
+    if (el && el.dataset.act === "wq-print") {
+      document.body.classList.add("printing-wq");
+      window.print();
+      document.body.classList.remove("printing-wq");
       return;
     }
     if (el && el.dataset.act === "ans-print") {

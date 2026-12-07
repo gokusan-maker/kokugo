@@ -968,3 +968,21 @@ p { margin: 0 0 .8em; }
 .rs-item.right .rs-tag, .rs-item.miss .rs-tag { color: var(--ok); }
 .rs-item.wrong .rs-tag { color: var(--ng); }
 .rs-kw { color: var(--accent); text-decoration: underline; }
+/* 今週の1問 */
+.wq-sheet { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; background: var(--card); word-break: break-all; }
+.wq-sheet h3 { font-size: 15px; margin: 0 0 8px; }
+.wq-text { line-height: 1.9; font-size: 15px; }
+.wq-text u { text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.wq-choices { list-style: none; padding: 0; }
+.wq-choices li { margin: 4px 0; line-height: 1.7; }
+.wq-cut { text-align: center; color: var(--sub); font-size: 13px; margin: 14px 0 8px; border-top: 1px dashed var(--sub); padding-top: 6px; }
+@media print {
+  body.printing-wq main > :not(.wq-box) { display: none !important; }
+  body.printing-wq .wq-box > :not(.wq-sheet) { display: none !important; }
+  body.printing-wq .wq-box { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-wq .wq-sheet { border: 0; padding: 0; background: #fff; color: #000; }
+  body.printing-wq .wq-text { font-size: 10pt; line-height: 1.7; }
+  body.printing-wq .wq-sheet p, body.printing-wq .wq-sheet li { font-size: 10pt; line-height: 1.6; margin: 3pt 0; }
+  body.printing-wq .wq-sheet ul { margin: 2pt 0; }
+  body.printing-wq .wq-cut { margin: 18pt 0 10pt; }
+}
