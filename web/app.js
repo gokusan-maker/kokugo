@@ -322,6 +322,7 @@
     var keep = same ? { x: pas ? pas.scrollLeft : null, y: window.scrollY } : null;
     if (!same) document.getElementById("toast").classList.remove("show");
     lastHash = location.hash;
+    if (!same) pmTouch(r);
 
     if (r.page === "home") {
       view.innerHTML = renderHome(levelOf(r.level));
@@ -395,6 +396,42 @@
 
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
+  // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
+  var PM_PAGES = ["typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
+  function pmTouch(r) {
+    if (PM_PAGES.indexOf(r.page) < 0) return;
+    var a = pmLast(), t = ymd(new Date());
+    if (a[r.page] === t) return;
+    a[r.page] = t;
+    try { localStorage.setItem("kokugo:v2:pmlast", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+  }
+  function pmDate(d) { var t = ymd(new Date()); if (d === t) return "今日"; var m = d.split("-"); return +m[1] + "/" + +m[2]; }
+  function pmGet(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+  // それぞれの練習の記録を、短い文字に（記録がなければ空）
+  function pmStat(lv, page) {
+    var pre = lv.key === "kiso" ? "kokugo:v2:lesson:" : "kokugo:v2:" + lv.key + ":";
+    function sumStats(d) { var ok = 0, n = 0; if (d && d.stats) Object.keys(d.stats).forEach(function (k) { ok += d.stats[k].ok || 0; n += d.stats[k].n || 0; }); return n ? "正答率 " + Math.round(ok / n * 100) + "%" : ""; }
+    if (page === "typedrill") return sumStats(loadTD(lv));
+    if (page === "kinddrill") return sumStats(loadKD(lv));
+    if (page === "evgame") { var b = evgBest(lv); return b ? "ベスト " + b + "秒" : ""; }
+    if (page === "pairs") { var pb = prBest(lv); return pb !== undefined ? "ベスト " + pb + "/10" : ""; }
+    if (page === "reason") {
+      var ra = rsAll(), ok = 0, n = 0;
+      Object.keys(ra).forEach(function (k) { if (k.indexOf(pre) === 0) { n++; if (ra[k]) ok++; } });
+      return n ? "正解 " + ok + "/" + n + "問" : "";
+    }
+    if (page === "rephrase") {
+      var pa = rpAll(), o = 0, m = 0;
+      Object.keys(pa).forEach(function (k) { if (k.indexOf(pre) === 0) { m++; if (pa[k].s === "○") o++; } });
+      return m ? "○ " + o + "/" + m + "問" : "";
+    }
+    if (page === "quiz") { var qm = quizMiss(lv).length; return qm ? "にがて " + qm + "語" : ""; }
+    if (page === "usage") { var us = pmGet("kokugo:v2:usage"), um = us && us.miss ? Object.keys(us.miss).length : 0; return um ? "にがて " + um + "語" : ""; }
+    if (page === "write") { var w = loadWrite(lv), wk = Object.keys(w).filter(function (k) { return w[k] === "ok"; }).length; return wk ? "書けた " + wk + "字" : ""; }
+    if (page === "words") { var aw = allWords().length; return aw ? aw + "語" : ""; }
+    return "";
+  }
   // 開いているかどうかは kokugo:v2:pmenu（"1" / "0"）。はじめは閉じている
   function practiceMenu(lv) {
     var k = lv.key, open = false;
@@ -415,10 +452,15 @@
         ["#/words", "📒 自分の単語帳", "長文で知らなかった言葉を集める"]
       ] }
     ];
-    var n = 0, h = '';
+    var n = 0, h = '', last = pmLast();
     groups.forEach(function (g) {
       h += '<h3>' + g.name + '</h3><div class="pm-grid">';
-      g.items.forEach(function (it) { n++; h += '<a class="pm-item" href="' + it[0] + '"><b>' + esc(it[1]) + '</b><span>' + esc(it[2]) + '</span></a>'; });
+      g.items.forEach(function (it) {
+        n++;
+        var page = it[0].split("/")[1], rec = pmStat(lv, page), d = last[page];
+        h += '<a class="pm-item" href="' + it[0] + '"><b>' + esc(it[1]) + '</b><span>' + esc(it[2]) + '</span>' +
+          (rec || d ? '<em class="pm-rec">' + (rec ? esc(rec) : '') + (rec && d ? '・' : '') + (d ? '最後 ' + esc(pmDate(d)) : '') + '</em>' : '') + '</a>';
+      });
       h += '</div>';
     });
     return '<details class="panel practice-menu"' + (open ? " open" : "") + '><summary><b>練習メニュー（' + n + '）</b><span class="muted small">　ドリル・クイズ・ゲームの一覧</span></summary>' + h + '</details>';
