@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -281,6 +281,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/rephrase\/([a-z]+)/);
+    if (m) return { page: "rephrase", level: m[1] };
     m = location.hash.match(/^#\/evgame\/([a-z]+)/);
     if (m) return { page: "evgame", level: m[1] };
     m = location.hash.match(/^#\/conj\/([a-z]+)\/(\d+)/);
@@ -335,6 +337,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "rephrase") {
+      view.innerHTML = renderRephrase(levelOf(r.level));
     } else if (r.page === "conj") {
       var CL = lessonOf(r.level, r.n);
       if (!CL) { location.hash = "#/"; return; }
@@ -400,6 +404,8 @@
       '<span>心情・理由・内容説明・筆者の考え・表現など、設問の種類を選んで、その種類の長文の設問だけを続けて解けます。</span></a>' +
       '<a class="teacher-banner cards-banner" href="#/evgame/' + lv.key + '"><b>⏱ 根拠さがしタイムアタック</b>' +
       '<span>正解の選択肢を見て、その根拠になっている本文の行をできるだけ早くタップ。5問の合計タイムをきそおう。</span></a>' +
+      '<a class="teacher-banner cards-banner" href="#/rephrase/' + lv.key + '"><b>✏ 傍線部の言いかえ練習</b>' +
+      '<span>「どういうことですか」の設問で、選択肢を見る前に傍線部をやさしい言葉で言いかえて書き、正解の選択肢とくらべよう。</span></a>' +
       '<div class="how">' +
       '<div><b>アプリで学習</b>答えを入力するとその場で採点。長文は縦書きで、選択肢を区切って○×をつけます。</div>' +
       '<div><b>PDFで印刷</b>同じ回の授業プリントをダウンロード。生徒用と、解答つき（先生用）があります。</div>' +
@@ -2624,6 +2630,95 @@
     el.textContent = ((Date.now() - evg.start) / 1000 + evg.miss * 5).toFixed(1) + "秒";
   }, 200);
 
+
+  // ------------------------------------------------------------ 傍線部の言いかえ練習
+
+  // 「どういうことですか」（内容説明・指示語）の設問を5問。傍線部を自分の言葉で言いかえて書き、正解の選択肢とくらべる。
+  // 記録は kokugo:v2:rephrase に { "<回のキー>|<問>": { t: 書いた文, s: "○" | "△" | "×", d: 日付 } }
+  var RP_KINDS = ["内容説明", "指示語"];
+  var rp = { lv: null, items: null, pos: 0, text: "", shown: false };
+
+  function rpAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:rephrase")) || {}; } catch (e) { return {}; } }
+  function rpUnder(Q) { var m = Q.prompt.match(/「([^」]+)」/); return m ? m[1] : ""; }
+  function rpNew(lv) {
+    var rec = rpAll(), list = [];
+    lv.lessons.forEach(function (L) {
+      L.passage.questions.forEach(function (Q) {
+        if (RP_KINDS.indexOf(Q.kind) < 0 || !rpUnder(Q)) return;
+        var r = rec[key(L) + "|" + Q.no];
+        // まだ書いていない設問 → ×・△ だった設問 → ○ の設問 の順
+        list.push({ L: L, Q: Q, pri: !r ? 0 : r.s === "○" ? 2 : 1, r: Math.random() });
+      });
+    });
+    list.sort(function (a, b) { return a.pri - b.pri || a.r - b.r; });
+    rp = { lv: lv.key, items: list.slice(0, 5), pos: 0, text: "", shown: false };
+  }
+  // 正解の選択肢の大事な言葉（漢字・カタカナ2字以上）
+  function rpWords(s) {
+    var out = [];
+    (s.match(/[一-龥々]{2,}|[ァ-ヴー]{2,}/g) || []).forEach(function (w) { if (out.indexOf(w) < 0) out.push(w); });
+    return out.slice(0, 8);
+  }
+
+  function renderRephrase(lv) {
+    if (rp.lv !== lv.key || !rp.items) rpNew(lv);
+    var rec = rpAll(), cnt = { "○": 0, "△": 0, "×": 0 };
+    Object.keys(rec).forEach(function (k) { if (k.indexOf(lv.key === "kiso" ? "kokugo:v2:lesson:" : "kokugo:v2:" + lv.key + ":") === 0 && cnt[rec[k].s] !== undefined) cnt[rec[k].s]++; });
+    var h = '<section class="hero"><h1>✏ 傍線部の言いかえ練習</h1><p class="muted">「どういうことですか」の設問は、傍線部を<b>やさしい言葉で言いかえた選択肢</b>が正解です。選択肢を見る前に、自分で言いかえて書いてみよう。書いたら正解の選択肢とくらべます。</p>' +
+      '<p class="small muted">これまで：○ ' + cnt["○"] + '　△ ' + cnt["△"] + '　× ' + cnt["×"] + '</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!rp.items.length) return h + '<p class="muted">このレベルには、言いかえの設問がまだありません。</p>' + back;
+    if (rp.pos >= rp.items.length) {
+      return h + '<section class="panel"><h2>5問おわり！</h2><p class="muted">言いかえるときは、①たとえ（比喩）をふつうの言葉にする　②「それ」「この」などが指す内容を入れる　③前後の文から、だれが・何を・どうしたかをおぎなう、の3つを意識しよう。</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="rp-again">もう一度（ちがう問題）</button></div></section>' + back;
+    }
+    var x = rp.items[rp.pos], L = x.L, Q = x.Q, P = L.passage, okc = Q.choices.filter(function (c) { return c.ok; })[0];
+    var excerpt = { kind: P.kind, title: P.title, lines: P.lines.slice(Q.window[0] - 1, Q.window[1]) };
+    h += '<p class="muted small drill-meta">' + (rp.pos + 1) + ' / ' + rp.items.length + '問　' + esc(noLabel(L)) + '　問' + Q.kanji + '（' + esc(Q.kind) + '）</p>';
+    h += renderPassage(excerpt, { offset: Q.window[0] - 1, active: Q.no, noTap: true, evidence: rp.shown ? Q.evidence.map(function (e) { return e.tag; }) : [], note: "傍線部" + CIRCLED[Q.no] + "の前後10行" });
+    h += '<div class="panel rp-box"><p>傍線部' + CIRCLED[Q.no] + '<b class="rp-under">「' + esc(rpUnder(Q)) + '」</b>とは、どういうことですか。自分の言葉で言いかえよう。</p>' +
+      '<textarea class="rp-text" data-rp="1" rows="3" placeholder="例：〜ということ。"' + (rp.shown ? " readonly" : "") + '>' + esc(rp.text) + '</textarea>';
+    if (!rp.shown) {
+      h += '<div class="btn-row"><button class="btn primary" data-act="rp-show">正解の選択肢とくらべる</button></div>';
+    } else {
+      var ans = okc.parts.join(""), ws = rpWords(ans), mine = rp.text;
+      h += '<div class="rp-ans"><p class="small muted">正解（' + okc.kana + '）</p><p><b>' + esc(ans) + '</b></p></div>' +
+        '<p class="small">正解の大事な言葉：' + ws.map(function (w) { return '<span class="kw ' + (mine.indexOf(w) >= 0 ? "in" : "out") + '">' + esc(w) + '</span>'; }).join("") + '</p>' +
+        '<p class="muted small">ぬりつぶした言葉はあなたの文に入っていた言葉、わくだけの言葉はまだ入っていない言葉です。言葉がちがっても、同じ意味なら大丈夫。</p>' +
+        '<p class="small rp-point">💡 ' + esc(Q.point) + '</p>' +
+        '<p class="small">本文の色をつけた所が根拠です：' + Q.evidence.map(function (e) { return lineLabel(e.s, e.e); }).join("、") + '</p>' +
+        '<p>自分の言いかえは？</p><div class="btn-row rp-self">' +
+        ['○', '△', '×'].map(function (m, i) { return '<button class="btn" data-act="rp-self" data-s="' + m + '">' + m + [' 同じ', ' 半分', ' ちがう'][i] + '</button>'; }).join("") + '</div>';
+    }
+    return h + '</div>' + back;
+  }
+
+  function rpClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^rp-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "rp-again") rpNew(lv);
+    else if (act === "rp-show") rp.shown = true;
+    else if (act === "rp-self") {
+      var x = rp.items[rp.pos], a = rpAll();
+      a[key(x.L) + "|" + x.Q.no] = { t: rp.text, s: el.dataset.s, d: ymd(new Date()) };
+      try { localStorage.setItem("kokugo:v2:rephrase", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+      markStudied();
+      rp.pos++; rp.text = ""; rp.shown = false;
+      if (rp.pos >= rp.items.length) {
+        var ok = rp.items.filter(function (y) { var r = a[key(y.L) + "|" + y.Q.no]; return r && r.s === "○"; }).length;
+        logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: ok, n: rp.items.length });
+      }
+      window.scrollTo(0, 0);
+    }
+    render();
+    return true;
+  }
+
+  view.addEventListener("input", function (e) {
+    if (e.target.dataset && e.target.dataset.rp) rp.text = e.target.value;
+  });
+
   // ------------------------------------------------------------ 接続語さがし
 
   var CONJ = [
@@ -4599,6 +4694,7 @@
     if (el && rr.page === "puzzle" && puzzleClick(el, rr)) return;
     if (el && rr.page === "conj" && conjClick(el, rr)) return;
     if (el && rr.page === "evgame" && evgClick(el, rr)) return;
+    if (el && rr.page === "rephrase" && rpClick(el, rr)) return;
     if (el && rr.page === "usage" && usageClick(el)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);

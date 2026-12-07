@@ -947,3 +947,9 @@ p { margin: 0 0 .8em; }
 /* クラスのまとめの並べかえ */
 .sort-th { color: var(--sub); text-decoration: none; font-size: 13px; }
 .sort-th.on { color: var(--accent); font-weight: 700; }
+/* 傍線部の言いかえ練習 */
+.rp-box textarea { width: 100%; box-sizing: border-box; font-size: 16px; padding: 8px; border-radius: 8px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; }
+.rp-under { word-break: break-all; }
+.rp-ans { margin: 10px 0; padding: 8px 10px; border-left: 4px solid var(--ok); background: var(--bg2, rgba(0,0,0,.03)); border-radius: 6px; }
+.rp-point { color: var(--sub); }
+.rp-self .btn { flex: 1 1 0; min-width: 0; }
