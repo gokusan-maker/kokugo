@@ -955,3 +955,16 @@ p { margin: 0 0 .8em; }
 .rp-self .btn { flex: 1 1 0; min-width: 0; }
 .sd-rp { padding-left: 0; list-style: none; }
 .sd-rp li { padding: 8px 0; border-bottom: 1px solid var(--line); word-break: break-all; }
+/* 理由の文さがし */
+.rs-list { list-style: none; padding: 0; margin: 0 0 12px; }
+.rs-list li { margin: 8px 0; }
+.rs-item { display: block; width: 100%; text-align: left; font: inherit; line-height: 1.7; padding: 10px 12px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; cursor: pointer; word-break: break-all; }
+.rs-item.on { border-color: var(--accent); background: var(--accent-soft); }
+.rs-item.right { border-color: var(--ok); background: var(--ok-soft); }
+.rs-item.miss { border-color: var(--ok); border-style: dashed; }
+.rs-item.wrong { border-color: var(--ng); }
+.rs-item:disabled { cursor: default; opacity: 1; }
+.rs-tag { display: block; font-size: 13px; font-weight: 700; margin-top: 4px; }
+.rs-item.right .rs-tag, .rs-item.miss .rs-tag { color: var(--ok); }
+.rs-item.wrong .rs-tag { color: var(--ng); }
+.rs-kw { color: var(--accent); text-decoration: underline; }

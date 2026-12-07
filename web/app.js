@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -281,6 +281,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/reason\/([a-z]+)/);
+    if (m) return { page: "reason", level: m[1] };
     m = location.hash.match(/^#\/rephrase\/([a-z]+)/);
     if (m) return { page: "rephrase", level: m[1] };
     m = location.hash.match(/^#\/evgame\/([a-z]+)/);
@@ -337,6 +339,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "reason") {
+      view.innerHTML = renderReason(levelOf(r.level));
     } else if (r.page === "rephrase") {
       view.innerHTML = renderRephrase(levelOf(r.level));
     } else if (r.page === "conj") {
@@ -404,6 +408,8 @@
       '<span>心情・理由・内容説明・筆者の考え・表現など、設問の種類を選んで、その種類の長文の設問だけを続けて解けます。</span></a>' +
       '<a class="teacher-banner cards-banner" href="#/evgame/' + lv.key + '"><b>⏱ 根拠さがしタイムアタック</b>' +
       '<span>正解の選択肢を見て、その根拠になっている本文の行をできるだけ早くタップ。5問の合計タイムをきそおう。</span></a>' +
+      '<a class="teacher-banner cards-banner" href="#/reason/' + lv.key + '"><b>🔎 理由の文さがし</b>' +
+      '<span>理由の設問で、選択肢を見る前に、理由が書いてある本文の文を選ぶ練習。「から」「ので」「ため」が手がかりです。</span></a>' +
       '<a class="teacher-banner cards-banner" href="#/rephrase/' + lv.key + '"><b>✏ 傍線部の言いかえ練習</b>' +
       '<span>「どういうことですか」の設問で、選択肢を見る前に傍線部をやさしい言葉で言いかえて書き、正解の選択肢とくらべよう。</span></a>' +
       '<div class="how">' +
@@ -2631,6 +2637,114 @@
   }, 200);
 
 
+  // ------------------------------------------------------------ 理由の文さがし
+
+  // 理由の設問を5問。傍線部の前後10行の文から、理由が書いてある文（根拠の文）をすべて選ぶ。
+  // 正解は設問データの根拠（人がつけた印）で決める。「から・ので・ため」は答え合わせのあとに色で示すだけ。
+  // 結果は kokugo:v2:reason に { "<回のキー>|<問>": 1（正解）| 0 }
+  var rs = { lv: null, items: null, pos: 0, pick: {}, graded: false, ok: 0 };
+
+  function rsAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:reason")) || {}; } catch (e) { return {}; } }
+  // 窓の中の文（「。」で区切る）。根拠の印がある文・傍線部をふくむ文を調べる
+  function rsSents(L, Q) {
+    var tags = Q.evidence.map(function (e) { return e.tag; }), out = [], cur = { t: "", ev: false, u: false, line: Q.window[0] };
+    L.passage.lines.slice(Q.window[0] - 1, Q.window[1]).forEach(function (line, i) {
+      line.forEach(function (g) {
+        g.t.split(/(?<=。)/).forEach(function (pt) {
+          if (!cur.t.replace(/[　\s]/g, "")) cur.line = Q.window[0] + i;
+          cur.t += pt;
+          if (g.tags.some(function (t) { return tags.indexOf(t) >= 0; })) cur.ev = true;
+          if (g.tags.indexOf("u" + Q.no) >= 0) cur.u = true;
+          if (/。$/.test(pt)) { out.push(cur); cur = { t: "", ev: false, u: false, line: Q.window[0] + i }; }
+        });
+      });
+    });
+    if (cur.t.replace(/[　\s]/g, "")) out.push(cur);
+    out.forEach(function (x) { x.t = x.t.replace(/^[　\s]+/, ""); });
+    return out;
+  }
+  // 選ぶ候補：根拠の文すべて＋その近くの文（傍線部の文はのぞく）で6文まで。本文の順に並べる
+  function rsCands(L, Q) {
+    var ss = rsSents(L, Q), ev = [], idx = [];
+    ss.forEach(function (x, i) { if (x.ev) ev.push(i); });
+    if (!ev.length || ev.length > 3 || ev.some(function (i) { return ss[i].u; })) return null;
+    idx = ev.slice();
+    for (var d = 1; idx.length < 6 && d < ss.length; d++) {
+      ev.forEach(function (i) {
+        [i - d, i + d].forEach(function (j) {
+          if (idx.length < 6 && j >= 0 && j < ss.length && idx.indexOf(j) < 0 && !ss[j].u && ss[j].t.length > 3) idx.push(j);
+        });
+      });
+    }
+    idx.sort(function (a, b) { return a - b; });
+    return idx.map(function (i) { return ss[i]; });
+  }
+  function rsNew(lv) {
+    var rec = rsAll(), list = [];
+    lv.lessons.forEach(function (L) {
+      L.passage.questions.forEach(function (Q) {
+        if (Q.kind !== "理由" || !rsCands(L, Q)) return;
+        var r = rec[key(L) + "|" + Q.no];
+        list.push({ L: L, Q: Q, pri: r === undefined ? 0 : r ? 2 : 1, r: Math.random() });
+      });
+    });
+    list.sort(function (a, b) { return a.pri - b.pri || a.r - b.r; });
+    rs = { lv: lv.key, items: list.slice(0, 5), pos: 0, pick: {}, graded: false, ok: 0 };
+  }
+  function rsMark(t) { return esc(t).replace(/(なぜなら|そのため|から|ので|ため)(?=[、。」）]|だ[。、]|です)/g, '<b class="rs-kw">$1</b>').replace(/^(なぜなら|そのため)/, '<b class="rs-kw">$1</b>'); }
+
+  function renderReason(lv) {
+    if (rs.lv !== lv.key || !rs.items) rsNew(lv);
+    var h = '<section class="hero"><h1>🔎 理由の文さがし</h1><p class="muted">「なぜですか」の設問は、選択肢を見る前に、<b>理由が書いてある本文の文</b>を見つけるのが近道です。下の文から、理由になっている文をすべて選ぼう（1〜3文）。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!rs.items.length) return h + '<p class="muted">このレベルには、この練習に使える理由の設問がまだありません。</p>' + back;
+    if (rs.pos >= rs.items.length) {
+      return h + '<section class="panel"><h2>' + rs.items.length + '問中 ' + rs.ok + '問 正解</h2><p class="muted">理由は、「〜から」「〜ので」「〜ため」で終わる文や、「なぜなら」「そのため」の前後にあることが多いです。ただし、そうした言葉がなくても理由になっている文もあります。傍線部の前後を、行き来して読もう。</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="rs-again">もう一度（ちがう問題）</button></div></section>' + back;
+    }
+    var x = rs.items[rs.pos], L = x.L, Q = x.Q, cands = rsCands(L, Q);
+    h += '<p class="muted small drill-meta">' + (rs.pos + 1) + ' / ' + rs.items.length + '問　' + esc(noLabel(L)) + '　' + esc(L.passage.kind + "「" + L.passage.title + "」") + '</p>';
+    h += '<div class="panel rs-q"><p>' + esc(Q.prompt.replace(/最も適切なもの[\s\S]*$/, "").replace(/。$/, "")) + '。</p><p class="muted small">理由が書いてある文を、すべて選んで「答え合わせ」を押そう。</p></div><ol class="rs-list">';
+    cands.forEach(function (c, i) {
+      var on = !!rs.pick[i], cls = "rs-item" + (on ? " on" : "");
+      if (rs.graded) cls += c.ev ? (on ? " right" : " miss") : (on ? " wrong" : "");
+      h += '<li><button class="' + cls + '" data-act="rs-pick" data-i="' + i + '"' + (rs.graded ? " disabled" : "") + '><span class="muted small">' + c.line + '行目〜</span><br>' +
+        (rs.graded ? rsMark(c.t) : esc(c.t)) + (rs.graded ? '<span class="rs-tag">' + (c.ev ? (on ? "○ 理由の文" : "← 見落とした理由の文") : (on ? "× 理由ではない" : "")) + '</span>' : '') + '</button></li>';
+    });
+    h += '</ol>';
+    if (!rs.graded) {
+      h += '<div class="btn-row"><button class="btn primary" data-act="rs-grade"' + (Object.keys(rs.pick).some(function (k) { return rs.pick[k]; }) ? "" : " disabled") + '>答え合わせ</button></div>';
+    } else {
+      var okc = Q.choices.filter(function (c) { return c.ok; })[0];
+      h += '<div class="panel"><p class="small">💡 ' + esc(Q.point) + '</p><p class="small muted">この設問の正解（' + okc.kana + '）：' + esc(okc.parts.join("")) + '</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="rs-next">' + (rs.pos + 1 < rs.items.length ? "次の問題へ" : "結果を見る") + '</button></div></div>';
+    }
+    return h + back;
+  }
+
+  function rsClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^rs-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "rs-again") rsNew(lv);
+    else if (act === "rs-pick" && !rs.graded) { var i = +el.dataset.i; rs.pick[i] = !rs.pick[i]; }
+    else if (act === "rs-grade") {
+      var x = rs.items[rs.pos], cands = rsCands(x.L, x.Q);
+      var right = cands.every(function (c, i) { return !!rs.pick[i] === c.ev; });
+      rs.graded = true;
+      if (right) rs.ok++;
+      var a = rsAll(); a[key(x.L) + "|" + x.Q.no] = right ? 1 : 0;
+      try { localStorage.setItem("kokugo:v2:reason", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+      toast(right ? "○ 正解！" : "× 色のついた文を見て確かめよう");
+    } else if (act === "rs-next") {
+      rs.pos++; rs.pick = {}; rs.graded = false;
+      if (rs.pos >= rs.items.length) { markStudied(); logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: rs.ok, n: rs.items.length }); }
+      window.scrollTo(0, 0);
+    }
+    render();
+    return true;
+  }
+
   // ------------------------------------------------------------ 傍線部の言いかえ練習
 
   // 「どういうことですか」（内容説明・指示語）の設問を5問。傍線部を自分の言葉で言いかえて書き、正解の選択肢とくらべる。
@@ -4740,6 +4854,7 @@
     if (el && rr.page === "conj" && conjClick(el, rr)) return;
     if (el && rr.page === "evgame" && evgClick(el, rr)) return;
     if (el && rr.page === "rephrase" && rpClick(el, rr)) return;
+    if (el && rr.page === "reason" && rsClick(el, rr)) return;
     if (el && rr.page === "usage" && usageClick(el)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
