@@ -4498,6 +4498,35 @@
     });
     return h + '</tbody></table></div></section>';
   }
+  // 練習の記録（理由の文さがし・反対語クイズ・根拠さがしタイムアタック）を、生徒の記録ファイルから読む
+  function practiceRec(lv, data) {
+    function get(k) { try { return JSON.parse(data[k] || "null"); } catch (e) { return null; } }
+    var pre = lv.key === "kiso" ? "kokugo:v2:lesson:" : "kokugo:v2:" + lv.key + ":";
+    var ra = get("kokugo:v2:reason") || {}, ok = 0, n = 0;
+    Object.keys(ra).forEach(function (k) { if (k.indexOf(pre) === 0) { n++; if (ra[k]) ok++; } });
+    var pa = get("kokugo:v2:pairs") || {}, ev = get("kokugo:v2:evgame") || {};
+    return { rok: ok, rn: n, pairs: pa[lv.key] === undefined ? null : pa[lv.key], ev: ev[lv.key] || null };
+  }
+  function classPractice(lv) {
+    var rows = classFiles.map(function (f) { return { name: f.name, r: practiceRec(lv, f.data) }; });
+    if (!rows.some(function (x) { return x.r.rn || x.r.pairs !== null || x.r.ev; })) return "";
+    var h = '<section class="panel record"><h2>練習の記録</h2><p class="muted small">理由の文さがし（理由の文をすべて選べた設問の数）・反対語・類義語クイズ（10問中のベスト）・根拠さがしタイムアタック（5問のベストタイム）。― はまだ。</p>' +
+      '<div class="table-wrap"><table class="dl-table pr-class"><thead><tr><th>生徒</th><th>理由の文さがし</th><th>反対語・類義語</th><th>根拠さがし</th></tr></thead><tbody>';
+    rows.forEach(function (x) {
+      h += '<tr><td><button class="linkbtn" data-act="class-student" data-name="' + esc(x.name) + '">' + esc(x.name) + '</button></td>' +
+        '<td>' + (x.r.rn ? x.r.rok + ' / ' + x.r.rn + '問' : '―') + '</td><td>' + (x.r.pairs !== null ? x.r.pairs + ' / 10' : '―') + '</td><td>' + (x.r.ev ? x.r.ev + '秒' : '―') + '</td></tr>';
+    });
+    return h + '</tbody></table></div></section>';
+  }
+  function studentPractice(lv, f) {
+    var r = practiceRec(lv, f.data);
+    if (!r.rn && r.pairs === null && !r.ev) return "";
+    return '<h3>練習の記録</h3><div class="scores">' +
+      '<div>理由の文さがし<b>' + (r.rn ? r.rok + '/' + r.rn : '―') + '</b>' + (r.rn ? '問' : '') + '</div>' +
+      '<div>反対語・類義語<b>' + (r.pairs !== null ? r.pairs : '―') + '</b>' + (r.pairs !== null ? '/10' : '') + '</div>' +
+      '<div>根拠さがし<b>' + (r.ev ? r.ev : '―') + '</b>' + (r.ev ? '秒' : '') + '</div></div>';
+  }
+
   function studentRephrase(lv, f) {
     var list = rpRecords(lv, f.data);
     if (!list.length) return "";
@@ -4551,6 +4580,7 @@
     h += '</tbody></table></div></section>';
     h += classProgress(lv, sums);
     h += classRephrase(lv);
+    h += classPractice(lv);
     h += classQuestionStats(lv);
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
@@ -4599,6 +4629,7 @@
       return '<li><b>' + t + ' ' + esc(TYPE[t].name) + '</b>　' + fell[t] + '回<br><span class="muted small">' + esc(TYPE[t].hint) + '</span></li>';
     }).join("") + '</ul>' : '<p class="muted">長文でまちがえた選択肢はありません。</p>');
     h += studentRephrase(lv, f);
+    h += studentPractice(lv, f);
     h += '<h3>' + unit + 'ごとの点数</h3><div class="table-wrap"><table class="dl-table"><thead><tr><th>' + unit + '</th><th>長文</th><th>漢字</th><th>語句</th><th>長文の正解</th></tr></thead><tbody>';
     lv.lessons.forEach(function (L, i) {
       var c = S.cells[i];
