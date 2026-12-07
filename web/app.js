@@ -392,6 +392,43 @@
     }
   }
 
+
+  // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
+
+  // 開いているかどうかは kokugo:v2:pmenu（"1" / "0"）。はじめは閉じている
+  function practiceMenu(lv) {
+    var k = lv.key, open = false;
+    try { open = localStorage.getItem("kokugo:v2:pmenu") === "1"; } catch (e) { /* 続ける */ }
+    var groups = [
+      { name: "長文読解", items: [
+        ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
+        ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/evgame/" + k, "⏱ 根拠さがしタイムアタック", "根拠の行をできるだけ早くタップ"],
+        ["#/reason/" + k, "🔎 理由の文さがし", "理由が書いてある文を選ぶ"],
+        ["#/rephrase/" + k, "✏ 傍線部の言いかえ練習", "傍線部を自分の言葉で言いかえる"]
+      ] },
+      { name: "漢字・語句", items: [
+        ["#/quiz/" + k, "意味クイズ", "ことわざ・慣用句などの意味を4択で"],
+        ["#/usage", "使い方クイズ", "正しい使い方の文を選ぶ"],
+        ["#/pairs/" + k, "⇔ 反対語・類義語クイズ", "反対・似た意味の言葉を選ぶ"],
+        ["#/write/" + k, "✍ 漢字を手で書く", "画面に指で書いて練習"],
+        ["#/words", "📒 自分の単語帳", "長文で知らなかった言葉を集める"]
+      ] }
+    ];
+    var n = 0, h = '';
+    groups.forEach(function (g) {
+      h += '<h3>' + g.name + '</h3><div class="pm-grid">';
+      g.items.forEach(function (it) { n++; h += '<a class="pm-item" href="' + it[0] + '"><b>' + esc(it[1]) + '</b><span>' + esc(it[2]) + '</span></a>'; });
+      h += '</div>';
+    });
+    return '<details class="panel practice-menu"' + (open ? " open" : "") + '><summary><b>練習メニュー（' + n + '）</b><span class="muted small">　ドリル・クイズ・ゲームの一覧</span></summary>' + h + '</details>';
+  }
+  document.addEventListener("toggle", function (e) {
+    if (e.target.classList && e.target.classList.contains("practice-menu")) {
+      try { localStorage.setItem("kokugo:v2:pmenu", e.target.open ? "1" : "0"); } catch (err) { /* 続ける */ }
+    }
+  }, true);
+
   // ------------------------------------------------------------ ホーム
 
   function renderHome(lv) {
@@ -406,18 +443,7 @@
         (allWords().length ? '<a href="#/words">📒 自分の単語帳（' + allWords().length + '語）</a>' : '') + '</p>' : '') + renderGoal() + renderCalendar() + renderBadges() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
-      '<a class="teacher-banner cards-banner" href="#/typedrill/' + lv.key + '"><b>×の種類ドリル（' + esc(lv.name) + '）</b>' +
-      '<span>長文の×の選択肢を1つずつ見て、どこが×か・×の種類（A〜F）を当てる練習。苦手な種類が多めに出ます。</span></a>' +
-      '<a class="teacher-banner cards-banner" href="#/kinddrill/' + lv.key + '"><b>設問の種類別ドリル（' + esc(lv.name) + '）</b>' +
-      '<span>心情・理由・内容説明・筆者の考え・表現など、設問の種類を選んで、その種類の長文の設問だけを続けて解けます。</span></a>' +
-      '<a class="teacher-banner cards-banner" href="#/evgame/' + lv.key + '"><b>⏱ 根拠さがしタイムアタック</b>' +
-      '<span>正解の選択肢を見て、その根拠になっている本文の行をできるだけ早くタップ。5問の合計タイムをきそおう。</span></a>' +
-      '<a class="teacher-banner cards-banner" href="#/pairs/' + lv.key + '"><b>⇔ 反対語・類義語クイズ</b>' +
-      '<span>これまでの回の対義語・類義語から10問。反対の意味・似た意味の言葉を選んだり、2つの言葉の関係を当てたりします。</span></a>' +
-      '<a class="teacher-banner cards-banner" href="#/reason/' + lv.key + '"><b>🔎 理由の文さがし</b>' +
-      '<span>理由の設問で、選択肢を見る前に、理由が書いてある本文の文を選ぶ練習。「から」「ので」「ため」が手がかりです。</span></a>' +
-      '<a class="teacher-banner cards-banner" href="#/rephrase/' + lv.key + '"><b>✏ 傍線部の言いかえ練習</b>' +
-      '<span>「どういうことですか」の設問で、選択肢を見る前に傍線部をやさしい言葉で言いかえて書き、正解の選択肢とくらべよう。</span></a>' +
+      practiceMenu(lv) +
       '<div class="how">' +
       '<div><b>アプリで学習</b>答えを入力するとその場で採点。長文は縦書きで、選択肢を区切って○×をつけます。</div>' +
       '<div><b>PDFで印刷</b>同じ回の授業プリントをダウンロード。生徒用と、解答つき（先生用）があります。</div>' +
