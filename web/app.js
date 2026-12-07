@@ -580,7 +580,29 @@
     } else {
       h += '<span class="muted small">開始日を決めると、各日に日付が入り、「今日の分」をすぐ開けます。</span>';
     }
-    return h + renderFuriNote(lv) + '</div>';
+    return h + renderFuriNote(lv) + '</div>' + renderCheckSheet(lv);
+  }
+
+  // ------------------------------------------------------------ 冬休みの毎日チェック表（印刷用）
+
+  // 20日分の表。日付（開始日を決めたとき）・長文の題名・漢字／語句／長文の○らん・おうちの人のサインらん。
+  // 「アプリの記録から○を入れる」をつけると、答え合わせのすんだところに○が入る（画面の中だけの設定）
+  var chkFill = true;
+  function renderCheckSheet(lv) {
+    var start = getStart(lv), unit = lv.unit || "日";
+    var h = '<details class="panel chk-box"><summary><b>📋 毎日チェック表（印刷用）</b><span class="muted small">　' + lv.lessons.length + unit + '分の表を1枚に。やった日に○をつけて、冷蔵庫などにはっておこう</span></summary>' +
+      '<label class="small chk-opt"><input type="checkbox" data-act="chk-fill"' + (chkFill ? " checked" : "") + '> アプリの記録から○を入れる</label>' +
+      '<div class="btn-row"><button class="btn" data-act="chk-print">印刷する</button></div>' +
+      '<div class="chk-sheet"><h3>' + esc(lv.name) + '　毎日チェック表' + (curProfile().name ? '　<span class="chk-name">' + esc(curProfile().name) + '</span>' : '　<span class="chk-name">名前（　　　　　　　）</span>') + '</h3>' +
+      '<div class="table-wrap"><table class="chk-table"><thead><tr><th>' + unit + '</th><th>日付</th><th class="chk-title">長文</th><th>漢字</th><th>語句</th><th>長文</th><th>おうちの人</th></tr></thead><tbody>';
+    lv.lessons.forEach(function (L) {
+      var st = load(L), d = start ? dateOfDay(start, L.no) : null;
+      var mk = function (b) { return chkFill && b ? "○" : ""; };
+      var qd = L.passage.questions.every(function (Q) { var x = st.q[Q.no]; return x && x.graded; });
+      h += '<tr><td>' + L.no + '</td><td>' + (d ? (d.getMonth() + 1) + '/' + d.getDate() + '（' + "日月火水木金土"[d.getDay()] + '）' : '　/　') + '</td>' +
+        '<td class="chk-title">' + esc(L.passage.title) + '</td><td class="chk-c">' + mk(st.kanji.graded) + '</td><td class="chk-c">' + mk(st.goku.graded) + '</td><td class="chk-c">' + mk(qd) + '</td><td class="chk-c"></td></tr>';
+    });
+    return h + '</tbody></table></div><p class="small chk-foot">全部に○がついたら、がんばった自分に花まる！</p></div></details>';
   }
 
   // ------------------------------------------------------------ 冬休みコースの毎日のふり返り
@@ -5096,6 +5118,14 @@
       document.body.classList.remove("printing-graphs");
       return;
     }
+    if (el && el.dataset.act === "chk-print") {
+      var cb = view.querySelector(".chk-box"); if (cb) cb.open = true;
+      document.body.classList.add("printing-chk");
+      window.print();
+      document.body.classList.remove("printing-chk");
+      return;
+    }
+    if (el && el.dataset.act === "chk-fill") { chkFill = el.checked; var keepOpen = true; render(); var cb2 = view.querySelector(".chk-box"); if (cb2 && keepOpen) cb2.open = true; return; }
     if (el && el.dataset.act === "wq-next") { weekQShift++; render(); return; }
     if (el && el.dataset.act === "wq-print") {
       document.body.classList.add("printing-wq");
