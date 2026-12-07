@@ -986,3 +986,12 @@ p { margin: 0 0 .8em; }
   body.printing-wq .wq-sheet ul { margin: 2pt 0; }
   body.printing-wq .wq-cut { margin: 18pt 0 10pt; }
 }
+/* 反対語・類義語クイズ */
+.pr-word { font-size: 18px; line-height: 1.7; }
+.pr-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.pr-btns .btn { font-size: 17px; padding: 12px 6px; }
+.pr-btns .btn.right { box-shadow: 0 0 0 3px var(--ok); }
+.pr-btns .btn.wrong { box-shadow: 0 0 0 3px var(--ng); }
+.pr-btns .btn:disabled { opacity: 1; }
+.pr-btns .btn.right { background: var(--ok-soft); color: var(--ok); font-weight: 700; }
+.pr-btns .btn.wrong { background: var(--accent-soft); color: var(--ng); }

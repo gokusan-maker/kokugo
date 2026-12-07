@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -281,6 +281,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/pairs\/([a-z]+)/);
+    if (m) return { page: "pairs", level: m[1] };
     m = location.hash.match(/^#\/reason\/([a-z]+)/);
     if (m) return { page: "reason", level: m[1] };
     m = location.hash.match(/^#\/rephrase\/([a-z]+)/);
@@ -339,6 +341,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "pairs") {
+      view.innerHTML = renderPairs(levelOf(r.level));
     } else if (r.page === "reason") {
       view.innerHTML = renderReason(levelOf(r.level));
     } else if (r.page === "rephrase") {
@@ -408,6 +412,8 @@
       '<span>心情・理由・内容説明・筆者の考え・表現など、設問の種類を選んで、その種類の長文の設問だけを続けて解けます。</span></a>' +
       '<a class="teacher-banner cards-banner" href="#/evgame/' + lv.key + '"><b>⏱ 根拠さがしタイムアタック</b>' +
       '<span>正解の選択肢を見て、その根拠になっている本文の行をできるだけ早くタップ。5問の合計タイムをきそおう。</span></a>' +
+      '<a class="teacher-banner cards-banner" href="#/pairs/' + lv.key + '"><b>⇔ 反対語・類義語クイズ</b>' +
+      '<span>これまでの回の対義語・類義語から10問。反対の意味・似た意味の言葉を選んだり、2つの言葉の関係を当てたりします。</span></a>' +
       '<a class="teacher-banner cards-banner" href="#/reason/' + lv.key + '"><b>🔎 理由の文さがし</b>' +
       '<span>理由の設問で、選択肢を見る前に、理由が書いてある本文の文を選ぶ練習。「から」「ので」「ため」が手がかりです。</span></a>' +
       '<a class="teacher-banner cards-banner" href="#/rephrase/' + lv.key + '"><b>✏ 傍線部の言いかえ練習</b>' +
@@ -2716,6 +2722,110 @@
   }, 200);
 
 
+  // ------------------------------------------------------------ 反対語・類義語クイズ
+
+  // 語句テストの「対義語」「類義語」（延長　⇔　□縮 など）から組を作り、10問出す。
+  //   pick：「延長」の反対の意味の言葉は？（4択）　rel：「延長」と「短縮」の関係は？（反対／似た）
+  // まぎらわしい選択肢をさけるため、まちがいの選択肢には、問題の言葉・正解と同じ漢字をふくむ言葉や、その言葉と組になっている言葉を使わない。
+  // ベストは kokugo:v2:pairs に { レベル: 正解数 }
+  var pr = { lv: null, items: null, pos: 0, ok: 0, pick: null };
+
+  function prPairs(lv) {
+    var out = [], seen = {};
+    lv.lessons.forEach(function (L) {
+      L.goku.sections.forEach(function (sec) {
+        if (sec.name !== "対義語" && sec.name !== "類義語") return;
+        sec.items.forEach(function (it) {
+          var m = it.q.map(function (x) { return x.t; }).join("").match(/^(.+?)　([⇔＝])　(.+)$/);
+          if (!m) return;
+          var b = m[3].replace("□", it.a), k = m[1] + "|" + b;
+          if (seen[k]) return;
+          seen[k] = 1;
+          out.push({ a: m[1], b: b, anti: m[2] === "⇔" });
+        });
+      });
+    });
+    return out;
+  }
+  function shareKanji(x, y) { for (var i = 0; i < x.length; i++) if (/[一-龥]/.test(x[i]) && y.indexOf(x[i]) >= 0) return true; return false; }
+  function prNew(lv) {
+    var all = prPairs(lv), items = [];
+    shuffle(all.slice()).slice(0, 10).forEach(function (P, i) {
+      if (i % 2) { items.push({ kind: "rel", P: P }); return; }
+      var partners = all.filter(function (Q) { return Q.a === P.a || Q.b === P.a; }).map(function (Q) { return Q.a === P.a ? Q.b : Q.a; });
+      var pool = all.map(function (Q) { return Q.b; }).filter(function (w, j, arr) {
+        return arr.indexOf(w) === j && w !== P.b && partners.indexOf(w) < 0 && !shareKanji(w, P.a) && !shareKanji(w, P.b);
+      });
+      var ch = shuffle(pool).slice(0, 3).concat([P.b]);
+      items.push({ kind: "pick", P: P, ch: shuffle(ch) });
+    });
+    pr = { lv: lv.key, items: items, pos: 0, ok: 0, pick: null };
+  }
+  function prBest(lv) { try { return (JSON.parse(localStorage.getItem("kokugo:v2:pairs")) || {})[lv.key]; } catch (e) { return undefined; } }
+
+  function renderPairs(lv) {
+    if (pr.lv !== lv.key || !pr.items) prNew(lv);
+    var best = prBest(lv);
+    var h = '<section class="hero"><h1>⇔ 反対語・類義語クイズ</h1><p class="muted">これまでの回の語句テストに出た対義語（反対の意味）・類義語（似た意味）から10問。' +
+      (best !== undefined ? '<br>ベスト：<b>' + best + ' / 10問</b>' : '') + '</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (pr.items.length < 10) return h + '<p class="muted">このレベルには、まだ対義語・類義語の問題が足りません。</p>' + back;
+    if (pr.pos >= pr.items.length) {
+      return h + '<section class="panel"><h2>10問中 ' + pr.ok + '問 正解</h2>' + (best !== undefined && pr.ok >= best ? '<p class="msg ok">ベスト記録です！</p>' : '') +
+        '<p class="muted">対義語は「長い⇔短い」のように一字ずつ反対になっている組（延長⇔短縮）が多く、類義語は同じ漢字を一字使う組（風習＝習慣）が多いです。漢字の意味を考えると見分けやすくなります。</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="pr-again">もう一度（ちがう問題）</button></div></section>' + back;
+    }
+    var x = pr.items[pr.pos], P = x.P, done = pr.pick !== null;
+    h += '<p class="muted small drill-meta">' + (pr.pos + 1) + ' / 10問　正解 ' + pr.ok + '</p><div class="panel pr-q">';
+    var right;
+    if (x.kind === "pick") {
+      h += '<p class="pr-word">「' + esc(P.a) + '」と<b>' + (P.anti ? "反対の意味" : "似た意味") + '</b>の言葉は？</p><div class="pr-btns">';
+      x.ch.forEach(function (w) {
+        var cls = "btn";
+        if (done) cls += w === P.b ? " right" : w === pr.pick ? " wrong" : "";
+        h += '<button class="' + cls + '" data-act="pr-pick" data-v="' + esc(w) + '"' + (done ? " disabled" : "") + '>' + esc(w) + '</button>';
+      });
+      right = P.b;
+    } else {
+      h += '<p class="pr-word">「' + esc(P.a) + '」と「' + esc(P.b) + '」は？</p><div class="pr-btns">';
+      [["anti", "反対の意味（対義語）"], ["syn", "似た意味（類義語）"]].forEach(function (o) {
+        var cls = "btn", ok = (o[0] === "anti") === P.anti;
+        if (done) cls += ok ? " right" : o[0] === pr.pick ? " wrong" : "";
+        h += '<button class="' + cls + '" data-act="pr-pick" data-v="' + o[0] + '"' + (done ? " disabled" : "") + '>' + o[1] + '</button>';
+      });
+      right = P.anti ? "anti" : "syn";
+    }
+    h += '</div>';
+    if (done) {
+      h += '<p class="' + (pr.pick === right ? "conj-ok" : "conj-ng") + '">' + (pr.pick === right ? "○ 正解" : "× ざんねん") + '　' + esc(P.a) + (P.anti ? "　⇔　" : "　＝　") + esc(P.b) + '（' + (P.anti ? "対義語" : "類義語") + '）</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="pr-next">' + (pr.pos < 9 ? "次へ" : "結果を見る") + '</button></div>';
+    }
+    return h + '</div>' + back;
+  }
+
+  function prClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^pr-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "pr-again") prNew(lv);
+    else if (act === "pr-pick" && pr.pick === null) {
+      var x = pr.items[pr.pos];
+      pr.pick = el.dataset.v;
+      if (pr.pick === (x.kind === "pick" ? x.P.b : x.P.anti ? "anti" : "syn")) pr.ok++;
+    } else if (act === "pr-next" && pr.pick !== null) {
+      pr.pos++; pr.pick = null;
+      if (pr.pos >= pr.items.length) {
+        var b = {};
+        try { b = JSON.parse(localStorage.getItem("kokugo:v2:pairs")) || {}; } catch (e) { b = {}; }
+        if (b[lv.key] === undefined || pr.ok > b[lv.key]) { b[lv.key] = pr.ok; try { localStorage.setItem("kokugo:v2:pairs", JSON.stringify(b)); } catch (e) { /* 続ける */ } }
+        markStudied();
+        logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: pr.ok, n: pr.items.length });
+      }
+    }
+    render();
+    return true;
+  }
+
   // ------------------------------------------------------------ 理由の文さがし
 
   // 理由の設問を5問。傍線部の前後10行の文から、理由が書いてある文（根拠の文）をすべて選ぶ。
@@ -4941,6 +5051,7 @@
     if (el && rr.page === "evgame" && evgClick(el, rr)) return;
     if (el && rr.page === "rephrase" && rpClick(el, rr)) return;
     if (el && rr.page === "reason" && rsClick(el, rr)) return;
+    if (el && rr.page === "pairs" && prClick(el, rr)) return;
     if (el && rr.page === "usage" && usageClick(el)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
