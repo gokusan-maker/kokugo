@@ -4099,6 +4099,49 @@
 
   function pct(v) { return v === null ? "―" : Math.round(v * 100) + "%"; }
 
+  // 言いかえ練習の記録（kokugo:v2:rephrase）から、このレベルの分を取り出す
+  function rpRecords(lv, data) {
+    var rec = {}, out = [];
+    try { rec = JSON.parse(data["kokugo:v2:rephrase"] || "{}") || {}; } catch (e) { rec = {}; }
+    lv.lessons.forEach(function (L) {
+      L.passage.questions.forEach(function (Q) {
+        var r = rec[key(L) + "|" + Q.no];
+        if (r && r.s) out.push({ L: L, Q: Q, t: r.t || "", s: r.s, d: r.d || "" });
+      });
+    });
+    return out;
+  }
+  function rpCount(list) {
+    var c = { "○": 0, "△": 0, "×": 0 };
+    list.forEach(function (x) { if (c[x.s] !== undefined) c[x.s]++; });
+    return c;
+  }
+  function classRephrase(lv) {
+    var rows = classFiles.map(function (f) { return { name: f.name, c: rpCount(rpRecords(lv, f.data)) }; });
+    if (!rows.some(function (x) { return x.c["○"] + x.c["△"] + x.c["×"]; })) return "";
+    var h = '<section class="panel record"><h2>傍線部の言いかえ練習</h2><p class="muted small">生徒が自分の言いかえを正解の選択肢とくらべて、○（同じ）・△（半分）・×（ちがう）をつけた数です。生徒名を押すと、書いた文が見られます。</p>' +
+      '<div class="table-wrap"><table class="dl-table rp-class"><thead><tr><th>生徒</th><th>○</th><th>△</th><th>×</th><th>○の割合</th></tr></thead><tbody>';
+    rows.forEach(function (x) {
+      var n = x.c["○"] + x.c["△"] + x.c["×"];
+      h += '<tr><td><button class="linkbtn" data-act="class-student" data-name="' + esc(x.name) + '">' + esc(x.name) + '</button></td><td>' + x.c["○"] + '</td><td>' + x.c["△"] + '</td><td>' + x.c["×"] + '</td><td>' + (n ? Math.round(x.c["○"] / n * 100) + "%" : "―") + '</td></tr>';
+    });
+    return h + '</tbody></table></div></section>';
+  }
+  function studentRephrase(lv, f) {
+    var list = rpRecords(lv, f.data);
+    if (!list.length) return "";
+    var c = rpCount(list), unit = lv.unit || "回";
+    list.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : 0; });
+    var h = '<h3>傍線部の言いかえ練習（○' + c["○"] + '　△' + c["△"] + '　×' + c["×"] + '）</h3><ul class="sd-rp">';
+    list.slice(0, 10).forEach(function (x) {
+      var okc = x.Q.choices.filter(function (ch) { return ch.ok; })[0];
+      h += '<li><b>' + esc(x.s) + '</b>　第' + x.L.no + unit + ' 問' + x.Q.kanji + '「' + esc(rpUnder(x.Q)) + '」<br>' +
+        '<span class="small">書いた文：' + (x.t.trim() ? esc(x.t) : '<span class="muted">（空らん）</span>') + '</span><br>' +
+        '<span class="small muted">正解：' + esc(okc.parts.join("")) + '</span></li>';
+    });
+    return h + '</ul>' + (list.length > 10 ? '<p class="muted small">新しい10件を表示しています（全' + list.length + '件）。</p>' : '');
+  }
+
   function renderClass(lv) {
     var h = '<section class="hero"><h1>クラスの記録（' + esc(lv.name) + '）</h1>' +
       '<p class="muted">生徒が先生・保護者ページの「記録をファイルに保存」で作ったファイル（.json）を、まとめて選んでください。' +
@@ -4136,6 +4179,7 @@
     });
     h += '</tbody></table></div></section>';
     h += classProgress(lv, sums);
+    h += classRephrase(lv);
     h += classQuestionStats(lv);
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
@@ -4183,6 +4227,7 @@
     h += '<h3>選んでしまった×の種類</h3>' + (types.length ? '<ul class="sd-types">' + types.map(function (t) {
       return '<li><b>' + t + ' ' + esc(TYPE[t].name) + '</b>　' + fell[t] + '回<br><span class="muted small">' + esc(TYPE[t].hint) + '</span></li>';
     }).join("") + '</ul>' : '<p class="muted">長文でまちがえた選択肢はありません。</p>');
+    h += studentRephrase(lv, f);
     h += '<h3>' + unit + 'ごとの点数</h3><div class="table-wrap"><table class="dl-table"><thead><tr><th>' + unit + '</th><th>長文</th><th>漢字</th><th>語句</th><th>長文の正解</th></tr></thead><tbody>';
     lv.lessons.forEach(function (L, i) {
       var c = S.cells[i];

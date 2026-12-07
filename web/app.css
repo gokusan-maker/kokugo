@@ -953,3 +953,5 @@ p { margin: 0 0 .8em; }
 .rp-ans { margin: 10px 0; padding: 8px 10px; border-left: 4px solid var(--ok); background: var(--bg2, rgba(0,0,0,.03)); border-radius: 6px; }
 .rp-point { color: var(--sub); }
 .rp-self .btn { flex: 1 1 0; min-width: 0; }
+.sd-rp { padding-left: 0; list-style: none; }
+.sd-rp li { padding: 8px 0; border-bottom: 1px solid var(--line); word-break: break-all; }
