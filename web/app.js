@@ -4795,27 +4795,32 @@
     var pre = lv.key === "kiso" ? "kokugo:v2:lesson:" : "kokugo:v2:" + lv.key + ":";
     var ra = get("kokugo:v2:reason") || {}, ok = 0, n = 0;
     Object.keys(ra).forEach(function (k) { if (k.indexOf(pre) === 0) { n++; if (ra[k]) ok++; } });
+    var fe = get("kokugo:v2:feel") || {}, fok = 0, fn = 0;
+    Object.keys(fe).forEach(function (k) { if (k.indexOf(pre) === 0) { fn++; if (fe[k]) fok++; } });
+    var ovb = get("kokugo:v2:over") || {};
     var pa = get("kokugo:v2:pairs") || {}, ev = get("kokugo:v2:evgame") || {};
     var pp = get("kokugo:v2:para") || {}, pok = 0, pn = 0;
     Object.keys(pp).forEach(function (k) { if (k.indexOf(pre) === 0 && k.indexOf("|") < 0 && /:\d+$/.test(k)) { pn++; if (pp[k]) pok++; } });
-    return { rok: ok, rn: n, pairs: pa[lv.key] === undefined ? null : pa[lv.key], ev: ev[lv.key] || null, pok: pok, pn: pn };
+    return { rok: ok, rn: n, pairs: pa[lv.key] === undefined ? null : pa[lv.key], ev: ev[lv.key] || null, pok: pok, pn: pn, fok: fok, fn: fn, over: ovb[lv.key] === undefined ? null : ovb[lv.key] };
   }
   function classPractice(lv) {
     var rows = classFiles.map(function (f) { return { name: f.name, r: practiceRec(lv, f.data) }; });
-    if (!rows.some(function (x) { return x.r.rn || x.r.pn || x.r.pairs !== null || x.r.ev; })) return "";
-    var h = '<section class="panel record"><h2>練習の記録</h2><p class="muted small">理由の文さがし（理由の文をすべて選べた設問の数）・段落さがし（筆者の考えの段落を正しく選べた長文の数）・反対語・類義語クイズ（10問中のベスト）・根拠さがしタイムアタック（5問のベストタイム）。― はまだ。</p>' +
-      '<div class="table-wrap"><table class="dl-table pr-class"><thead><tr><th>生徒</th><th>理由の文さがし</th><th>段落さがし</th><th>反対語・類義語</th><th>根拠さがし</th></tr></thead><tbody>';
+    if (!rows.some(function (x) { return x.r.rn || x.r.fn || x.r.pn || x.r.pairs !== null || x.r.over !== null || x.r.ev; })) return "";
+    var h = '<section class="panel record"><h2>練習の記録</h2><p class="muted small">理由の文さがし・心情の文さがし（文をすべて選べた設問の数）・言いすぎさがし（10問中のベスト）・段落さがし（筆者の考えの段落を正しく選べた長文の数）・反対語・類義語クイズ（10問中のベスト）・根拠さがしタイムアタック（5問のベストタイム）。― はまだ。</p>' +
+      '<div class="table-wrap"><table class="dl-table pr-class"><thead><tr><th>生徒</th><th>理由の文さがし</th><th>心情の文さがし</th><th>言いすぎさがし</th><th>段落さがし</th><th>反対語・類義語</th><th>根拠さがし</th></tr></thead><tbody>';
     rows.forEach(function (x) {
       h += '<tr><td><button class="linkbtn" data-act="class-student" data-name="' + esc(x.name) + '">' + esc(x.name) + '</button></td>' +
-        '<td>' + (x.r.rn ? x.r.rok + ' / ' + x.r.rn + '問' : '―') + '</td><td>' + (x.r.pn ? x.r.pok + ' / ' + x.r.pn + '回' : '―') + '</td><td>' + (x.r.pairs !== null ? x.r.pairs + ' / 10' : '―') + '</td><td>' + (x.r.ev ? x.r.ev + '秒' : '―') + '</td></tr>';
+        '<td>' + (x.r.rn ? x.r.rok + ' / ' + x.r.rn + '問' : '―') + '</td><td>' + (x.r.fn ? x.r.fok + ' / ' + x.r.fn + '問' : '―') + '</td><td>' + (x.r.over !== null ? x.r.over + ' / 10' : '―') + '</td><td>' + (x.r.pn ? x.r.pok + ' / ' + x.r.pn + '回' : '―') + '</td><td>' + (x.r.pairs !== null ? x.r.pairs + ' / 10' : '―') + '</td><td>' + (x.r.ev ? x.r.ev + '秒' : '―') + '</td></tr>';
     });
     return h + '</tbody></table></div></section>';
   }
   function studentPractice(lv, f) {
     var r = practiceRec(lv, f.data);
-    if (!r.rn && !r.pn && r.pairs === null && !r.ev) return "";
+    if (!r.rn && !r.fn && !r.pn && r.pairs === null && r.over === null && !r.ev) return "";
     return '<h3>練習の記録</h3><div class="scores">' +
       '<div>理由の文さがし<b>' + (r.rn ? r.rok + '/' + r.rn : '―') + '</b>' + (r.rn ? '問' : '') + '</div>' +
+      '<div>心情の文さがし<b>' + (r.fn ? r.fok + '/' + r.fn : '―') + '</b>' + (r.fn ? '問' : '') + '</div>' +
+      '<div>言いすぎさがし<b>' + (r.over !== null ? r.over : '―') + '</b>' + (r.over !== null ? '/10' : '') + '</div>' +
       '<div>段落さがし<b>' + (r.pn ? r.pok + '/' + r.pn : '―') + '</b>' + (r.pn ? '回' : '') + '</div>' +
       '<div>反対語・類義語<b>' + (r.pairs !== null ? r.pairs : '―') + '</b>' + (r.pairs !== null ? '/10' : '') + '</div>' +
       '<div>根拠さがし<b>' + (r.ev ? r.ev : '―') + '</b>' + (r.ev ? '秒' : '') + '</div></div>';
