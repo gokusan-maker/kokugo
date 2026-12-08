@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -281,6 +281,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/para\/([a-z]+)/);
+    if (m) return { page: "para", level: m[1] };
     m = location.hash.match(/^#\/pairs\/([a-z]+)/);
     if (m) return { page: "pairs", level: m[1] };
     m = location.hash.match(/^#\/reason\/([a-z]+)/);
@@ -342,6 +344,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "para") {
+      view.innerHTML = renderPara(levelOf(r.level));
     } else if (r.page === "pairs") {
       view.innerHTML = renderPairs(levelOf(r.level));
     } else if (r.page === "reason") {
@@ -397,7 +401,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   function pmTouch(r) {
     if (PM_PAGES.indexOf(r.page) < 0) return;
@@ -421,6 +425,11 @@
       Object.keys(ra).forEach(function (k) { if (k.indexOf(pre) === 0) { n++; if (ra[k]) ok++; } });
       return n ? "正解 " + ok + "/" + n + "問" : "";
     }
+    if (page === "para") {
+      var pq = paAll(), po = 0, pn = 0;
+      Object.keys(pq).forEach(function (k) { if (k.indexOf(pre) === 0) { pn++; if (pq[k]) po++; } });
+      return pn ? "正解 " + po + "/" + pn + "回" : "";
+    }
     if (page === "rephrase") {
       var pa = rpAll(), o = 0, m = 0;
       Object.keys(pa).forEach(function (k) { if (k.indexOf(pre) === 0) { m++; if (pa[k].s === "○") o++; } });
@@ -442,6 +451,7 @@
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
         ["#/evgame/" + k, "⏱ 根拠さがしタイムアタック", "根拠の行をできるだけ早くタップ"],
         ["#/reason/" + k, "🔎 理由の文さがし", "理由が書いてある文を選ぶ"],
+        ["#/para/" + k, "📍 筆者の考えの段落さがし", "筆者の考えが書いてある段落を選ぶ"],
         ["#/rephrase/" + k, "✏ 傍線部の言いかえ練習", "傍線部を自分の言葉で言いかえる"]
       ] },
       { name: "漢字・語句", items: [
@@ -2916,6 +2926,89 @@
     return true;
   }
 
+  // ------------------------------------------------------------ 筆者の考えの段落さがし
+
+  // 説明文・論説文・随筆で「筆者の考え」の設問がある回から5回分。段落を一覧にし、筆者の考えが書いてある段落をすべて選ぶ。
+  // 正解は「筆者の考え」の設問の根拠（人がつけた印）がふくまれる段落。結果は kokugo:v2:para に { "<回のキー>": 1 | 0 }
+  var paSt = { lv: null, items: null, pos: 0, pick: {}, graded: false, ok: 0 };
+  function paAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:para")) || {}; } catch (e) { return {}; } }
+  function paInfo(L) {
+    var P = L.passage;
+    if (!/論説|説明|随筆/.test(P.kind)) return null;
+    var Qs = P.questions.filter(function (Q) { return Q.kind === "筆者の考え"; });
+    if (!Qs.length) return null;
+    var paras = paragraphs(P), hit = {};
+    Qs.forEach(function (Q) { Q.evidence.forEach(function (e) { paras.forEach(function (x, j) { if (e.s <= x.e && e.e >= x.s) hit[j] = true; }); }); });
+    paras.forEach(function (x) {
+      x.text = P.lines.slice(x.s - 1, x.e).map(function (line) { return line.map(function (g) { return g.t; }).join(""); }).join("").replace(/^[　\s]+/, "");
+    });
+    var n = Object.keys(hit).length;
+    return n && n <= 3 ? { paras: paras, hit: hit, n: n, Q: Qs[0] } : null;
+  }
+  function paNew(lv) {
+    var rec = paAll(), list = [];
+    lv.lessons.forEach(function (L) {
+      if (!paInfo(L)) return;
+      var r = rec[key(L)];
+      list.push({ L: L, pri: r === undefined ? 0 : r ? 2 : 1, r: Math.random() });
+    });
+    list.sort(function (a, b) { return a.pri - b.pri || a.r - b.r; });
+    paSt = { lv: lv.key, items: list.slice(0, 5).map(function (x) { return x.L; }), pos: 0, pick: {}, graded: false, ok: 0 };
+  }
+
+  function renderPara(lv) {
+    if (paSt.lv !== lv.key || !paSt.items) paNew(lv);
+    var h = '<section class="hero"><h1>📍 筆者の考えの段落さがし</h1><p class="muted">説明文・論説文では、筆者がいちばん言いたいこと（筆者の考え）が書いてある段落を見つけるのが大切です。段落を読んで、筆者の考えが書いてある段落を選ぼう。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!paSt.items.length) return h + '<p class="muted">このレベルには、この練習に使える長文がまだありません。</p>' + back;
+    if (paSt.pos >= paSt.items.length) {
+      return h + '<section class="panel"><h2>' + paSt.items.length + '回分のうち ' + paSt.ok + '回 正解</h2><p class="muted">筆者の考えは、最後の段落や最初の段落に書かれることが多く、「つまり」「このように」「〜ではないだろうか」「〜べきだ」などの言葉が目じるしになります。具体例や体験の段落と、まとめの段落を見分けよう。</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="pa-again">もう一度（ちがう長文）</button></div></section>' + back;
+    }
+    var L = paSt.items[paSt.pos], I = paInfo(L);
+    h += '<p class="muted small drill-meta">' + (paSt.pos + 1) + ' / ' + paSt.items.length + '　' + esc(noLabel(L)) + '　' + esc(L.passage.kind + "「" + L.passage.title + "」") + '</p>' +
+      '<div class="panel"><p>筆者の考えが書いてある段落を<b>' + I.n + 'つ</b>選んで「答え合わせ」を押そう。</p></div><ol class="rs-list pa-list">';
+    I.paras.forEach(function (x, i) {
+      var on = !!paSt.pick[i], cls = "rs-item" + (on ? " on" : "");
+      if (paSt.graded) cls += I.hit[i] ? (on ? " right" : " miss") : (on ? " wrong" : "");
+      h += '<li><button class="' + cls + '" data-act="pa-pick" data-i="' + i + '"' + (paSt.graded ? " disabled" : "") + '><span class="muted small">第' + (i + 1) + '段落（' + lineLabel(x.s, x.e) + '）</span><br>' + esc(x.text) +
+        (paSt.graded ? '<span class="rs-tag">' + (I.hit[i] ? (on ? "○ 筆者の考えの段落" : "← 見落とした段落") : (on ? "× この段落ではない" : "")) + '</span>' : '') + '</button></li>';
+    });
+    h += '</ol>';
+    var cnt = Object.keys(paSt.pick).filter(function (k) { return paSt.pick[k]; }).length;
+    if (!paSt.graded) {
+      h += '<div class="btn-row"><button class="btn primary" data-act="pa-grade"' + (cnt ? "" : " disabled") + '>答え合わせ（' + cnt + ' / ' + I.n + '）</button></div>';
+    } else {
+      var okc = I.Q.choices.filter(function (c) { return c.ok; })[0];
+      h += '<div class="panel"><p class="small">設問「筆者の考え」の正解（' + okc.kana + '）：' + esc(okc.parts.join("")) + '</p><p class="small muted">💡 ' + esc(I.Q.point) + '</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="pa-next">' + (paSt.pos + 1 < paSt.items.length ? "次の長文へ" : "結果を見る") + '</button></div></div>';
+    }
+    return h + back;
+  }
+
+  function paClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^pa-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "pa-again") paNew(lv);
+    else if (act === "pa-pick" && !paSt.graded) { var i = +el.dataset.i; paSt.pick[i] = !paSt.pick[i]; }
+    else if (act === "pa-grade") {
+      var L = paSt.items[paSt.pos], I = paInfo(L);
+      var right = I.paras.every(function (x, j) { return !!paSt.pick[j] === !!I.hit[j]; });
+      paSt.graded = true;
+      if (right) paSt.ok++;
+      var a = paAll(); a[key(L)] = right ? 1 : 0;
+      try { localStorage.setItem("kokugo:v2:para", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+      toast(right ? "○ 正解！" : "× 色のついた段落を見て確かめよう");
+    } else if (act === "pa-next") {
+      paSt.pos++; paSt.pick = {}; paSt.graded = false;
+      if (paSt.pos >= paSt.items.length) { markStudied(); logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: paSt.ok, n: paSt.items.length }); }
+      window.scrollTo(0, 0);
+    }
+    render();
+    return true;
+  }
+
   // ------------------------------------------------------------ 理由の文さがし
 
   // 理由の設問を5問。傍線部の前後10行の文から、理由が書いてある文（根拠の文）をすべて選ぶ。
@@ -5181,6 +5274,7 @@
     if (el && rr.page === "rephrase" && rpClick(el, rr)) return;
     if (el && rr.page === "reason" && rsClick(el, rr)) return;
     if (el && rr.page === "pairs" && prClick(el, rr)) return;
+    if (el && rr.page === "para" && paClick(el, rr)) return;
     if (el && rr.page === "usage" && usageClick(el)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
