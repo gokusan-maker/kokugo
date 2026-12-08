@@ -1073,3 +1073,31 @@ p { margin: 0 0 .8em; }
   body.printing-class .sort-th { color: #000; }
   body.printing-class .class-code, body.printing-class .file-btn { display: none !important; }
 }
+/* ×の種類ミニテスト（印刷用） */
+.tm-box summary { cursor: pointer; }
+.tm-sheet { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; background: var(--card); }
+.tm-title { margin: 0 0 4px; }
+.tm-name { text-align: right; margin: 0 0 6px; }
+.tm-list { padding-left: 1.4em; }
+.tm-list li { margin: 0 0 14px; }
+.tm-list p { margin: 3px 0; line-height: 1.6; }
+.tm-src { font-size: 13px; color: var(--muted); }
+.tm-ev { font-size: 14px; padding: 4px 8px; border-left: 3px solid var(--line); }
+.tm-ev span { font-size: 12px; font-weight: 700; margin-right: 6px; }
+.tm-part { margin-right: 4px; }
+.tm-line { border-bottom: 1px solid var(--line); padding-bottom: 14px; }
+.tm-key { margin-top: 16px; border-top: 2px dashed var(--line); padding-top: 8px; font-size: 14px; }
+.tm-key li { margin-bottom: 6px; line-height: 1.6; }
+@media print {
+  body.printing-tm main > :not(.tm-box) { display: none !important; }
+  body.printing-tm .tm-box > :not(.tm-sheet) { display: none !important; }
+  body.printing-tm .tm-box { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-tm .tm-sheet { border: 0; padding: 0; margin: 0; background: #fff; color: #000; }
+  body.printing-tm .tm-sheet p, body.printing-tm .tm-sheet li { font-size: 9.5pt; line-height: 1.45; color: #000; margin: 1.5pt 0; }
+  body.printing-tm .tm-title { font-size: 13pt; margin: 0; }
+  body.printing-tm .tm-ev { border-left: 2px solid #000; padding: 1pt 6pt; font-size: 9pt !important; }
+  body.printing-tm .tm-src { font-size: 8.5pt !important; }
+  body.printing-tm .tm-line { border-bottom: 1px solid #000; padding-bottom: 14pt; }
+  body.printing-tm .tm-list li { margin-bottom: 5pt; break-inside: avoid; }
+  body.printing-tm .tm-key { break-before: page; border: 0; }
+}

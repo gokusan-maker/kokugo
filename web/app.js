@@ -487,6 +487,7 @@
     return '<details class="panel practice-menu"' + (open ? " open" : "") + '><summary><b>練習メニュー（' + n + '）</b><span class="muted small">　ドリル・クイズ・ゲームの一覧</span></summary>' + h + '</details>';
   }
   document.addEventListener("toggle", function (e) {
+    if (e.target.classList && e.target.classList.contains("tm-box")) tmOpen = e.target.open;
     if (e.target.classList && e.target.classList.contains("practice-menu")) {
       try { localStorage.setItem("kokugo:v2:pmenu", e.target.open ? "1" : "0"); } catch (err) { /* 続ける */ }
     }
@@ -3897,7 +3898,7 @@
           (x && x.n ? 'これまで ' + x.ok + ' / ' + x.n + '問正解（' + Math.round(x.ok / x.n * 100) + '%）' : 'まだ出ていません') + '</span></div>';
       });
       h += '</div><div class="btn-row"><button class="btn primary" data-act="td-again">もう10問</button></div></section>';
-      return h + back;
+      return h + tmBox(lv) + back;
     }
     var x = items[tdState.pos], L = x.L, Q = x.Q, c = x.c, P = L.passage, g = tdState.graded;
     var excerpt = { kind: P.kind, title: P.title, lines: P.lines.slice(Q.window[0] - 1, Q.window[1]) };
@@ -3932,11 +3933,73 @@
         '<div class="msg hint"><b>' + c.type + ' ' + esc(TYPE[c.type].name) + '</b>　' + esc(c.why) + '<br><span class="small">見分け方：' + esc(TYPE[c.type].hint) + '</span></div>' +
         '<div class="btn-row"><button class="btn primary" data-act="td-next">' + (tdState.pos + 1 < items.length ? '次の問題へ' : '結果を見る') + '</button></div>';
     }
-    return h + '</div>' + back;
+    return h + '</div>' + tmBox(lv) + back;
+  }
+
+  // ×の種類ミニテスト（印刷用）：種類を1つ選び、その種類の×の選択肢を5問集めて1枚に。2枚目は答え（保護者・先生用）
+  var tm = { lv: null, type: null, items: null }, tmOpen = false;
+  function tmPool(lv, code) {
+    var all = [];
+    lv.lessons.forEach(function (L) {
+      L.passage.questions.forEach(function (Q) {
+        Q.choices.forEach(function (c) { if (!c.ok && c.type === code && c.parts && c.bad !== null && c.bad !== undefined) all.push({ L: L, Q: Q, c: c }); });
+      });
+    });
+    return all;
+  }
+  function tmLen(x) { return x.Q.prompt.length + x.c.parts.join("").length + x.Q.evidence.reduce(function (n, e) { return n + e.text.length; }, 0); }
+  function tmNew(lv, code) {
+    // 1枚に収まるように、5問の文字数の合計が多くなりすぎないものを選ぶ
+    var pool = shuffle(tmPool(lv, code)), pick = [], tot = 0;
+    pool.forEach(function (x) { if (pick.length < 5 && tot + tmLen(x) <= 1400) { pick.push(x); tot += tmLen(x); } });
+    if (pick.length < Math.min(5, pool.length)) pick = pool.sort(function (a, b) { return tmLen(a) - tmLen(b); }).slice(0, 5);
+    tm = { lv: lv.key, type: code, items: pick };
+  }
+  function tmBox(lv) {
+    if (tm.lv !== lv.key || !tm.items) {
+      var S = typeStats(lv), T = loadTD(lv).stats, best = null, bw = -1;
+      D.types.forEach(function (t) {
+        if (!tmPool(lv, t.code).length) return;
+        var x = T[t.code] || { ok: 0, n: 0 }, w = (S.fell[t.code] || 0) + (S.missed[t.code] || 0) + (x.n - x.ok);
+        if (w > bw) { bw = w; best = t.code; }
+      });
+      if (!best) return "";
+      tmNew(lv, best);
+    }
+    var t = TYPE[tm.type], h = '<details class="panel tm-box"' + (tmOpen ? ' open' : '') + '><summary><b>🖨 ×の種類ミニテストを印刷</b><span class="muted small">　1つの種類だけを5問。2枚目は答え</span></summary>' +
+      '<p class="small">種類をえらぶ（いちばん苦手そうな種類が先にえらばれています）</p><div class="td-types">';
+    D.types.forEach(function (x) {
+      var n = tmPool(lv, x.code).length;
+      h += '<button class="btn small' + (x.code === tm.type ? ' on' : '') + '" data-act="tm-type" data-t="' + x.code + '"' + (n ? '' : ' disabled') + '>' + x.code + ' ' + esc(x.name.replace(/（.*）/, "")) + '</button>';
+    });
+    h += '</div><div class="btn-row"><button class="btn" data-act="tm-shuffle">別の5問にする</button><button class="btn primary" data-act="tm-print">印刷する</button></div>';
+    h += '<div class="tm-sheet"><h3 class="tm-title">×の種類ミニテスト　' + t.code + '「' + esc(t.name) + '」</h3>' +
+      '<p class="tm-name">名前（　　　　　　　　）　　　月　　日</p>' +
+      '<p class="small tm-lead">どの選択肢も、本文とくらべると「' + esc(t.name.replace(/（.*）/, "")) + '」で×になっています。見分け方：' + esc(t.hint) + '<br>①×になっている区切りの番号に○をつけ、②どこがちがうのかを書こう。</p><ol class="tm-list">';
+    var key = '';
+    tm.items.forEach(function (x, i) {
+      var ev = x.Q.evidence.map(function (e) { return e.text; }).join("　");
+      h += '<li><p class="tm-src">' + esc(noLabel(x.L)) + '「' + esc(x.L.passage.title) + '」問' + x.Q.kanji + '</p>' +
+        '<p class="tm-q">' + esc(x.Q.prompt) + '</p><p class="tm-ev"><span>本文</span>' + esc(ev) + '</p><p class="tm-c">' + x.c.kana + '　';
+      x.c.parts.forEach(function (pt, pi) { h += '<span class="tm-part">' + "①②③④⑤⑥"[pi] + esc(pt) + '</span>'; });
+      h += '</p><p class="tm-line">ちがうところ：</p></li>';
+      key += '<li>' + "①②③④⑤⑥"[x.c.bad] + '「' + esc(x.c.parts[x.c.bad]) + '」　' + esc(x.c.why) + '</li>';
+    });
+    h += '</ol><div class="tm-key"><h3>答え（' + t.code + '「' + esc(t.name) + '」）</h3><ol>' + key + '</ol></div></div></details>';
+    return h;
   }
 
   function typeDrillClick(el, rr) {
     var lv = levelOf(rr.level), act = el.dataset.act;
+    if (act === "tm-type") { tmNew(lv, el.dataset.t); tmOpen = true; render(); return true; }
+    if (act === "tm-shuffle") { tmNew(lv, tm.type); tmOpen = true; render(); return true; }
+    if (act === "tm-print") {
+      var tb = document.querySelector(".tm-box"); if (tb) tb.open = true;
+      document.body.classList.add("printing-tm");
+      window.print();
+      document.body.classList.remove("printing-tm");
+      return true;
+    }
     if (!/^td-/.test(act)) return false;
     var x = tdState.items && tdState.items[tdState.pos];
     if (act === "td-part" && !tdState.graded) { tdState.part = +el.dataset.pi; render(); }
