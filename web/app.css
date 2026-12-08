@@ -1026,3 +1026,25 @@ p { margin: 0 0 .8em; }
   body.printing-chk .chk-table .chk-c { width: 3.4em; color: #000; }
 }
 @media print { #toast { display: none !important; } }
+/* ふり返りカード */
+.mcard-box { margin-top: 14px; border-top: 1px dashed var(--line); padding-top: 10px; }
+.mcard-box summary { cursor: pointer; }
+.mcard { border: 2px solid var(--accent); border-radius: 14px; padding: 12px 14px; margin-top: 10px; background: var(--card); }
+.mcard h3 { margin: 0 0 8px; font-size: 17px; }
+.mcard-name { font-size: 14px; font-weight: 400; }
+.mcard-sec h4 { margin: 10px 0 4px; font-size: 15px; }
+.mcard-sec ul { margin: 0; padding-left: 1.3em; line-height: 1.8; }
+.mcard-blank { list-style: none; margin-left: -1.3em; border-bottom: 1px solid var(--sub); padding-bottom: 6px; }
+.mcard-lines i { display: block; height: 30px; border-bottom: 1px solid var(--line); }
+@media print {
+  body.printing-card main > :not(.record-month) { display: none !important; }
+  body.printing-card .record-month > :not(.mcard-box) { display: none !important; }
+  body.printing-card .record-month { border: 0; box-shadow: none; padding: 0; margin: 0; }
+  body.printing-card .mcard-box { border: 0; padding: 0; margin: 0; }
+  body.printing-card .mcard-box > :not(.mcard) { display: none !important; }
+  body.printing-card .mcard { border-color: #c8361b; color: #000; background: #fff; padding: 16pt 20pt; }
+  body.printing-card .mcard h3 { font-size: 18pt; }
+  body.printing-card .mcard-sec h4 { font-size: 13pt; margin-top: 14pt; }
+  body.printing-card .mcard-sec ul { font-size: 11.5pt; }
+  body.printing-card .mcard-lines i { height: 30pt; border-bottom-color: #999; }
+}

@@ -2151,7 +2151,35 @@
         return '<option value="' + o + '"' + (o === monthSel ? " selected" : "") + '>' + o.slice(0, 4) + '年' + (+o.slice(5)) + '月</option>';
       }).join("") + '</select></label><button class="btn" data-act="month-print">A4で印刷する</button></div>' +
       '<p class="muted small">この端末で答え合わせをした記録から、1か月分をA4・1枚にまとめます（全レベル）。</p>' +
-      '<div class="month-report">' + monthReportHTML(M) + '</div></section>';
+      '<div class="month-report">' + monthReportHTML(M) + '</div>' + monthCard(M) + '</section>';
+  }
+
+  // 保護者向け：1か月の学習ふり返りカード（ほめポイント・次の目標・ひとことらん）
+  function monthCard(M) {
+    var good = [], next = [];
+    function rate(k) { var b = M.by[k]; return b && b.n ? b.ok / b.n : null; }
+    if (M.studied.length) good.push("この月は " + M.studied.length + " 日、学習しました。");
+    if (M.streak >= 3) good.push(M.streak + " 日つづけて学習できた期間がありました。");
+    var bestK = null, bestR = -1;
+    ["漢字", "語句", "長文"].forEach(function (k) { var r = rate(k); if (r !== null && M.by[k].n >= 5 && r > bestR) { bestR = r; bestK = k; } });
+    if (bestK && bestR >= 0.7) good.push(bestK + "の正答率が " + Math.round(bestR * 100) + "% でした。");
+    if (M.names.length >= 3) good.push(M.names.length + " 回分の授業に取り組みました。");
+    if (M.badges.length) good.push("バッジを " + M.badges.length + " こもらいました（" + M.badges.map(function (b) { return b.name; }).join("・") + "）。");
+    if (M.sec >= 3600) good.push("学習時間は合計 " + minutesLabel(M.sec) + " でした。");
+    // 次の目標：日数 → いちばん低い分野 → 発展・れんぞく
+    if (M.studied.length < 15) next.push("学習する日を " + Math.min(M.last, M.studied.length + 4) + " 日にふやす（1日10分でOK）。");
+    var lowK = null, lowR = 2;
+    ["漢字", "語句", "長文"].forEach(function (k) { var r = rate(k); if (r !== null && M.by[k].n >= 5 && r < lowR) { lowR = r; lowK = k; } });
+    if (lowK && lowR < 0.8) next.push(lowK + "の正答率を " + Math.min(100, Math.round(lowR * 100) + 10) + "% 以上にする" + (lowK === "長文" ? "（根拠の行を見つけてから選ぶ）。" : lowK === "漢字" ? "（まちがえた字を3回書き直す）。" : "（暗記カードの「にがて」を毎日5枚）。"));
+    if (next.length < 2) next.push("れんぞく学習 " + Math.max(5, M.streak + 2) + " 日にチャレンジ。");
+    if (!good.length) good.push("この月の記録はまだありません。来月は、まず1回分に取り組んでみよう。");
+    return '<details class="mcard-box"><summary><b>🌸 ふり返りカード</b><span class="muted small">　ほめポイントと次の目標を1枚に（お子さんと一緒に書きこめます）</span></summary>' +
+      '<div class="btn-row"><button class="btn" data-act="mcard-print">カードを印刷する</button></div>' +
+      '<div class="mcard"><h3>' + M.y + '年' + M.m + '月の ふり返りカード' + (curProfile().name ? '　<span class="mcard-name">' + esc(curProfile().name) + ' さん</span>' : '') + '</h3>' +
+      '<div class="mcard-sec good"><h4>⭐ がんばったこと</h4><ul>' + good.slice(0, 4).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ul></div>' +
+      '<div class="mcard-sec next"><h4>🎯 来月の目標</h4><ul>' + next.slice(0, 2).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '<li class="mcard-blank">自分で決めた目標：</li></ul></div>' +
+      '<div class="mcard-sec"><h4>✏ 自分からひとこと</h4><div class="mcard-lines"><i></i><i></i><i></i></div></div>' +
+      '<div class="mcard-sec"><h4>💬 おうちの人からひとこと</h4><div class="mcard-lines"><i></i><i></i><i></i></div></div></div></details>';
   }
 
   view.addEventListener("change", function (e) {
@@ -5236,6 +5264,13 @@
       document.body.classList.add("printing-plan");
       window.print();
       document.body.classList.remove("printing-plan");
+      return;
+    }
+    if (el && el.dataset.act === "mcard-print") {
+      var mb = view.querySelector(".mcard-box"); if (mb) mb.open = true;
+      document.body.classList.add("printing-card");
+      window.print();
+      document.body.classList.remove("printing-card");
       return;
     }
     if (el && el.dataset.act === "month-print") {
