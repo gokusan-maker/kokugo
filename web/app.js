@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -281,6 +281,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/over\/([a-z]+)/);
+    if (m) return { page: "over", level: m[1] };
     m = location.hash.match(/^#\/feel\/([a-z]+)/);
     if (m) return { page: "feel", level: m[1] };
     m = location.hash.match(/^#\/para\/([a-z]+)/);
@@ -346,6 +348,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "over") {
+      view.innerHTML = renderOver(levelOf(r.level));
     } else if (r.page === "feel") {
       view.innerHTML = renderReason(levelOf(r.level), "feel");
     } else if (r.page === "para") {
@@ -405,7 +409,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   function pmTouch(r) {
     if (PM_PAGES.indexOf(r.page) < 0) return;
@@ -423,6 +427,7 @@
     if (page === "typedrill") return sumStats(loadTD(lv));
     if (page === "kinddrill") return sumStats(loadKD(lv));
     if (page === "evgame") { var b = evgBest(lv); return b ? "ベスト " + b + "秒" : ""; }
+    if (page === "over") { var ob = ovBest(lv); return ob !== undefined ? "ベスト " + ob + "/10" : ""; }
     if (page === "pairs") { var pb = prBest(lv); return pb !== undefined ? "ベスト " + pb + "/10" : ""; }
     if (page === "reason" || page === "feel") {
       var ra = rsAll(page), ok = 0, n = 0;
@@ -453,6 +458,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/over/" + k, "⚠ 言いすぎさがし", "選択肢の言いすぎの部分を見つける"],
         ["#/evgame/" + k, "⏱ 根拠さがしタイムアタック", "根拠の行をできるだけ早くタップ"],
         ["#/reason/" + k, "🔎 理由の文さがし", "理由が書いてある文を選ぶ"],
         ["#/feel/" + k, "💗 心情の文さがし", "気持ちが表れている文を選ぶ"],
@@ -2959,6 +2965,76 @@
     return true;
   }
 
+  // ------------------------------------------------------------ 言いすぎさがし
+
+  // ×の種類が「C 言いすぎ」の選択肢を10こ。区切った部分のうち、言いすぎになっている部分をタップする（正解は選択肢データの bad）。
+  // 答え合わせのあとに「必ず・すべて」などの強い言葉に色をつけ、解説を出す。ベストは kokugo:v2:over に { レベル: 正解数 }
+  var OV_WORDS = ["必ず", "かならず", "少しも", "すべて", "全て", "どんなときも", "どんなときでも", "どんなに", "決して", "絶対", "だけ", "しか", "いつも", "全く", "まったく", "きっと", "一度も", "二度と", "だれにも", "誰にも", "何も", "完全", "自体", "すっかり", "なんでも", "何でも", "あらゆる", "一番", "いちばん", "もう"];
+  var ov = { lv: null, items: null, pos: 0, pick: null, ok: 0 };
+  function ovBest(lv) { try { return (JSON.parse(localStorage.getItem("kokugo:v2:over")) || {})[lv.key]; } catch (e) { return undefined; } }
+  function ovNew(lv) {
+    var all = [];
+    lv.lessons.forEach(function (L) {
+      L.passage.questions.forEach(function (Q) {
+        Q.choices.forEach(function (c) { if (!c.ok && c.type === "C" && c.parts.length >= 2 && c.bad !== null && c.bad !== undefined) all.push({ L: L, Q: Q, c: c }); });
+      });
+    });
+    ov = { lv: lv.key, items: shuffle(all).slice(0, 10), pos: 0, pick: null, ok: 0 };
+  }
+  function ovMark(t) {
+    var h = esc(t);
+    OV_WORDS.forEach(function (w) { h = h.split(w).join('<b class="rs-kw">' + w + '</b>'); });
+    return h.replace(/<b class="rs-kw">(<b class="rs-kw">)?([^<]*)(<\/b>)?<\/b>/g, '<b class="rs-kw">$2</b>');
+  }
+  function renderOver(lv) {
+    if (ov.lv !== lv.key || !ov.items) ovNew(lv);
+    var best = ovBest(lv);
+    var h = '<section class="hero"><h1>⚠ 言いすぎさがし</h1><p class="muted">「必ず」「すべて」「決して」など、本文より強く言いきっている選択肢は×です（×の種類 C）。下の選択肢は、どれも言いすぎで×になったものです。<b>言いすぎになっている部分</b>をタップしよう。' +
+      (best !== undefined ? '<br>ベスト：<b>' + best + ' / 10</b>' : '') + '</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (ov.items.length < 10) return h + '<p class="muted">このレベルには、まだ問題が足りません。</p>' + back;
+    if (ov.pos >= ov.items.length) {
+      return h + '<section class="panel"><h2>10問中 ' + ov.ok + '問 正解</h2>' + (best !== undefined && ov.ok >= best ? '<p class="msg ok">ベスト記録です！</p>' : '') +
+        '<p class="muted">言いすぎの選択肢は、本文の内容に「必ず」「すべて」「だけ」「決して〜ない」などを足して、話を大きくしています。選択肢を区切って読み、本文にその強さまで書いてあるかを確かめよう。</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="ov-again">もう一度（ちがう問題）</button></div></section>' + back;
+    }
+    var x = ov.items[ov.pos], done = ov.pick !== null;
+    h += '<p class="muted small drill-meta">' + (ov.pos + 1) + ' / 10問　正解 ' + ov.ok + '　' + esc(noLabel(x.L)) + ' 問' + x.Q.kanji + '（' + esc(x.Q.kind) + '）</p>' +
+      '<div class="panel"><p class="small muted">' + esc(x.Q.prompt.replace(/最も適切なもの[\s\S]*$/, "").replace(/。$/, "")) + '。</p>' +
+      '<p class="small">選択肢 ' + x.c.kana + '（×・言いすぎ）：言いすぎの部分はどれ？</p><div class="ov-parts">';
+    x.c.parts.forEach(function (pt, i) {
+      var cls = "btn ov-part";
+      if (done) cls += i === x.c.bad ? " right" : i === ov.pick ? " wrong" : "";
+      h += '<button class="' + cls + '" data-act="ov-pick" data-i="' + i + '"' + (done ? " disabled" : "") + '>' + (done && i === x.c.bad ? ovMark(pt) : esc(pt)) + '</button>';
+    });
+    h += '</div>';
+    if (done) {
+      h += '<p class="' + (ov.pick === x.c.bad ? "conj-ok" : "conj-ng") + '">' + (ov.pick === x.c.bad ? "○ 正解" : "× ざんねん") + '</p>' +
+        (x.c.why ? '<p class="small">💡 ' + esc(x.c.why) + '</p>' : '') +
+        '<div class="btn-row"><button class="btn primary" data-act="ov-next">' + (ov.pos < 9 ? "次へ" : "結果を見る") + '</button></div>';
+    }
+    return h + '</div>' + back;
+  }
+  function ovClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^ov-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "ov-again") ovNew(lv);
+    else if (act === "ov-pick" && ov.pick === null) { ov.pick = +el.dataset.i; if (ov.pick === ov.items[ov.pos].c.bad) ov.ok++; }
+    else if (act === "ov-next" && ov.pick !== null) {
+      ov.pos++; ov.pick = null;
+      if (ov.pos >= ov.items.length) {
+        var b = {};
+        try { b = JSON.parse(localStorage.getItem("kokugo:v2:over")) || {}; } catch (e) { b = {}; }
+        if (b[lv.key] === undefined || ov.ok > b[lv.key]) { b[lv.key] = ov.ok; try { localStorage.setItem("kokugo:v2:over", JSON.stringify(b)); } catch (e) { /* 続ける */ } }
+        markStudied();
+        logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: ov.ok, n: ov.items.length });
+      }
+    }
+    render();
+    return true;
+  }
+
   // ------------------------------------------------------------ 筆者の考えの段落さがし
 
   // 説明文・論説文・随筆で「筆者の考え」の設問がある回から5回分。段落を一覧にし、筆者の考えが書いてある段落をすべて選ぶ。
@@ -5385,6 +5461,7 @@
     if (el && (rr.page === "reason" || rr.page === "feel") && rsClick(el, rr)) return;
     if (el && rr.page === "pairs" && prClick(el, rr)) return;
     if (el && rr.page === "para" && paClick(el, rr)) return;
+    if (el && rr.page === "over" && ovClick(el, rr)) return;
     if (el && rr.page === "usage" && usageClick(el)) return;
     if (el && rr.page === "review") {
       var lvR = levelOf(rr.level), R = loadReview(lvR), M = mistakes(lvR);
