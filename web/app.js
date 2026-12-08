@@ -4250,6 +4250,9 @@
       rows.push({ done: rec.doneToday, html: '<a href="' + path(rec.L, "q" + rec.Q.no) + '">おすすめの1問：' + noLabel(rec.L) + ' 問' + rec.Q.kanji + '</a>' +
         '<span class="muted small">（' + esc(rec.why) + '）</span>' });
     }
+    // 練習メニューから1つ（苦手から選ぶ）
+    var rp2 = recommendPractice(lv);
+    if (rp2) rows.push({ done: rp2.doneToday, html: '<a href="' + rp2.href + '">練習：' + esc(rp2.name) + '</a><span class="muted small">（' + esc(rp2.why) + '）</span>' });
     // 長文の読み直し（解いてから3日後・7日後）
     rereadDue(lv).slice(0, 2).forEach(function (x) {
       rows.push({ done: x.doneToday, html: '<a href="' + path(x.L, "read") + '">' + noLabel(x.L) + '「' + esc(x.L.passage.title) + '」をもう一度読もう</a>' +
@@ -4360,6 +4363,54 @@
     }
     return { L: pick.L, Q: pick.Q, doneToday: !!solvedToday,
       why: KIND_GROUPS[best.g].name + "の設問が苦手・正答率" + Math.round(best.r * 100) + "%" };
+  }
+
+  // ------------------------------------------------------------ 今日のおすすめ練習
+
+  // 設問の種類ごとの正答率（3問以上）がいちばん低い種類に合う練習を1つすすめる。
+  // 70%以上ならすすめない種類とし、次に×の種類（ひっかかった選択肢が3回以上）、語句テストの正答率を見る。記録がなければ出さない
+  var KIND_PRACTICE = {
+    "理由": ["reason", "🔎 理由の文さがし"], "心情": ["feel", "💗 心情の文さがし"], "内容説明": ["rephrase", "✏ 傍線部の言いかえ練習"],
+    "筆者の考え": ["para", "📍 筆者の考えの段落さがし"]
+  };
+  function recommendPractice(lv) {
+    var stat = {};
+    KIND_GROUPS.forEach(function (G, gi) { stat[gi] = { ok: 0, n: 0 }; });
+    lv.lessons.forEach(function (L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) {
+        var q = st.q[Q.no];
+        if (!q || !q.graded) return;
+        KIND_GROUPS.forEach(function (G, gi) { if (G.kinds.indexOf(Q.kind) >= 0) { stat[gi].n++; if (q.pick === Q.answer) stat[gi].ok++; } });
+      });
+    });
+    var worst = null;
+    Object.keys(stat).forEach(function (g) {
+      var x = stat[g]; if (x.n < 3) return;
+      var r = x.ok / x.n;
+      if (r < 0.7 && (worst === null || r < worst.r)) worst = { g: +g, r: r };
+    });
+    var page = null, name = "", why = "";
+    if (worst) {
+      var G = KIND_GROUPS[worst.g], pr = KIND_PRACTICE[G.name];
+      if (pr) { page = pr[0]; name = pr[1]; } else { page = "kinddrill"; name = "設問の種類別ドリル（" + G.name + "）"; }
+      why = G.name + "の設問の正答率 " + Math.round(worst.r * 100) + "%";
+    } else {
+      var T = typeStats(lv), tot = 0;
+      Object.keys(T.fell).forEach(function (k) { tot += T.fell[k]; });
+      if (tot >= 3) { page = "typedrill"; name = "×の種類ドリル"; why = "ひっかかった×の選択肢が " + tot + " 回"; }
+      else {
+        var log = [];
+        try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+        var from = new Date(); from.setDate(from.getDate() - 14);
+        var ok = 0, n = 0;
+        log.forEach(function (x) { if (x.k === "語句" && x.lv === lv.key && x.d >= ymd(from)) { ok += x.ok; n += x.n; } });
+        if (n >= 10 && ok / n < 0.7) { page = "quiz"; name = "意味クイズ"; why = "この2週間の語句の正答率 " + Math.round(ok / n * 100) + "%"; }
+      }
+    }
+    if (!page) return null;
+    var href = page === "kinddrill" && worst ? "#/kinddrill/" + lv.key + "/" + worst.g : "#/" + page + "/" + lv.key;
+    return { page: page, href: href, name: name, why: why, doneToday: pmLast()[page] === ymd(new Date()) };
   }
 
   // ------------------------------------------------------------ 長文の読み直しのお知らせ
