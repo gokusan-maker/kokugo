@@ -4865,13 +4865,19 @@
     h += '<section class="panel record"><h2>' + (lv.unit || "回") + 'ごとの点数</h2><p class="muted small">各らんは「漢字／語句／長文の正解数」。― は未実施。</p>' +
       '<div class="table-wrap"><table class="dl-table class-grid"><thead><tr><th>生徒</th>' +
       used.map(function (i) { return '<th>' + lv.lessons[i].no + '</th>'; }).join("") + '</tr></thead><tbody>';
+    function cellTxt(c) { return c ? (c.k === null ? "―" : c.k) + "／" + (c.g === null ? "―" : c.g) + "／" + (c.done ? c.ok + "/" + c.done : "―") : ""; }
     sums.forEach(function (x) {
-      h += '<tr><td>' + esc(x.name) + '</td>' + used.map(function (i) {
-        var c = x.s.cells[i];
-        return '<td>' + (c ? (c.k === null ? "―" : c.k) + "／" + (c.g === null ? "―" : c.g) + "／" + (c.done ? c.ok + "/" + c.done : "―") : "") + '</td>';
-      }).join("") + '</tr>';
+      h += '<tr><td>' + esc(x.name) + '</td>' + used.map(function (i) { return '<td>' + cellTxt(x.s.cells[i]) + '</td>'; }).join("") + '</tr>';
     });
-    h += '</tbody></table></div></section>';
+    h += '</tbody></table></div>';
+    // 印刷用：横に入りきるよう、10回ずつの表に分ける（画面では表示しない）
+    h += '<div class="class-grid-print" aria-hidden="true">';
+    for (var gi = 0; gi < used.length; gi += 10) {
+      var part = used.slice(gi, gi + 10);
+      h += '<table class="dl-table class-grid"><thead><tr><th>生徒</th>' + part.map(function (i) { return '<th>第' + lv.lessons[i].no + (lv.unit || "回") + '</th>'; }).join("") + '</tr></thead><tbody>' +
+        sums.map(function (x) { return '<tr><td>' + esc(x.name) + '</td>' + part.map(function (i) { return '<td>' + cellTxt(x.s.cells[i]) + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table>';
+    }
+    h += '</div></section>';
     h += classProgress(lv, sums);
     h += classRephrase(lv);
     h += classPractice(lv);
@@ -5431,10 +5437,12 @@
       return;
     }
     if (el && el.dataset.act === "print") {
-      // 学習の記録だけを印刷する
+      // 学習の記録だけを印刷する（クラスの記録はA4横）
+      var isClass = route().page === "class";
       document.body.classList.add("printing-record");
+      if (isClass) document.body.classList.add("printing-class");
       window.print();
-      document.body.classList.remove("printing-record");
+      document.body.classList.remove("printing-record", "printing-class");
       return;
     }
     var rr = route();

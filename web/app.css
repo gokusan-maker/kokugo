@@ -1054,3 +1054,22 @@ p { margin: 0 0 .8em; }
 .ov-part:disabled { opacity: 1; }
 .ov-part.right { background: var(--ok-soft); box-shadow: 0 0 0 3px var(--ok); }
 .ov-part.wrong { background: var(--accent-soft); box-shadow: 0 0 0 3px var(--ng); }
+/* クラスの記録の印刷（A4横） */
+.class-grid-print { display: none; }
+@page classland { size: A4 landscape; margin: 10mm; }
+@media print {
+  body.printing-class main { page: classland; }
+  body.printing-class .class-grid-print { display: block; }
+  body.printing-class .class-grid-print table { margin-bottom: 8pt; }
+  body.printing-class .dl-table, body.printing-class .dl-table th, body.printing-class .dl-table td { color: #000; }
+  body.printing-class .record .table-wrap:has(> .class-grid) { display: none; }
+  body.printing-class .table-wrap { overflow: visible !important; max-height: none !important; }
+  body.printing-class .record { border: 0; box-shadow: none; padding: 0; margin: 0 0 10pt; break-inside: auto; }
+  body.printing-class .record h2 { font-size: 13pt; margin: 6pt 0 4pt; break-after: avoid; }
+  body.printing-class .dl-table { width: 100%; font-size: 8.5pt; border-collapse: collapse; }
+  body.printing-class .dl-table th, body.printing-class .dl-table td { padding: 2pt 3pt; border: 1px solid #999; white-space: nowrap; }
+  body.printing-class .dl-table tr { break-inside: avoid; }
+  body.printing-class .linkbtn { color: #000; text-decoration: none; padding: 0; font: inherit; }
+  body.printing-class .sort-th { color: #000; }
+  body.printing-class .class-code, body.printing-class .file-btn { display: none !important; }
+}
