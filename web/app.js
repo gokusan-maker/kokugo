@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -281,6 +281,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/feel\/([a-z]+)/);
+    if (m) return { page: "feel", level: m[1] };
     m = location.hash.match(/^#\/para\/([a-z]+)/);
     if (m) return { page: "para", level: m[1] };
     m = location.hash.match(/^#\/pairs\/([a-z]+)/);
@@ -344,6 +346,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "feel") {
+      view.innerHTML = renderReason(levelOf(r.level), "feel");
     } else if (r.page === "para") {
       view.innerHTML = renderPara(levelOf(r.level));
     } else if (r.page === "pairs") {
@@ -401,7 +405,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   function pmTouch(r) {
     if (PM_PAGES.indexOf(r.page) < 0) return;
@@ -420,8 +424,8 @@
     if (page === "kinddrill") return sumStats(loadKD(lv));
     if (page === "evgame") { var b = evgBest(lv); return b ? "ベスト " + b + "秒" : ""; }
     if (page === "pairs") { var pb = prBest(lv); return pb !== undefined ? "ベスト " + pb + "/10" : ""; }
-    if (page === "reason") {
-      var ra = rsAll(), ok = 0, n = 0;
+    if (page === "reason" || page === "feel") {
+      var ra = rsAll(page), ok = 0, n = 0;
       Object.keys(ra).forEach(function (k) { if (k.indexOf(pre) === 0) { n++; if (ra[k]) ok++; } });
       return n ? "正解 " + ok + "/" + n + "問" : "";
     }
@@ -451,6 +455,7 @@
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
         ["#/evgame/" + k, "⏱ 根拠さがしタイムアタック", "根拠の行をできるだけ早くタップ"],
         ["#/reason/" + k, "🔎 理由の文さがし", "理由が書いてある文を選ぶ"],
+        ["#/feel/" + k, "💗 心情の文さがし", "気持ちが表れている文を選ぶ"],
         ["#/para/" + k, "📍 筆者の考えの段落さがし", "筆者の考えが書いてある段落を選ぶ"],
         ["#/rephrase/" + k, "✏ 傍線部の言いかえ練習", "傍線部を自分の言葉で言いかえる"]
       ] },
@@ -3042,20 +3047,31 @@
   // 理由の設問を5問。傍線部の前後10行の文から、理由が書いてある文（根拠の文）をすべて選ぶ。
   // 正解は設問データの根拠（人がつけた印）で決める。「から・ので・ため」は答え合わせのあとに色で示すだけ。
   // 結果は kokugo:v2:reason に { "<回のキー>|<問>": 1（正解）| 0 }
-  var rs = { lv: null, items: null, pos: 0, pick: {}, graded: false, ok: 0 };
-
-  function rsAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:reason")) || {}; } catch (e) { return {}; } }
+  var rs = { lv: null, mode: "reason", items: null, pos: 0, pick: {}, graded: false, ok: 0 };
+  // 同じしくみで「心情の文さがし」（心情の設問の根拠＝気持ちが表れている文）も行う。結果は kokugo:v2:feel
+  var RS_MODES = {
+    reason: { kinds: ["理由"], store: "kokugo:v2:reason", icon: "🔎", title: "理由の文さがし", what: "理由",
+      intro: "「なぜですか」の設問は、選択肢を見る前に、<b>理由が書いてある本文の文</b>を見つけるのが近道です。下の文から、理由になっている文をすべて選ぼう（1〜3文）。",
+      tip: "理由は、「〜から」「〜ので」「〜ため」で終わる文や、「なぜなら」「そのため」の前後にあることが多いです。ただし、そうした言葉がなくても理由になっている文もあります。傍線部の前後を、行き来して読もう。" },
+    feel: { kinds: ["心情", "心情の変化"], store: "kokugo:v2:feel", icon: "💗", title: "心情の文さがし", what: "気持ち",
+      intro: "気持ちを問う設問は、選択肢を見る前に、<b>登場人物の気持ちが表れている本文の文</b>を見つけるのが近道です。気持ちは、言葉だけでなく、行動・表情・会話・情景にも表れます。下の文から、根拠になる文をすべて選ぼう（1〜3文）。",
+      tip: "気持ちは「うれしい」「くやしい」のような言葉で書かれるとはかぎりません。「うつむいた」「声がふるえた」などの行動や表情、まわりの景色の書き方にも表れます。傍線部の前後で、その人物がしたこと・言ったことに注目しよう。" }
+  };
+  function rsAll(mode) { try { return JSON.parse(localStorage.getItem(RS_MODES[mode || "reason"].store)) || {}; } catch (e) { return {}; } }
   // 窓の中の文（「。」で区切る）。根拠の印がある文・傍線部をふくむ文を調べる
   function rsSents(L, Q) {
+    function depth(t) { var d = 0; for (var k = 0; k < t.length; k++) { if (/[「『]/.test(t[k])) d++; else if (/[」』]/.test(t[k]) && d > 0) d--; } return d; }
     var tags = Q.evidence.map(function (e) { return e.tag; }), out = [], cur = { t: "", ev: false, u: false, line: Q.window[0] };
     L.passage.lines.slice(Q.window[0] - 1, Q.window[1]).forEach(function (line, i) {
       line.forEach(function (g) {
-        g.t.split(/(?<=。)/).forEach(function (pt) {
+        g.t.split(/(?<=[。」])/).forEach(function (pt) {
+          // 「」の中の「。」では区切らない。会話文（「…」）のあとに次の会話・段落が始まるときは区切る
+          if (depth(cur.t) === 0 && /」$/.test(cur.t) && /^[　「『]/.test(pt)) { out.push(cur); cur = { t: "", ev: false, u: false, line: Q.window[0] + i }; }
           if (!cur.t.replace(/[　\s]/g, "")) cur.line = Q.window[0] + i;
           cur.t += pt;
           if (g.tags.some(function (t) { return tags.indexOf(t) >= 0; })) cur.ev = true;
           if (g.tags.indexOf("u" + Q.no) >= 0) cur.u = true;
-          if (/。$/.test(pt)) { out.push(cur); cur = { t: "", ev: false, u: false, line: Q.window[0] + i }; }
+          if (/。$/.test(pt) && depth(cur.t) === 0) { out.push(cur); cur = { t: "", ev: false, u: false, line: Q.window[0] + i }; }
         });
       });
     });
@@ -3079,37 +3095,41 @@
     idx.sort(function (a, b) { return a - b; });
     return idx.map(function (i) { return ss[i]; });
   }
-  function rsNew(lv) {
-    var rec = rsAll(), list = [];
+  function rsNew(lv, mode) {
+    var M = RS_MODES[mode], rec = rsAll(mode), list = [];
     lv.lessons.forEach(function (L) {
       L.passage.questions.forEach(function (Q) {
-        if (Q.kind !== "理由" || !rsCands(L, Q)) return;
+        if (M.kinds.indexOf(Q.kind) < 0 || !rsCands(L, Q)) return;
         var r = rec[key(L) + "|" + Q.no];
         list.push({ L: L, Q: Q, pri: r === undefined ? 0 : r ? 2 : 1, r: Math.random() });
       });
     });
     list.sort(function (a, b) { return a.pri - b.pri || a.r - b.r; });
-    rs = { lv: lv.key, items: list.slice(0, 5), pos: 0, pick: {}, graded: false, ok: 0 };
+    rs = { lv: lv.key, mode: mode, items: list.slice(0, 5), pos: 0, pick: {}, graded: false, ok: 0 };
   }
   function rsMark(t) { return esc(t).replace(/(なぜなら|そのため|から|ので|ため)(?=[、。」）]|だ[。、]|です)/g, '<b class="rs-kw">$1</b>').replace(/^(なぜなら|そのため)/, '<b class="rs-kw">$1</b>'); }
 
-  function renderReason(lv) {
-    if (rs.lv !== lv.key || !rs.items) rsNew(lv);
-    var h = '<section class="hero"><h1>🔎 理由の文さがし</h1><p class="muted">「なぜですか」の設問は、選択肢を見る前に、<b>理由が書いてある本文の文</b>を見つけるのが近道です。下の文から、理由になっている文をすべて選ぼう（1〜3文）。</p></section>';
+  function renderReason(lv, mode) {
+    mode = mode || "reason";
+    var M = RS_MODES[mode];
+    if (rs.lv !== lv.key || rs.mode !== mode || !rs.items) rsNew(lv, mode);
+    var h = '<section class="hero"><h1>' + M.icon + ' ' + M.title + '</h1><p class="muted">' + M.intro + '</p></section>';
     var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
-    if (!rs.items.length) return h + '<p class="muted">このレベルには、この練習に使える理由の設問がまだありません。</p>' + back;
+    if (!rs.items.length) return h + '<p class="muted">このレベルには、この練習に使える設問がまだありません。</p>' + back;
     if (rs.pos >= rs.items.length) {
-      return h + '<section class="panel"><h2>' + rs.items.length + '問中 ' + rs.ok + '問 正解</h2><p class="muted">理由は、「〜から」「〜ので」「〜ため」で終わる文や、「なぜなら」「そのため」の前後にあることが多いです。ただし、そうした言葉がなくても理由になっている文もあります。傍線部の前後を、行き来して読もう。</p>' +
+      return h + '<section class="panel"><h2>' + rs.items.length + '問中 ' + rs.ok + '問 正解</h2><p class="muted">' + M.tip + '</p>' +
         '<div class="btn-row"><button class="btn primary" data-act="rs-again">もう一度（ちがう問題）</button></div></section>' + back;
     }
     var x = rs.items[rs.pos], L = x.L, Q = x.Q, cands = rsCands(L, Q);
     h += '<p class="muted small drill-meta">' + (rs.pos + 1) + ' / ' + rs.items.length + '問　' + esc(noLabel(L)) + '　' + esc(L.passage.kind + "「" + L.passage.title + "」") + '</p>';
-    h += '<div class="panel rs-q"><p>' + esc(Q.prompt.replace(/最も適切なもの[\s\S]*$/, "").replace(/。$/, "")) + '。</p><p class="muted small">理由が書いてある文を、すべて選んで「答え合わせ」を押そう。</p></div><ol class="rs-list">';
+    var qtext = Q.prompt.replace(/最も適切なもの[\s\S]*$/, "").replace(/。$/, "") + "。";
+    if (mode === "feel" && Q.prompt.indexOf("とありますが") > 0) qtext = Q.prompt.split("とありますが")[0] + "とありますが、このときの気持ちがわかる文はどれですか。";
+    h += '<div class="panel rs-q"><p>' + esc(qtext) + '</p><p class="muted small">' + M.what + 'が書いてある文を、すべて選んで「答え合わせ」を押そう。</p></div><ol class="rs-list">';
     cands.forEach(function (c, i) {
       var on = !!rs.pick[i], cls = "rs-item" + (on ? " on" : "");
       if (rs.graded) cls += c.ev ? (on ? " right" : " miss") : (on ? " wrong" : "");
       h += '<li><button class="' + cls + '" data-act="rs-pick" data-i="' + i + '"' + (rs.graded ? " disabled" : "") + '><span class="muted small">' + c.line + '行目〜</span><br>' +
-        (rs.graded ? rsMark(c.t) : esc(c.t)) + (rs.graded ? '<span class="rs-tag">' + (c.ev ? (on ? "○ 理由の文" : "← 見落とした理由の文") : (on ? "× 理由ではない" : "")) + '</span>' : '') + '</button></li>';
+        (rs.graded && mode === "reason" ? rsMark(c.t) : esc(c.t)) + (rs.graded ? '<span class="rs-tag">' + (c.ev ? (on ? "○ " + M.what + "の文" : "← 見落とした" + M.what + "の文") : (on ? "× 根拠ではない" : "")) + '</span>' : '') + '</button></li>';
     });
     h += '</ol>';
     if (!rs.graded) {
@@ -3126,15 +3146,16 @@
     var act = el.dataset.act;
     if (!/^rs-/.test(act)) return false;
     var lv = levelOf(rr.level);
-    if (act === "rs-again") rsNew(lv);
+    var mode = rr.page === "feel" ? "feel" : "reason";
+    if (act === "rs-again") rsNew(lv, mode);
     else if (act === "rs-pick" && !rs.graded) { var i = +el.dataset.i; rs.pick[i] = !rs.pick[i]; }
     else if (act === "rs-grade") {
       var x = rs.items[rs.pos], cands = rsCands(x.L, x.Q);
       var right = cands.every(function (c, i) { return !!rs.pick[i] === c.ev; });
       rs.graded = true;
       if (right) rs.ok++;
-      var a = rsAll(); a[key(x.L) + "|" + x.Q.no] = right ? 1 : 0;
-      try { localStorage.setItem("kokugo:v2:reason", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+      var a = rsAll(mode); a[key(x.L) + "|" + x.Q.no] = right ? 1 : 0;
+      try { localStorage.setItem(RS_MODES[mode].store, JSON.stringify(a)); } catch (e) { /* 続ける */ }
       toast(right ? "○ 正解！" : "× 色のついた文を見て確かめよう");
     } else if (act === "rs-next") {
       rs.pos++; rs.pick = {}; rs.graded = false;
@@ -5310,7 +5331,7 @@
     if (el && rr.page === "conj" && conjClick(el, rr)) return;
     if (el && rr.page === "evgame" && evgClick(el, rr)) return;
     if (el && rr.page === "rephrase" && rpClick(el, rr)) return;
-    if (el && rr.page === "reason" && rsClick(el, rr)) return;
+    if (el && (rr.page === "reason" || rr.page === "feel") && rsClick(el, rr)) return;
     if (el && rr.page === "pairs" && prClick(el, rr)) return;
     if (el && rr.page === "para" && paClick(el, rr)) return;
     if (el && rr.page === "usage" && usageClick(el)) return;
