@@ -5256,22 +5256,22 @@
     var rows = [];
     lv.lessons.forEach(function (L) {
       L.passage.questions.forEach(function (Q) {
-        var n = 0, ok = 0, picks = {};
+        var n = 0, ok = 0, picks = {}, who = [];
         classFiles.forEach(function (f) {
           var st = null;
           try { st = JSON.parse(f.data[key(L)]); } catch (e) { st = null; }
           var q = st && st.q && st.q[Q.no];
           if (!q || !q.graded || !q.pick) return;
           n++;
-          if (q.pick === Q.answer) ok++; else picks[q.pick] = (picks[q.pick] || 0) + 1;
+          if (q.pick === Q.answer) ok++; else { picks[q.pick] = (picks[q.pick] || 0) + 1; who.push(f.name); }
         });
         if (!n) return;
         var worst = Object.keys(picks).sort(function (a, b) { return picks[b] - picks[a]; })[0];
         var wc = worst ? Q.choices.filter(function (c) { return c.kana === worst; })[0] : null;
-        rows.push({ L: L, Q: Q, n: n, ok: ok, worst: worst, wn: worst ? picks[worst] : 0, wc: wc });
+        rows.push({ L: L, Q: Q, n: n, ok: ok, worst: worst, wn: worst ? picks[worst] : 0, wc: wc, who: who });
       });
     });
-    var h = '<section class="panel record"><h2>設問ごとの正答率</h2>';
+    var h = classQRank(rows) + '<section class="panel record"><h2>設問ごとの正答率</h2>';
     if (!rows.length) return h + '<p class="muted">長文の設問の答え合わせの記録がまだありません。</p></section>';
     h += '<p class="muted small">正答率の低い順。「多かったまちがい」は、いちばん多く選ばれた×の選択肢と、その×の種類です。授業でとり上げる設問を選ぶのに使えます。</p>' +
       '<div class="table-wrap"><table class="dl-table qstat"><thead><tr><th>回・問</th><th>種類</th><th>正答率</th><th>多かったまちがい</th></tr></thead><tbody>';
@@ -5283,6 +5283,25 @@
         '<td>' + (r.worst ? r.worst + '（' + r.wn + '人）' + (r.wc && r.wc.type ? ' ' + esc(r.wc.type + ' ' + TYPE[r.wc.type].name) : '') : '―') + '</td></tr>';
     });
     return h + '</tbody></table></div></section>';
+  }
+
+  // よくまちがえる設問ランキング：まちがえた人数の多い順に5問。多かった×の選択肢の×の区切りと解説、まちがえた生徒も出す
+  function classQRank(rows) {
+    var top = rows.filter(function (r) { return r.n - r.ok > 0; }).sort(function (a, b) {
+      return (b.n - b.ok) - (a.n - a.ok) || a.ok / a.n - b.ok / b.n;
+    }).slice(0, 5);
+    if (!top.length) return "";
+    var h = '<section class="panel record qrank"><h2>🏷 よくまちがえる設問ランキング</h2><p class="muted small">まちがえた人数の多い順に5問。授業の解説で取り上げる設問選びに使えます。</p><ol class="qrank-list">';
+    top.forEach(function (r) {
+      var c = r.wc, wrong = r.n - r.ok;
+      h += '<li><p class="qrank-head"><a href="' + path(r.L, "q" + r.Q.no) + '"><b>' + esc(noLabel(r.L)) + ' 問' + r.Q.kanji + '</b></a>（' + esc(r.Q.kind) + '）「' + esc(r.L.passage.title) + '」　<b class="qrank-n">' + wrong + '人</b>がまちがい（' + r.n + '人中）</p>';
+      if (c && !c.ok && c.parts && c.bad !== null && c.bad !== undefined) {
+        h += '<p class="small">いちばん多かった答え：<b>' + c.kana + '</b>（' + r.wn + '人）　' + c.parts.map(function (pt, i) { return i === c.bad ? '<u class="qrank-bad">' + esc(pt) + '</u>' : esc(pt); }).join("") + '</p>' +
+          '<p class="small muted">×の理由（' + c.type + ' ' + esc(TYPE[c.type].name.replace(/（.*）/, "")) + '）：' + esc(c.why) + '</p>';
+      }
+      h += '<p class="small muted">まちがえた生徒：' + r.who.map(esc).join("・") + '</p></li>';
+    });
+    return h + '</ol></section>';
   }
 
   // クラスの記録を CSV に（Excel で文字化けしないよう BOM つき UTF-8、改行は CRLF）

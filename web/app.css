@@ -1170,3 +1170,10 @@ p { margin: 0 0 .8em; }
   body.printing-how .how-card li { font-size: 10.8pt; line-height: 1.5; margin-bottom: 0.5mm; }
   body.printing-how .how-card p { font-size: 10pt; color: #000; margin-top: 1.5mm; }
 }
+/* よくまちがえる設問ランキング */
+.qrank-list { padding-left: 1.4em; }
+.qrank-list > li { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.qrank-list > li:last-child { border-bottom: 0; }
+.qrank-list p { margin: 3px 0; line-height: 1.6; }
+.qrank-n { color: var(--ng); }
+.qrank-bad { text-decoration-color: var(--ng); text-decoration-thickness: 2px; }
