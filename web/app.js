@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -281,6 +281,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/split\/([a-z]+)/);
+    if (m) return { page: "split", level: m[1] };
     m = location.hash.match(/^#\/over\/([a-z]+)/);
     if (m) return { page: "over", level: m[1] };
     m = location.hash.match(/^#\/feel\/([a-z]+)/);
@@ -348,6 +350,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "split") {
+      view.innerHTML = renderSplit(levelOf(r.level));
     } else if (r.page === "over") {
       view.innerHTML = renderOver(levelOf(r.level));
     } else if (r.page === "feel") {
@@ -409,7 +413,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -459,6 +463,7 @@
     if (page === "typedrill") return sumStats(loadTD(lv));
     if (page === "kinddrill") return sumStats(loadKD(lv));
     if (page === "evgame") { var b = evgBest(lv); return b ? "ベスト " + b + "秒" : ""; }
+    if (page === "split") { var sb = spBest(lv); return sb !== undefined ? "ベスト " + sb + "/8" : ""; }
     if (page === "over") { var ob = ovBest(lv); return ob !== undefined ? "ベスト " + ob + "/10" : ""; }
     if (page === "pairs") { var pb = prBest(lv); return pb !== undefined ? "ベスト " + pb + "/10" : ""; }
     if (page === "reason" || page === "feel") {
@@ -490,6 +495,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/split/" + k, "／ 選択肢の区切り練習", "選択肢を内容のまとまりで区切る"],
         ["#/over/" + k, "⚠ 言いすぎさがし", "選択肢の言いすぎの部分を見つける"],
         ["#/evgame/" + k, "⏱ 根拠さがしタイムアタック", "根拠の行をできるだけ早くタップ"],
         ["#/reason/" + k, "🔎 理由の文さがし", "理由が書いてある文を選ぶ"],
@@ -3140,6 +3146,93 @@
     return true;
   }
 
+  // ------------------------------------------------------------ 選択肢の区切り練習
+
+  // 3つ以上の区切り（parts）がある選択肢を8問。文字をタップすると、その字のあとに「／」が入る。
+  // 人がつけた区切りとくらべる（「、」の直前に入れた区切りは「、」のあととみなす。「、」のない区切りは前後2字までを○）
+  // ベストは kokugo:v2:split に { レベル: 正解数 }
+  var sp = { lv: null, items: null, pos: 0, cut: {}, graded: false, ok: 0 };
+  function spBest(lv) { try { return (JSON.parse(localStorage.getItem("kokugo:v2:split")) || {})[lv.key]; } catch (e) { return undefined; } }
+  function spNew(lv) {
+    var all = [];
+    lv.lessons.forEach(function (L) {
+      L.passage.questions.forEach(function (Q) { Q.choices.forEach(function (c) { if (c.parts && c.parts.length >= 3) all.push({ L: L, Q: Q, c: c }); }); });
+    });
+    sp = { lv: lv.key, items: shuffle(all).slice(0, 8), pos: 0, cut: {}, graded: false, ok: 0 };
+  }
+  function spTruth(c) { var t = [], n = 0; c.parts.slice(0, -1).forEach(function (p) { n += p.length; t.push({ at: n, comma: /[、，。]$/.test(p) }); }); return t; }
+  function spUser(text, cut) {
+    return Object.keys(cut).map(Number).sort(function (a, b) { return a - b; }).map(function (i) {
+      var at = i + 1;
+      while (at < text.length && /[、，。」]/.test(text[at])) at++;
+      return at;
+    });
+  }
+  function spGrade(c, cut) {
+    var text = c.parts.join(""), u = spUser(text, cut), used = {}, hit = 0;
+    var res = spTruth(c).map(function (t) {
+      var w = t.comma ? 0 : 2, f = -1;
+      u.forEach(function (x, j) { if (f < 0 && !used[j] && Math.abs(x - t.at) <= w) f = j; });
+      if (f >= 0) { used[f] = 1; hit++; }
+      return f >= 0;
+    });
+    var extra = u.filter(function (x, j) { return !used[j]; }).length;
+    return { res: res, hit: hit, n: res.length, extra: extra, ok: hit === res.length && !extra };
+  }
+  function renderSplit(lv) {
+    if (sp.lv !== lv.key || !sp.items) spNew(lv);
+    var best = spBest(lv);
+    var h = '<section class="hero"><h1>／ 選択肢の区切り練習</h1><p class="muted">選択肢は、内容のまとまりごとに区切って本文とくらべるのが消去法の第一歩です。区切りたいところの<b>前の字</b>をタップすると「／」が入ります（もう一度タップで消える）。' +
+      (best !== undefined ? '<br>ベスト：<b>' + best + ' / 8</b>' : '') + '</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!sp.items.length) return h + '<p class="muted">問題がありません。</p>' + back;
+    if (sp.pos >= sp.items.length) {
+      return h + '<section class="panel"><h2>' + sp.items.length + '問中 ' + sp.ok + '問 ぴったり</h2>' + (best !== undefined && sp.ok >= best ? '<p class="msg ok">ベスト記録です！</p>' : '') +
+        '<p class="muted">区切りは「〜て、」「〜ので、」「〜のは」「〜ことで」のように、意味のまとまりが切りかわるところに入れます。区切ったら、1つずつ本文と照らし合わせて○×をつけよう。</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="sp-again">もう一度（ちがう問題）</button></div></section>' + back;
+    }
+    var x = sp.items[sp.pos], text = x.c.parts.join(""), g = sp.graded, G = g ? spGrade(x.c, sp.cut) : null;
+    h += '<p class="muted small drill-meta">' + (sp.pos + 1) + ' / ' + sp.items.length + '問　ぴったり ' + sp.ok + '　' + esc(noLabel(x.L)) + ' 問' + x.Q.kanji + '（' + esc(x.Q.kind) + '）</p>' +
+      '<div class="panel"><p class="small muted">' + esc(x.Q.prompt.replace(/最も適切なもの[\s\S]*$/, "").replace(/。$/, "")) + '。</p>' +
+      '<p class="small">選択肢 ' + x.c.kana + ' を ' + x.c.parts.length + 'つのまとまりに区切ろう（「／」を ' + (x.c.parts.length - 1) + 'つ）</p><p class="sp-text">';
+    for (var i = 0; i < text.length; i++) {
+      h += '<button class="sp-ch" data-act="sp-cut" data-i="' + i + '"' + (g || i === text.length - 1 ? ' disabled' : '') + '>' + esc(text[i]) + '</button>' + (sp.cut[i] ? '<span class="sp-sl">／</span>' : '');
+    }
+    h += '</p>';
+    if (!g) {
+      var nc = Object.keys(sp.cut).length;
+      h += '<div class="btn-row"><button class="btn primary" data-act="sp-grade"' + (nc ? '' : ' disabled') + '>くらべる</button><span class="muted small">いま「／」' + nc + 'つ</span></div>';
+    } else {
+      h += '<p class="' + (G.ok ? "conj-ok" : "conj-ng") + '">' + (G.ok ? "○ ぴったり！" : "区切り " + G.hit + " / " + G.n + " か所が同じ" + (G.extra ? "（よけいな「／」が " + G.extra + "つ）" : "")) + '</p>' +
+        '<p class="small">区切りの例：</p><ol class="sp-ans">' + x.c.parts.map(function (pt, j) { return '<li>' + esc(pt) + (j < G.res.length ? (G.res[j] ? ' <span class="sp-mk ok">○</span>' : ' <span class="sp-mk ng">←ここで区切る</span>') : '') + '</li>'; }).join("") + '</ol>' +
+        (x.c.ok ? '<p class="small">この選択肢は<b>正解（○）</b>です。どのまとまりも本文に根拠があります。</p>' :
+          '<p class="small">この選択肢は×で、×になっているのは <b>' + "①②③④⑤"[x.c.bad] + '「' + esc(x.c.parts[x.c.bad]) + '」</b>（' + x.c.type + ' ' + esc(TYPE[x.c.type].name.replace(/（.*）/, "")) + '）。区切ると、どこがちがうかが見つけやすくなります。</p>') +
+        '<div class="btn-row"><button class="btn primary" data-act="sp-next">' + (sp.pos < sp.items.length - 1 ? "次へ" : "結果を見る") + '</button></div>';
+    }
+    return h + '</div>' + back;
+  }
+  function spClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^sp-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "sp-again") spNew(lv);
+    else if (act === "sp-cut" && !sp.graded) { var i = +el.dataset.i; if (sp.cut[i]) delete sp.cut[i]; else sp.cut[i] = 1; }
+    else if (act === "sp-grade" && !sp.graded) { sp.graded = true; if (spGrade(sp.items[sp.pos].c, sp.cut).ok) sp.ok++; }
+    else if (act === "sp-next" && sp.graded) {
+      sp.pos++; sp.cut = {}; sp.graded = false;
+      if (sp.pos >= sp.items.length) {
+        var b = {};
+        try { b = JSON.parse(localStorage.getItem("kokugo:v2:split")) || {}; } catch (e) { b = {}; }
+        if (b[lv.key] === undefined || sp.ok > b[lv.key]) { b[lv.key] = sp.ok; try { localStorage.setItem("kokugo:v2:split", JSON.stringify(b)); } catch (e) { /* 続ける */ } }
+        markStudied();
+        logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: sp.ok, n: sp.items.length });
+      }
+      window.scrollTo(0, 0);
+    }
+    render();
+    return true;
+  }
+
   // ------------------------------------------------------------ 筆者の考えの段落さがし
 
   // 説明文・論説文・随筆で「筆者の考え」の設問がある回から5回分。段落を一覧にし、筆者の考えが書いてある段落をすべて選ぶ。
@@ -5658,6 +5751,7 @@
     if (el && (rr.page === "reason" || rr.page === "feel") && rsClick(el, rr)) return;
     if (el && rr.page === "pairs" && prClick(el, rr)) return;
     if (el && rr.page === "para" && paClick(el, rr)) return;
+    if (el && rr.page === "split" && spClick(el, rr)) return;
     if (el && rr.page === "over" && ovClick(el, rr)) return;
     if (el && rr.page === "usage" && usageClick(el)) return;
     if (el && rr.page === "review") {

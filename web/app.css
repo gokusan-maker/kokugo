@@ -1141,3 +1141,13 @@ p { margin: 0 0 .8em; }
   body.printing-ol .ol-table th, body.printing-ol .ol-table td { border-color: #000; color: #000; }
   body.printing-ol .ol-table td { height: 13mm; }
 }
+/* 選択肢の区切り練習 */
+.sp-text { font-size: 20px; line-height: 2.1; margin: 10px 0; word-break: break-all; }
+.sp-ch { background: none; border: 0; padding: 0 1px; font: inherit; color: inherit; cursor: pointer; border-radius: 4px; }
+.sp-ch:hover:not(:disabled) { background: var(--accent-soft); }
+.sp-ch:disabled { cursor: default; color: inherit; }
+.sp-sl { color: var(--accent); font-weight: 700; margin: 0 2px; }
+.sp-ans { padding-left: 1.4em; }
+.sp-ans li { margin-bottom: 4px; line-height: 1.7; }
+.sp-mk.ok { color: var(--ok); font-weight: 700; }
+.sp-mk.ng { color: var(--ng); font-size: 12px; }
