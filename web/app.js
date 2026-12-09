@@ -2389,6 +2389,36 @@
     return h + '</section>';
   }
 
+  // 結果の画面の「今日の3行まとめ」：漢字・語句／長文／×の種類を、記録から自動で3行に
+  function threeLines(L, st, missed) {
+    var P = L.passage, lines = [];
+    function wrongs(kind) {
+      var s = st[kind], w = [];
+      testItems(L[kind]).forEach(function (it, i) { if (!s.over[i] && !isRight(it, s.ans[i])) w.push(it.a); });
+      return w;
+    }
+    var parts = [], miss = [];
+    [["kanji", "漢字"], ["goku", goName(L)]].forEach(function (k) {
+      if (!st[k[0]].graded) return;
+      var n = testItems(L[k[0]]).length, w = wrongs(k[0]);
+      parts.push(k[1] + " " + (n - w.length) + "/" + n);
+      miss = miss.concat(w);
+    });
+    if (parts.length) lines.push({ h: "漢字・語句", t: parts.join("、") + "。" + (miss.length ? "覚え直すもの：" + miss.slice(0, 4).join("・") + (miss.length > 4 ? " ほか" + (miss.length - 4) : "") + "。" : "全問正解！") });
+    var done = P.questions.filter(function (Q) { return st.q[Q.no] && st.q[Q.no].graded; });
+    if (done.length) {
+      var ok = done.filter(function (Q) { return st.q[Q.no].pick === Q.answer; }), ng = done.filter(function (Q) { return st.q[Q.no].pick !== Q.answer; });
+      lines.push({ h: "長文", t: P.kind + "「" + P.title + "」で " + ok.length + "/" + done.length + "問正解。" +
+        (ng.length ? ng.map(function (Q) { return "問" + Q.kanji + "（" + Q.kind + "）"; }).join("・") + "を、根拠の行にもどって見直そう。" : "根拠をもとに正しく選べた。") });
+    }
+    var ks = Object.keys(missed).sort(function (a, b) { return missed[b] - missed[a]; });
+    if (done.length) lines.push({ h: "×の種類", t: ks.length ? "いちばん見落としたのは " + ks[0] + "「" + TYPE[ks[0]].name.replace(/（.*）/, "") + "」（" + missed[ks[0]] + "か所）。" + TYPE[ks[0]].hint : "×の選択肢の見落としはなし。この調子！" });
+    if (!lines.length) return "";
+    var txt = noLabel(L) + "のまとめ\n" + lines.map(function (x, i) { return (i + 1) + ". " + x.h + "：" + x.t; }).join("\n");
+    return '<div class="panel three-lines"><h3>📌 今日の3行まとめ</h3><ol>' + lines.map(function (x) { return '<li><b>' + esc(x.h) + '</b>　' + esc(x.t) + '</li>'; }).join("") + '</ol>' +
+      '<div class="btn-row"><button class="btn small" data-act="tl-copy" data-text="' + esc(txt) + '">まとめをコピー</button></div></div>';
+  }
+
   function renderResult(L, st) {
     var P = L.passage;
     var qOk = 0, judged = 0, judgedOk = 0, missed = {};
@@ -2413,6 +2443,7 @@
       '<div>長文（選択問題）<b>' + qOk + '</b>/ ' + P.questions.length + '</div>' +
       '<div>○×の判断の正確さ<b>' + (judged ? Math.round(judgedOk / judged * 100) + "%" : "―") + '</b>' + (judged ? judgedOk + " / " + judged + " か所" : "区切りに○×をつけよう") + '</div>' +
       '</div>';
+    h += threeLines(L, st, missed);
     var taR = taAll()[key(L)];
     if (taR && taR.end) h += taDone(L, taR);
     var keys = Object.keys(missed);
@@ -5505,6 +5536,12 @@
       return;
     }
     if (el && el.dataset.act === "chk-fill") { chkFill = el.checked; var keepOpen = true; render(); var cb2 = view.querySelector(".chk-box"); if (cb2 && keepOpen) cb2.open = true; return; }
+    if (el && el.dataset.act === "tl-copy") {
+      var tt = el.dataset.text;
+      var fb = function () { var ta = document.createElement("textarea"); ta.value = tt; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e2) { /* 続ける */ } ta.remove(); toast("コピーしました"); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tt).then(function () { toast("コピーしました"); }, fb); else fb();
+      return;
+    }
     if (el && el.dataset.act === "wq-next") { weekQShift++; render(); return; }
     if (el && el.dataset.act === "wq-print") {
       document.body.classList.add("printing-wq");

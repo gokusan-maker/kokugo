@@ -1111,3 +1111,7 @@ p { margin: 0 0 .8em; }
 .pm-bar.today .pm-w { font-weight: 700; }
 .pm-n { font-size: 11px; color: var(--muted); min-height: 14px; }
 .pm-w { font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); width: 100%; text-align: center; }
+/* 今日の3行まとめ */
+.three-lines { margin-top: 14px; border-left: 4px solid var(--accent); }
+.three-lines ol { padding-left: 1.3em; margin: 6px 0; }
+.three-lines li { margin: 0 0 6px; line-height: 1.7; }
