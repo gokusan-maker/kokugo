@@ -3945,6 +3945,31 @@
     { name: "内容一致", kinds: ["本文の内容に合うもの", "内容一致"], tip: "選択肢を区切って、それぞれ本文のどこに書いてあるかを確かめよう。" }
   ];
 
+  // 設問の種類ごとの「解き方カード」（ポケットサイズ。A4に6枚、切り取り線つき）
+  var HOW_CARDS = [
+    { name: "心情", steps: ["傍線部の人物を確かめる（だれの気持ち？）", "前後10行で、行動・表情・会話・情景をさがす", "「なぜその気持ちになったか（きっかけ）」もセットで読む", "選択肢を区切り、気持ちの言葉が本文と合うかくらべる"],
+      mark: "うつむく・にぎりしめる・目をそらす／天気や景色の変化／「……」の間", ng: "B 反対の気持ち・D 人物のとりちがえ" },
+    { name: "理由", steps: ["傍線部の「何について」の理由かを確かめる", "「から・ので・ため・なぜなら」をさがす", "傍線部より前（原因）に答えがあることが多い", "選択肢の「〜ので」の前後が本文のつながりと同じか確かめる"],
+      mark: "から・ので・ため・なぜなら・〜のは…だからだ", ng: "E 理由・つながりがちがう・A 書いていない" },
+    { name: "内容説明", steps: ["傍線部を短く区切り、むずかしい言葉に印をつける", "同じ内容を言いかえている文を前後からさがす", "指示語は、すぐ前から指している内容をさがし、当てはめて読む", "選択肢が傍線部の全部を説明しているか確かめる"],
+      mark: "つまり・すなわち・このように・〜ということ", ng: "A 書いていない・一部だけの説明" },
+    { name: "筆者の考え", steps: ["具体例と、筆者の意見を分けて読む", "最初と最後の段落に注目する", "意見を表す文末（〜べきだ・〜ではないか）をさがす", "選択肢が具体例だけの話になっていないか確かめる"],
+      mark: "〜べきだ・〜ではないだろうか・大切なのは・つまり", ng: "C 言いすぎ・B 反対の主張" },
+    { name: "表現", steps: ["どんな表現か名前をつける（たとえ・くり返し・短い文 など）", "その表現が何を強めているかを考える", "場面の気持ちや流れとつなげる", "選択肢の「効果」が本文の場面に合うか確かめる"],
+      mark: "〜のような（たとえ）・くり返し・体言止め・「──」「……」", ng: "A 書いていない効果・C 言いすぎ" },
+    { name: "内容一致", steps: ["選択肢を2〜3つに区切る", "区切りごとに本文のどこに書いてあるかをさがす", "1つでも本文とちがえば×", "「必ず・すべて・だけ」の強い言葉に注意する"],
+      mark: "数字・人物名・時の言葉（はじめ・最後に）", ng: "C 言いすぎ・F 時のとりちがえ" }
+  ];
+  function howCards() {
+    var h = '<details class="panel how-box"><summary><b>🖨 解き方カード（6枚）を印刷</b><span class="muted small">　設問の種類ごとの手順。切ってふでばこに</span></summary>' +
+      '<div class="btn-row"><button class="btn primary small" data-act="how-print">印刷する（A4に6枚）</button></div><div class="how-sheet">';
+    HOW_CARDS.forEach(function (c) {
+      h += '<div class="how-card"><h3>「' + esc(c.name) + '」の問題の解き方</h3><ol>' + c.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ol>' +
+        '<p><b>目じるし</b>　' + esc(c.mark) + '</p><p><b>よくある×</b>　' + esc(c.ng) + '</p></div>';
+    });
+    return h + '</div></details>';
+  }
+
   function kdKey(lv) { return "kokugo:v2:kinddrill:" + lv.key; }
   function loadKD(lv) { try { var d = JSON.parse(localStorage.getItem(kdKey(lv))); if (d && d.stats) return d; } catch (e) { /* 続ける */ } return { stats: {} }; }
   function saveKD(lv, d) { try { localStorage.setItem(kdKey(lv), JSON.stringify(d)); } catch (e) { /* 続ける */ } }
@@ -3981,7 +4006,7 @@
         h += '<a class="deck" href="#/kinddrill/' + lv.key + '/' + i + '"><b>' + esc(G.name) + '</b><span>' + n + '問' +
           (t && t.n ? '・これまで ' + Math.round(t.ok / t.n * 100) + '%（' + t.ok + '/' + t.n + '）' : '') + '</span></a>';
       });
-      return h + '</div>' + back;
+      return h + '</div>' + howCards() + back;
     }
     var G = KIND_GROUPS[g], key = lv.key + "/" + g;
     if (kdState.key !== key || !kdState.items) kdState = { key: key, items: kindItems(lv, g), pos: 0, pick: null, ok: 0 };
@@ -5669,6 +5694,13 @@
       return;
     }
     if (el && el.dataset.act === "chk-fill") { chkFill = el.checked; var keepOpen = true; render(); var cb2 = view.querySelector(".chk-box"); if (cb2 && keepOpen) cb2.open = true; return; }
+    if (el && el.dataset.act === "how-print") {
+      var hb = view.querySelector(".how-box"); if (hb) hb.open = true;
+      document.body.classList.add("printing-how");
+      window.print();
+      document.body.classList.remove("printing-how");
+      return;
+    }
     if (el && el.dataset.act === "ol-q") {
       var olR = route(), olL = olR.page === "lesson" ? lessonOf(olR.level, olR.n) : null; if (olL) { olQ[key(olL)] = +el.dataset.i; render(); var ob = view.querySelector(".ol-box"); if (ob) ob.open = true; }
       return;

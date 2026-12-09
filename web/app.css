@@ -1151,3 +1151,22 @@ p { margin: 0 0 .8em; }
 .sp-ans li { margin-bottom: 4px; line-height: 1.7; }
 .sp-mk.ok { color: var(--ok); font-weight: 700; }
 .sp-mk.ng { color: var(--ng); font-size: 12px; }
+/* 解き方カード */
+.how-box summary { cursor: pointer; }
+.how-sheet { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 10px; }
+@media (min-width: 640px) { .how-sheet { grid-template-columns: 1fr 1fr; } }
+.how-card { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card); }
+.how-card h3 { margin: 0 0 4px; font-size: 16px; }
+.how-card ol { padding-left: 1.3em; margin: 4px 0; }
+.how-card li { font-size: 14px; line-height: 1.6; }
+.how-card p { font-size: 13px; margin: 4px 0; line-height: 1.5; }
+@media print {
+  body.printing-how main > :not(.how-box) { display: none !important; }
+  body.printing-how .how-box > :not(.how-sheet) { display: none !important; }
+  body.printing-how .how-box { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-how .how-sheet { grid-template-columns: 1fr 1fr; gap: 0; margin: 0; }
+  body.printing-how .how-card { height: 86mm; box-sizing: border-box; border: 1px dashed #000; border-radius: 0; padding: 5mm; background: #fff; color: #000; break-inside: avoid; }
+  body.printing-how .how-card h3 { font-size: 14pt; margin-bottom: 3mm; }
+  body.printing-how .how-card li { font-size: 10.8pt; line-height: 1.5; margin-bottom: 0.5mm; }
+  body.printing-how .how-card p { font-size: 10pt; color: #000; margin-top: 1.5mm; }
+}
