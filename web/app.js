@@ -411,8 +411,40 @@
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
   var PM_PAGES = ["over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
+  // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
+  function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
+  function pmCount(page) {
+    var a = pmDays(), t = ymd(new Date()), lim = new Date();
+    lim.setDate(lim.getDate() - 13);
+    var l = ymd(lim);
+    Object.keys(a).forEach(function (d) { if (d < l) delete a[d]; });
+    a[t] = a[t] || {};
+    a[t][page] = (a[t][page] || 0) + 1;
+    try { localStorage.setItem("kokugo:v2:pmdays", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+  }
+  // この7日間（今日をふくむ）の回数のグラフ
+  function pmWeek() {
+    var a = pmDays(), d = new Date(), days = [], tot = 0, max = 1, pages = {};
+    d.setDate(d.getDate() - 6);
+    for (var i = 0; i < 7; i++) {
+      var k = ymd(d), n = 0, x = a[k] || {};
+      Object.keys(x).forEach(function (p) { n += x[p]; pages[p] = (pages[p] || 0) + x[p]; });
+      days.push({ d: k, w: "日月火水木金土"[d.getDay()], n: n });
+      tot += n; if (n > max) max = n;
+      d.setDate(d.getDate() + 1);
+    }
+    var h = '<div class="pm-week" aria-label="この7日間に練習ページを開いた回数"><p class="small"><b>この7日間の練習：' + tot + '回</b>';
+    var kinds = Object.keys(pages).length;
+    h += kinds ? '<span class="muted">（' + kinds + '種類）</span>' : '<span class="muted">（まだありません）</span>';
+    h += '</p><div class="pm-bars">';
+    days.forEach(function (x, i) {
+      h += '<div class="pm-bar' + (i === 6 ? ' today' : '') + '"><span class="pm-n">' + (x.n || '') + '</span><i style="height:' + (x.n ? Math.max(8, Math.round(x.n / max * 100)) : 0) + '%"></i><span class="pm-w">' + (i === 6 ? '今日' : x.w) + '</span></div>';
+    });
+    return { html: h + '</div></div>', tot: tot };
+  }
   function pmTouch(r) {
     if (PM_PAGES.indexOf(r.page) < 0) return;
+    pmCount(r.page);
     var a = pmLast(), t = ymd(new Date());
     if (a[r.page] === t) return;
     a[r.page] = t;
@@ -484,7 +516,8 @@
       });
       h += '</div>';
     });
-    return '<details class="panel practice-menu"' + (open ? " open" : "") + '><summary><b>練習メニュー（' + n + '）</b><span class="muted small">　ドリル・クイズ・ゲームの一覧</span></summary>' + h + '</details>';
+    var wk = pmWeek();
+    return '<details class="panel practice-menu"' + (open ? " open" : "") + '><summary><b>練習メニュー（' + n + '）</b><span class="muted small">　' + (wk.tot ? 'この7日間 ' + wk.tot + '回' : 'ドリル・クイズ・ゲームの一覧') + '</span></summary>' + wk.html + h + '</details>';
   }
   document.addEventListener("toggle", function (e) {
     if (e.target.classList && e.target.classList.contains("tm-box")) tmOpen = e.target.open;

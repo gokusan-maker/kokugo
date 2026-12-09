@@ -1101,3 +1101,13 @@ p { margin: 0 0 .8em; }
   body.printing-tm .tm-list li { margin-bottom: 5pt; break-inside: avoid; }
   body.printing-tm .tm-key { break-before: page; border: 0; }
 }
+/* 練習メニュー：この7日間の回数 */
+.pm-week { margin: 6px 0 4px; }
+.pm-week p { margin: 0 0 4px; }
+.pm-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 74px; align-items: end; }
+.pm-bar { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.pm-bar i { display: block; width: 70%; max-width: 28px; background: var(--accent); border-radius: 4px 4px 0 0; opacity: .75; }
+.pm-bar.today i { opacity: 1; }
+.pm-bar.today .pm-w { font-weight: 700; }
+.pm-n { font-size: 11px; color: var(--muted); min-height: 14px; }
+.pm-w { font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); width: 100%; text-align: center; }
