@@ -1115,3 +1115,29 @@ p { margin: 0 0 .8em; }
 .three-lines { margin-top: 14px; border-left: 4px solid var(--accent); }
 .three-lines ol { padding-left: 1.3em; margin: 6px 0; }
 .three-lines li { margin: 0 0 6px; line-height: 1.7; }
+/* おうちで音読カード */
+.ol-box summary { cursor: pointer; }
+.ol-sheet { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; background: var(--card); }
+.ol-head { font-size: 13px; margin-bottom: 6px; }
+.ol-text { overflow-x: auto; }
+.ol-body { writing-mode: vertical-rl; font-family: var(--mincho); font-size: 18px; line-height: 2; height: 21em; margin-left: auto; }
+.ol-line { white-space: nowrap; }
+.ol-body .bp-u { text-decoration: underline; text-underline-position: left; }
+.ol-tips, .ol-foot { font-size: 13px; margin: 8px 0; }
+.ol-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ol-table th, .ol-table td { border: 1px solid var(--line); padding: 4px; text-align: center; }
+.ol-table td { height: 2.4em; }
+.ol-table td:last-child { width: 38%; }
+@media print {
+  body.printing-ol main > :not(.ol-box) { display: none !important; }
+  body.printing-ol .ol-box > :not(.ol-sheet) { display: none !important; }
+  body.printing-ol .ol-box { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-ol .ol-sheet { border: 0; padding: 0; margin: 0; background: #fff; color: #000; }
+  body.printing-ol .ol-head { font-size: 11pt; margin-bottom: 4mm; }
+  body.printing-ol .ol-text { overflow: visible; }
+  body.printing-ol .ol-body { font-size: 15pt; line-height: 2.1; height: 172mm; }
+  body.printing-ol .ol-tips, body.printing-ol .ol-foot { font-size: 10.5pt; color: #000; }
+  body.printing-ol .ol-table { font-size: 10.5pt; }
+  body.printing-ol .ol-table th, body.printing-ol .ol-table td { border-color: #000; color: #000; }
+  body.printing-ol .ol-table td { height: 13mm; }
+}

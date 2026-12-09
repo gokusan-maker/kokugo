@@ -1224,6 +1224,46 @@
     return h + '</section>';
   }
 
+  // ------------------------------------------------------------ おうちで音読カード（保護者向け）
+
+  // 傍線部をふくむ段落を中心に、12行までの本文を大きな縦書きで1枚に。下に「読んだ日・回数・サイン」の欄
+  var olQ = {};
+  function olRange(L, Q) {
+    var P = L.passage, ps = paragraphs(P), MAX = 12, u0 = Q.u[0], u1 = Q.u[1];
+    var sel = ps.filter(function (p) { return p.e >= u0 - 3 && p.s <= u1 + 3; });
+    var core = function (p) { return p.e >= u0 && p.s <= u1; };
+    var span = function () { return sel[sel.length - 1].e - sel[0].s + 1; };
+    while (span() > MAX && sel.length > 1) {
+      var a = sel[0], b = sel[sel.length - 1];
+      if (core(a) && core(b)) break;
+      if (!core(a) && (core(b) || u0 - a.s >= b.e - u1)) sel.shift(); else sel.pop();
+    }
+    var s0 = sel[0].s, e0 = sel[sel.length - 1].e;
+    if (e0 - s0 + 1 > MAX) { s0 = Math.max(s0, u0 - 2); e0 = Math.min(e0, s0 + MAX - 1); }
+    return [s0, e0];
+  }
+  function ondokuCard(L) {
+    var P = L.passage, qi = olQ[key(L)] || 0, Q = P.questions[qi], r = olRange(L, Q);
+    var h = '<details class="panel ol-box"><summary><b>🏠 おうちで音読カード</b><span class="muted small">　保護者の方へ：傍線部のまわりを大きな字で印刷し、読んだらサイン</span></summary>' +
+      '<p class="small">どの傍線部のまわりを読みますか？</p><div class="btn-row">';
+    P.questions.forEach(function (x, i) {
+      h += '<button class="btn small' + (i === qi ? ' on' : '') + '" data-act="ol-q" data-i="' + i + '">傍線部' + "①②③④⑤"[x.no - 1] + '（問' + x.kanji + '）</button>';
+    });
+    h += '<button class="btn primary small" data-act="ol-print">🖨 印刷する</button></div>';
+    h += '<div class="ol-sheet"><div class="ol-head"><b>おうちで音読カード</b>　' + esc(L.levelName + " " + noLabel(L)) + '　' + esc(P.kind) + '「' + esc(P.title) + '」　' + r[0] + '〜' + r[1] + '行目</div>' +
+      '<div class="ol-text"><div class="ol-body">';
+    P.lines.slice(r[0] - 1, r[1]).forEach(function (line) {
+      h += '<div class="ol-line">' + line.map(function (g) {
+        var u = g.tags.indexOf("u" + Q.no) >= 0;
+        return u ? '<span class="bp-u">' + esc(g.t) + '</span>' : esc(g.t);
+      }).join("") + '</div>';
+    });
+    h += '</div></div><p class="ol-tips">めあて：①はっきりした声で　②「、」「。」で区切って　③傍線部の気持ち・考えを思いうかべて</p>' +
+      '<table class="ol-table"><thead><tr><th>読んだ日</th><th>読んだ回数</th><th>①</th><th>②</th><th>③</th><th>おうちの人のサイン・ひとこと</th></tr></thead><tbody>';
+    for (var i = 0; i < 3; i++) h += '<tr><td>　/　</td><td>○ ○ ○</td><td></td><td></td><td></td><td></td></tr>';
+    return h + '</tbody></table><p class="ol-foot">①〜③は ◎（よくできた）・○（できた）・△（もう少し）でつけよう。</p></div></details>';
+  }
+
   // ------------------------------------------------------------ 長文のしおり
 
   // kokugo:v2:bookmarks に [{ lv, no, line, text, d }] で保存（新しいものが先）
@@ -2463,7 +2503,7 @@
       });
       h += '</ul><p class="muted small">合計 ' + mmss(sum) + '。1問あたりの目安は、基礎で8分、発展で10分です。長くかかった問題は、根拠さがしのステップを見直そう。</p>';
     }
-    h += '</div><div class="panel"><h3>プリントで復習</h3><div class="btn-row">' + pdfButtons(L) + '</div></div>' +
+    h += '</div>' + ondokuCard(L) + '<div class="panel"><h3>プリントで復習</h3><div class="btn-row">' + pdfButtons(L) + '</div></div>' +
       '<div class="btn-row">' + (P.questions.some(function (Q) { return st.q[Q.no]; }) ? '<button class="btn" data-act="reset-chobun">長文をもう一度最初から解く</button>' : '') +
       '<button class="btn" data-act="reset-lesson">この回を最初からやり直す</button></div>' +
       '<p class="muted small">「長文をもう一度最初から解く」は、長文の答え・印・区切り・時間だけを消します（漢字・語句の結果やメモはそのまま）。</p>';
@@ -5536,6 +5576,17 @@
       return;
     }
     if (el && el.dataset.act === "chk-fill") { chkFill = el.checked; var keepOpen = true; render(); var cb2 = view.querySelector(".chk-box"); if (cb2 && keepOpen) cb2.open = true; return; }
+    if (el && el.dataset.act === "ol-q") {
+      var olR = route(), olL = olR.page === "lesson" ? lessonOf(olR.level, olR.n) : null; if (olL) { olQ[key(olL)] = +el.dataset.i; render(); var ob = view.querySelector(".ol-box"); if (ob) ob.open = true; }
+      return;
+    }
+    if (el && el.dataset.act === "ol-print") {
+      var ob2 = view.querySelector(".ol-box"); if (ob2) ob2.open = true;
+      document.body.classList.add("printing-ol");
+      window.print();
+      document.body.classList.remove("printing-ol");
+      return;
+    }
     if (el && el.dataset.act === "tl-copy") {
       var tt = el.dataset.text;
       var fb = function () { var ta = document.createElement("textarea"); ta.value = tt; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); } catch (e2) { /* 続ける */ } ta.remove(); toast("コピーしました"); };
