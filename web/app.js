@@ -2568,6 +2568,46 @@
     return { cells: cells, started: st.kanji.graded || st.goku.graded || done > 0 };
   }
 
+  // 保護者向け：この7日間の学習レポート（全レベル）。LINE・メールに貼れる文章にしてコピー
+  function weekReportText() {
+    var t = new Date(), from = new Date(); from.setDate(from.getDate() - 6);
+    var f = ymd(from), to = ymd(t), pf = new Date(from); pf.setDate(pf.getDate() - 7);
+    var pfs = ymd(pf), days = studyDays(), times = studyTimes(), nd = 0, sec = 0;
+    var d = new Date(from);
+    for (var i = 0; i < 7; i++) { var k = ymd(d); if (days[k]) nd++; sec += times[k] || 0; d.setDate(d.getDate() + 1); }
+    var log; try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    function sum(from_, to_, k) { var ok = 0, n = 0, c = 0; log.forEach(function (x) { if (x.d >= from_ && x.d <= to_ && x.k === k) { ok += x.ok; n += x.n; c++; } }); return { ok: ok, n: n, c: c }; }
+    var kj = sum(f, to, "漢字"), gk = sum(f, to, "語句"), cb = sum(f, to, "長文"), cbPrev = sum(pfs, ymd(new Date(from.getTime() - 86400000)), "長文"), qz = sum(f, to, "クイズ"), nao = sum(f, to, "直し");
+    var pm = pmDays(), np = 0; Object.keys(pm).forEach(function (k) { if (k >= f && k <= to) Object.keys(pm[k]).forEach(function (p) { np += pm[k][p]; }); });
+    var pct = function (x) { return Math.round(x.ok / x.n * 100) + "%"; };
+    var md = function (s2) { var m = s2.split("-"); return +m[1] + "/" + +m[2]; };
+    var name = curProfile().name, L = [];
+    L.push("【国語の学習レポート】" + md(f) + "〜" + md(to) + (name ? "（" + name + "）" : ""));
+    L.push("・学習した日：" + nd + "日／7日" + (sec >= 60 ? "（学習時間 " + minutesLabel(sec) + "）" : "") + "　れんぞく " + streak(days) + "日");
+    var tests = [];
+    if (kj.n) tests.push("漢字 " + pct(kj) + "（" + kj.c + "回）");
+    if (gk.n) tests.push("語句 " + pct(gk) + "（" + gk.c + "回）");
+    if (cb.n) tests.push("長文 " + cb.ok + "/" + cb.n + "問正解");
+    L.push("・答え合わせ：" + (tests.length ? tests.join("、") : "なし"));
+    if (np || qz.c || nao.n) L.push("・練習：" + (np ? "練習メニュー " + np + "回" : "") + (np && (qz.c || nao.n) ? "、" : "") + (qz.c ? "クイズ・ドリル " + qz.c + "回" : "") + (qz.c && nao.n ? "、" : "") + (nao.n ? "まちがい直し " + nao.n + "問" : ""));
+    var good = [], next = [];
+    if (nd >= 5) good.push("ほぼ毎日取り組めました");
+    if (cb.n >= 3 && cbPrev.n >= 3 && cb.ok / cb.n > cbPrev.ok / cbPrev.n + 0.05) good.push("長文の正答率が先週より上がりました");
+    if (kj.n && kj.ok / kj.n >= 0.9) good.push("漢字がよくできています");
+    if (!nd) next.push("まずは1日1回、アプリを開くところから");
+    else if (nd < 3) next.push("学習する日をもう1〜2日ふやせるとよいです");
+    if (kj.n && kj.ok / kj.n < 0.7) next.push("まちがえた漢字の書き直しを");
+    if (cb.n >= 3 && cb.ok / cb.n < 0.5) next.push("長文は根拠の行を見つけてから選ぶ練習を");
+    if (good.length) L.push("・よかったこと：" + good.join("。") + "。");
+    if (next.length) L.push("・次のめあて：" + next.join("。") + "。");
+    return L.join("\n");
+  }
+  function weekReport() {
+    var txt = weekReportText();
+    return '<section class="panel wr-box"><h2>📨 この7日間の学習レポート</h2><p class="muted small">この端末の記録（全レベル）から自動で作ります。LINEやメール、連絡帳にそのまま貼れます。</p>' +
+      '<pre class="wr-text">' + esc(txt) + '</pre><div class="btn-row"><button class="btn primary small" data-act="tl-copy" data-text="' + esc(txt) + '">レポートをコピー</button></div></section>';
+  }
+
   function renderTeachers(lv) {
     try { localStorage.setItem("kokugo:level", lv.key); } catch (e) { /* 保存できなくても続ける */ }
     var D2 = lv.downloads;
@@ -2621,6 +2661,7 @@
     });
     h += '</tbody></table></div></section>';
 
+    h += weekReport();
     // 学習の記録
     var rows = lv.lessons.map(function (L) { return { L: L, r: lessonRecord(L) }; }).filter(function (x) { return x.r.started; });
     h += '<section class="panel record"><h2>学習の記録（この端末・' + esc(lv.name) + '）</h2>';

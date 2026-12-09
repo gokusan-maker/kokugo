@@ -1203,3 +1203,6 @@ p { margin: 0 0 .8em; }
   body.printing-award .award-date, body.printing-award .award-from { font-size: 15pt; text-align: right; margin: 2mm 0; }
   body.printing-award .award-stamps { font-size: 18pt; letter-spacing: .3em; margin-top: 4mm; }
 }
+/* この7日間の学習レポート */
+.wr-text { white-space: pre-wrap; word-break: break-all; font-family: inherit; font-size: 14px; line-height: 1.8; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+@media print { .wr-box { display: none; } }
