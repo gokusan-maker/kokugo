@@ -641,7 +641,34 @@
     } else {
       h += '<span class="muted small">開始日を決めると、各日に日付が入り、「今日の分」をすぐ開けます。</span>';
     }
-    return h + renderFuriNote(lv) + '</div>' + renderCheckSheet(lv);
+    return h + renderFuriNote(lv) + '</div>' + renderStamps(lv) + renderCheckSheet(lv);
+  }
+
+  // ------------------------------------------------------------ 冬休みのごほうびスタンプ・表彰状
+
+  // その日の漢字・語句・長文の答え合わせがすべて終わると、スタンプが1つおされる（記録は各日の学習の記録から計算するだけ）
+  var STAMPS = ["⭐", "❄️", "🍊", "⛄", "🎍", "🐇", "🌸", "🍡", "🎐", "🏅"];
+  function renderStamps(lv) {
+    var done = lv.lessons.filter(dayDone).length, total = lv.lessons.length;
+    var msg = done >= total ? "🎉 全部そろいました！表彰状を印刷しよう" : done >= 15 ? "あと少し！ゴールが見えてきたよ" : done >= 10 ? "半分をこえたよ。このまま続けよう" : done >= 5 ? "いいペース！スタンプがふえてきたね" : done ? "スタートできたね。毎日1つずつためよう" : "その日の漢字・語句・長文を全部答え合わせすると、スタンプがおされます";
+    var h = '<section class="panel stamp-box"><h3>🎁 ごほうびスタンプ　<span class="stamp-count">' + done + ' / ' + total + '</span></h3><p class="small">' + msg + '</p><div class="stamp-grid">';
+    lv.lessons.forEach(function (L, i) {
+      var ok = dayDone(L);
+      h += '<a class="stamp' + (ok ? ' on' : '') + '" href="' + path(L, ok ? "result" : "cover") + '" title="第' + L.no + '日">' +
+        (ok ? '<span class="stamp-mark">' + STAMPS[i % STAMPS.length] + '</span>' : '<span class="stamp-no">' + L.no + '</span>') + '</a>';
+    });
+    h += '</div>';
+    if (done >= total) {
+      var nm = curProfile().name || "";
+      var t = new Date();
+      h += '<div class="award-ctl"><label class="small">表彰状の名前 <input type="text" class="award-name" maxlength="20" value="' + esc(nm) + '" placeholder="名前"></label>' +
+        '<button class="btn primary" data-act="award-print">🏆 表彰状を印刷する</button></div>' +
+        '<div class="award-sheet"><div class="award-in"><h2>表　彰　状</h2><p class="award-to"><span class="award-nm">' + esc(nm || "　　　　　　") + '</span>　さん</p>' +
+        '<p class="award-body">あなたは、国語の冬休みコース「' + esc(lv.name) + '」の<br>' + total + '日分の学習を、さいごまでやりとげました。<br>毎日こつこつと続けたがんばりをたたえ、<br>ここに表彰します。</p>' +
+        '<p class="award-date">' + t.getFullYear() + '年' + (t.getMonth() + 1) + '月' + t.getDate() + '日</p><p class="award-from">国語演習</p>' +
+        '<div class="award-stamps">' + STAMPS.join("") + '</div></div></div>';
+    }
+    return h + '</section>';
   }
 
   // ------------------------------------------------------------ 冬休みの毎日チェック表（印刷用）
@@ -5713,6 +5740,14 @@
       return;
     }
     if (el && el.dataset.act === "chk-fill") { chkFill = el.checked; var keepOpen = true; render(); var cb2 = view.querySelector(".chk-box"); if (cb2 && keepOpen) cb2.open = true; return; }
+    if (el && el.dataset.act === "award-print") {
+      var an = view.querySelector(".award-name"), anm = view.querySelector(".award-nm");
+      if (an && anm) anm.textContent = an.value.trim() || "　　　　　　";
+      document.body.classList.add("printing-award");
+      window.print();
+      document.body.classList.remove("printing-award");
+      return;
+    }
     if (el && el.dataset.act === "how-print") {
       var hb = view.querySelector(".how-box"); if (hb) hb.open = true;
       document.body.classList.add("printing-how");

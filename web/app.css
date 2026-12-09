@@ -1177,3 +1177,29 @@ p { margin: 0 0 .8em; }
 .qrank-list p { margin: 3px 0; line-height: 1.6; }
 .qrank-n { color: var(--ng); }
 .qrank-bad { text-decoration-color: var(--ng); text-decoration-thickness: 2px; }
+/* 冬休みのごほうびスタンプ・表彰状 */
+.stamp-box h3 { margin: 0 0 4px; }
+.stamp-count { font-size: 14px; color: var(--muted); font-weight: 400; }
+.stamp-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 8px; }
+.stamp { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--line); border-radius: 50%; text-decoration: none; color: var(--muted); }
+.stamp.on { border: 2px solid var(--accent); background: var(--accent-soft); }
+.stamp-mark { font-size: 26px; transform: rotate(-10deg); }
+.stamp-no { font-size: 14px; }
+.award-ctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.award-ctl input { font-size: 16px; padding: 6px 8px; width: 10em; }
+.award-sheet { display: none; }
+@page awardland { size: A4 landscape; margin: 12mm; }
+@media print {
+  body.printing-award main { page: awardland; padding: 0 !important; margin: 0 !important; min-height: 0 !important; }
+  body.printing-award main > :not(.stamp-box) { display: none !important; }
+  body.printing-award .stamp-box > :not(.award-sheet) { display: none !important; }
+  body.printing-award .stamp-box { border: 0; padding: 0; margin: 0; box-shadow: none; background: #fff; }
+  body.printing-award .award-sheet { display: block; color: #000; }
+  body.printing-award .award-in { border: 6px double #000; height: 178mm; box-sizing: border-box; padding: 14mm 20mm; text-align: center; font-family: var(--mincho); }
+  body.printing-award .award-in h2 { font-size: 40pt; letter-spacing: .2em; margin: 0 0 8mm; }
+  body.printing-award .award-to { font-size: 22pt; text-align: left; margin: 0 0 6mm; }
+  body.printing-award .award-nm { border-bottom: 1px solid #000; padding: 0 4mm; }
+  body.printing-award .award-body { font-size: 18pt; line-height: 1.9; text-align: left; margin: 0 0 6mm; }
+  body.printing-award .award-date, body.printing-award .award-from { font-size: 15pt; text-align: right; margin: 2mm 0; }
+  body.printing-award .award-stamps { font-size: 18pt; letter-spacing: .3em; margin-top: 4mm; }
+}
