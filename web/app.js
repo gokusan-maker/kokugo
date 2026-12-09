@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -281,6 +281,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/titleq\/([a-z]+)/);
+    if (m) return { page: "titleq", level: m[1] };
     m = location.hash.match(/^#\/split\/([a-z]+)/);
     if (m) return { page: "split", level: m[1] };
     m = location.hash.match(/^#\/over\/([a-z]+)/);
@@ -350,6 +352,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "titleq") {
+      view.innerHTML = renderTitleQ(levelOf(r.level));
     } else if (r.page === "split") {
       view.innerHTML = renderSplit(levelOf(r.level));
     } else if (r.page === "over") {
@@ -413,7 +417,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -463,6 +467,7 @@
     if (page === "typedrill") return sumStats(loadTD(lv));
     if (page === "kinddrill") return sumStats(loadKD(lv));
     if (page === "evgame") { var b = evgBest(lv); return b ? "ベスト " + b + "秒" : ""; }
+    if (page === "titleq") { var tb = tqBest(lv); return tb !== undefined ? "ベスト " + tb + "/10" : ""; }
     if (page === "split") { var sb = spBest(lv); return sb !== undefined ? "ベスト " + sb + "/8" : ""; }
     if (page === "over") { var ob = ovBest(lv); return ob !== undefined ? "ベスト " + ob + "/10" : ""; }
     if (page === "pairs") { var pb = prBest(lv); return pb !== undefined ? "ベスト " + pb + "/10" : ""; }
@@ -495,6 +500,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/titleq/" + k, "🏷 題名あてクイズ", "本文の終わりの部分から題名を当てる"],
         ["#/split/" + k, "／ 選択肢の区切り練習", "選択肢を内容のまとまりで区切る"],
         ["#/over/" + k, "⚠ 言いすぎさがし", "選択肢の言いすぎの部分を見つける"],
         ["#/evgame/" + k, "⏱ 根拠さがしタイムアタック", "根拠の行をできるだけ早くタップ"],
@@ -3214,6 +3220,78 @@
     return true;
   }
 
+  // ------------------------------------------------------------ 題名あてクイズ
+
+  // 長文の最後の段落（主題が出やすいところ。長いときは最後の6行）を読み、題名を4つから選ぶ。
+  // ほかの3つは同じレベル・なるべく同じ種類（物語文・説明文など）の長文の題名。ベストは kokugo:v2:titleq に { レベル: 正解数 }
+  var tq = { lv: null, items: null, pos: 0, pick: null, ok: 0 };
+  function tqBest(lv) { try { return (JSON.parse(localStorage.getItem("kokugo:v2:titleq")) || {})[lv.key]; } catch (e) { return undefined; } }
+  function tqNew(lv) {
+    var ls = lv.lessons;
+    var items = shuffle(ls.slice()).slice(0, Math.min(10, ls.length)).map(function (L) {
+      var same = shuffle(ls.filter(function (x) { return x !== L && x.passage.kind === L.passage.kind && x.passage.title !== L.passage.title; }));
+      var other = shuffle(ls.filter(function (x) { return x !== L && x.passage.kind !== L.passage.kind && x.passage.title !== L.passage.title; }));
+      var ds = same.concat(other), titles = [];
+      ds.forEach(function (x) { if (titles.length < 3 && titles.indexOf(x.passage.title) < 0) titles.push(x.passage.title); });
+      var ps = paragraphs(L.passage), last = ps[ps.length - 1], s0 = Math.max(last.s, last.e - 5);
+      if (last.e - last.s < 2 && ps.length > 1) s0 = Math.max(ps[ps.length - 2].s, last.e - 5);
+      return { L: L, opts: shuffle(titles.concat([L.passage.title])), s: s0, e: last.e };
+    });
+    tq = { lv: lv.key, items: items, pos: 0, pick: null, ok: 0 };
+  }
+  function renderTitleQ(lv) {
+    if (tq.lv !== lv.key || !tq.items) tqNew(lv);
+    var best = tqBest(lv);
+    var h = '<section class="hero"><h1>🏷 題名あてクイズ</h1><p class="muted">長文の終わりの部分を読んで、その長文の題名を選ぼう。題名は、話や文章の中心（主題）を短く表していることが多いです。' +
+      (best !== undefined ? '<br>ベスト：<b>' + best + ' / ' + tq.items.length + '</b>' : '') + '</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (tq.items.length < 4) return h + '<p class="muted">このレベルには、まだ長文が足りません。</p>' + back;
+    if (tq.pos >= tq.items.length) {
+      return h + '<section class="panel"><h2>' + tq.items.length + '問中 ' + tq.ok + '問 正解</h2>' + (best !== undefined && tq.ok >= best ? '<p class="msg ok">ベスト記録です！</p>' : '') +
+        '<p class="muted">説明文・論説文は最後の段落に筆者のまとめが、物語文は終わりの場面に主人公の気持ちの変化が出やすいです。そこから中心の言葉を見つけよう。</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="tq-again">もう一度（ちがう問題）</button></div></section>' + back;
+    }
+    var x = tq.items[tq.pos], P = x.L.passage, done = tq.pick !== null;
+    h += '<p class="muted small drill-meta">' + (tq.pos + 1) + ' / ' + tq.items.length + '問　正解 ' + tq.ok + '　' + esc(P.kind) + '</p>' +
+      '<div class="panel"><p class="small muted">' + x.s + '〜' + x.e + '行目（文章の終わり）</p><div class="tq-text">';
+    P.lines.slice(x.s - 1, x.e).forEach(function (line) { h += esc(line.map(function (g) { return g.t; }).join("")); });
+    h += '</div><p class="small">この長文の題名は？</p><div class="tq-opts">';
+    x.opts.forEach(function (t, i) {
+      var cls = "btn tq-opt";
+      if (done) cls += t === P.title ? " right" : i === tq.pick ? " wrong" : "";
+      h += '<button class="' + cls + '" data-act="tq-pick" data-i="' + i + '"' + (done ? " disabled" : "") + '>「' + esc(t) + '」</button>';
+    });
+    h += '</div>';
+    if (done) {
+      var ok = x.opts[tq.pick] === P.title;
+      h += '<p class="' + (ok ? "conj-ok" : "conj-ng") + '">' + (ok ? "○ 正解" : "× 正解は「" + esc(P.title) + "」") + '</p>' +
+        (P.about ? '<p class="small">📖 ' + esc(noLabel(x.L)) + '：' + esc(P.about) + '</p>' : '') +
+        '<div class="btn-row"><button class="btn primary" data-act="tq-next">' + (tq.pos < tq.items.length - 1 ? "次へ" : "結果を見る") + '</button>' +
+        '<a class="btn" href="' + path(x.L, "read") + '">本文を全部読む</a></div>';
+    }
+    return h + '</div>' + back;
+  }
+  function tqClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^tq-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "tq-again") tqNew(lv);
+    else if (act === "tq-pick" && tq.pick === null) { tq.pick = +el.dataset.i; var x = tq.items[tq.pos]; if (x.opts[tq.pick] === x.L.passage.title) tq.ok++; }
+    else if (act === "tq-next" && tq.pick !== null) {
+      tq.pos++; tq.pick = null;
+      if (tq.pos >= tq.items.length) {
+        var b = {};
+        try { b = JSON.parse(localStorage.getItem("kokugo:v2:titleq")) || {}; } catch (e) { b = {}; }
+        if (b[lv.key] === undefined || tq.ok > b[lv.key]) { b[lv.key] = tq.ok; try { localStorage.setItem("kokugo:v2:titleq", JSON.stringify(b)); } catch (e) { /* 続ける */ } }
+        markStudied();
+        logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: tq.ok, n: tq.items.length });
+      }
+      window.scrollTo(0, 0);
+    }
+    render();
+    return true;
+  }
+
   // ------------------------------------------------------------ 選択肢の区切り練習
 
   // 3つ以上の区切り（parts）がある選択肢を8問。文字をタップすると、その字のあとに「／」が入る。
@@ -5878,6 +5956,7 @@
     if (el && (rr.page === "reason" || rr.page === "feel") && rsClick(el, rr)) return;
     if (el && rr.page === "pairs" && prClick(el, rr)) return;
     if (el && rr.page === "para" && paClick(el, rr)) return;
+    if (el && rr.page === "titleq" && tqClick(el, rr)) return;
     if (el && rr.page === "split" && spClick(el, rr)) return;
     if (el && rr.page === "over" && ovClick(el, rr)) return;
     if (el && rr.page === "usage" && usageClick(el)) return;

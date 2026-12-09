@@ -1206,3 +1206,9 @@ p { margin: 0 0 .8em; }
 /* この7日間の学習レポート */
 .wr-text { white-space: pre-wrap; word-break: break-all; font-family: inherit; font-size: 14px; line-height: 1.8; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
 @media print { .wr-box { display: none; } }
+/* 題名あてクイズ */
+.tq-text { font-family: var(--mincho); font-size: 17px; line-height: 2; margin: 6px 0 12px; padding: 8px 10px; background: var(--bg); border-radius: 8px; }
+.tq-opts { display: grid; gap: 8px; }
+.tq-opt { text-align: left; font-size: 16px; }
+.tq-opt.right { box-shadow: 0 0 0 3px var(--ok); background: var(--ok-soft); color: var(--ok); font-weight: 700; opacity: 1; }
+.tq-opt.wrong { box-shadow: 0 0 0 3px var(--ng); background: var(--accent-soft); color: var(--ng); opacity: 1; }
