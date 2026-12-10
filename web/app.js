@@ -2740,6 +2740,7 @@
 
     h += weekReport();
     h += distTable(lv);
+    h += pmMemoPanel();
     // 学習の記録
     var rows = lv.lessons.map(function (L) { return { L: L, r: lessonRecord(L) }; }).filter(function (x) { return x.r.started; });
     h += '<section class="panel record"><h2>学習の記録（この端末・' + esc(lv.name) + '）</h2>';
@@ -3289,6 +3290,49 @@
       }
     }
     render();
+    return true;
+  }
+
+  // ------------------------------------------------------------ 保護者向け：今週のひとことメモ
+
+  // 保護者が先生・保護者ページで書いた声かけを、生徒のホームに「おうちの人から」として7日間表示する。
+  // 保存は kokugo:v2:parentmemo に { t: 文, d: 書いた日, seen: 生徒が「読んだよ」を押した日 }（この端末だけ）
+  var PMM_DAYS = 7;
+  function pmMemoGet() { try { return JSON.parse(localStorage.getItem("kokugo:v2:parentmemo")) || null; } catch (e) { return null; } }
+  function pmMemoSet(v) { try { if (v) localStorage.setItem("kokugo:v2:parentmemo", JSON.stringify(v)); else localStorage.removeItem("kokugo:v2:parentmemo"); } catch (e) { /* 続ける */ } }
+  function pmMemoAge(m) {
+    var a = new Date(m.d + "T00:00:00"), b = new Date(ymd(new Date()) + "T00:00:00");
+    return Math.round((b - a) / 86400000);
+  }
+  function pmMemoLive(m) { return m && m.t && m.d && pmMemoAge(m) >= 0 && pmMemoAge(m) < PMM_DAYS; }
+  function pmMemoHome() {
+    var m = pmMemoGet();
+    if (!pmMemoLive(m)) return "";
+    return '<section class="panel pmm-home' + (m.seen ? ' seen' : '') + '"><h2>💌 おうちの人から</h2>' +
+      '<p class="pmm-text">' + esc(m.t).replace(/\n/g, "<br>") + '</p>' +
+      '<p class="small muted">' + esc(m.d.slice(5).replace("-", "/")) + ' に書いたメモ' + (m.seen ? '　✓ 読んだよ' : '') + '</p>' +
+      (m.seen ? '' : '<div class="btn-row"><button class="btn small" data-act="pmm-seen">読んだよ</button></div>') + '</section>';
+  }
+  function pmMemoPanel() {
+    var m = pmMemoGet(), live = pmMemoLive(m);
+    var h = '<section class="panel pmm-box"><h2>今週のひとことメモ（保護者の方へ）</h2>' +
+      '<p class="muted">お子さんへの声かけを書くと、アプリのホームに「おうちの人から」として' + PMM_DAYS + '日間表示されます。この端末の中だけに保存され、どこにも送られません。</p>' +
+      '<textarea data-pmm rows="3" maxlength="140" aria-label="ひとことメモ" placeholder="例：毎日漢字をつづけていてえらいね。週末は長文を1つ、いっしょに見よう。">' + esc(live ? m.t : "") + '</textarea>' +
+      '<p class="small muted">140字まで。' + (live ? '表示中（' + esc(m.d) + ' に保存・あと' + (PMM_DAYS - pmMemoAge(m)) + '日）' + (m.seen ? '　✓ お子さんが「読んだよ」を押しました' : '') : (m && m.t ? '前のメモは表示期間が終わりました。' : 'まだメモはありません。')) + '</p>' +
+      '<div class="btn-row"><button class="btn primary" data-act="pmm-save">保存してホームに表示</button>' + (live ? '<button class="btn" data-act="pmm-clear">メモを消す</button>' : '') + '</div></section>';
+    return h;
+  }
+  function pmMemoClick(el) {
+    var act = el.dataset.act;
+    if (act === "pmm-save") {
+      var ta = view.querySelector("textarea[data-pmm]"), t = ta ? ta.value.trim().slice(0, 140) : "";
+      if (!t) { toast("メモを書いてください"); return true; }
+      pmMemoSet({ t: t, d: ymd(new Date()) });
+      toast("保存しました。ホームに表示されます");
+    } else if (act === "pmm-clear") { pmMemoSet(null); toast("メモを消しました"); }
+    else if (act === "pmm-seen") { var m = pmMemoGet(); if (m) { m.seen = ymd(new Date()); pmMemoSet(m); } toast("おうちの人に伝わるよ"); }
+    else return false;
+    var y = window.scrollY; render(); window.scrollTo(0, y);
     return true;
   }
 
@@ -5020,11 +5064,11 @@
       GOAL_ITEMS.forEach(function (it) { if (pr[it.k] < g[it.k]) need.push(it.label + "あと" + (g[it.k] - pr[it.k]) + it.unit); });
       rows.push({ done: !need.length, html: '今週のめあて' + (need.length ? '：' + esc(need.join("・")) : '：たっせい！') });
     }
-    if (!rows.length) return dayGoalHTML(todayLog);
+    if (!rows.length) return pmMemoHome() + dayGoalHTML(todayLog);
     var n = rows.filter(function (r) { return r.done; }).length;
     return '<section class="today-menu" aria-label="今日のメニュー"><div class="tm-head"><b>今日のメニュー</b><span class="muted small">' + n + ' / ' + rows.length + ' できた</span></div><ul>' +
       rows.map(function (r) { return '<li class="' + (r.done ? "done" : "") + '"><span class="tm-check" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span>' + r.html + '</span></li>'; }).join("") +
-      '</ul></section>' + dayGoalHTML(todayLog);
+      '</ul></section>' + pmMemoHome() + dayGoalHTML(todayLog);
   }
 
   // ------------------------------------------------------------ ホームのお知らせ（2つ以上あるときは1つにたたむ）
@@ -6246,6 +6290,7 @@
     if (el && rr.page === "pairs" && prClick(el, rr)) return;
     if (el && rr.page === "para" && paClick(el, rr)) return;
     if (el && rr.page === "teachers" && distClick(el, rr)) return;
+    if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
     if (el && rr.page === "rewrite" && rwClick(el, rr)) return;
     if (el && rr.page === "titleq" && tqClick(el, rr)) return;
     if (el && rr.page === "split" && spClick(el, rr)) return;
