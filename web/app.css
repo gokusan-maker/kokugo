@@ -1257,3 +1257,10 @@ body.has-flowbar main { padding-bottom: 96px; }
 .dg-chip { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; }
 .dg-chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 700; }
 .dg-chip.ok { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+/* ×の選択肢の書き直し */
+.rw-ev { font-size: 14px; line-height: 1.8; padding: 6px 10px; border-left: 3px solid var(--ok); background: var(--bg); border-radius: 0 8px 8px 0; }
+.rw-ev span { display: block; font-size: 12px; font-weight: 700; color: var(--ok); }
+.rw-choice { font-size: 17px; line-height: 1.9; }
+.rw-bad { text-decoration-color: var(--ng); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+textarea[data-rw] { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.rw-self .btn { min-width: 64px; font-size: 18px; }

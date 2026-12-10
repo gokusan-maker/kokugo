@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -281,6 +281,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/rewrite\/([a-z]+)/);
+    if (m) return { page: "rewrite", level: m[1] };
     m = location.hash.match(/^#\/titleq\/([a-z]+)/);
     if (m) return { page: "titleq", level: m[1] };
     m = location.hash.match(/^#\/split\/([a-z]+)/);
@@ -352,6 +354,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "rewrite") {
+      view.innerHTML = renderRewrite(levelOf(r.level));
     } else if (r.page === "titleq") {
       view.innerHTML = renderTitleQ(levelOf(r.level));
     } else if (r.page === "split") {
@@ -417,7 +421,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -467,6 +471,11 @@
     if (page === "typedrill") return sumStats(loadTD(lv));
     if (page === "kinddrill") return sumStats(loadKD(lv));
     if (page === "evgame") { var b = evgBest(lv); return b ? "ベスト " + b + "秒" : ""; }
+    if (page === "rewrite") {
+      var rw = rwAll(), ro = 0, rn = 0;
+      Object.keys(rw).forEach(function (k) { if (k.indexOf(pre) === 0) { rn++; if (rw[k].s === "○") ro++; } });
+      return rn ? "○ " + ro + "/" + rn + "問" : "";
+    }
     if (page === "titleq") { var tb = tqBest(lv); return tb !== undefined ? "ベスト " + tb + "/10" : ""; }
     if (page === "split") { var sb = spBest(lv); return sb !== undefined ? "ベスト " + sb + "/8" : ""; }
     if (page === "over") { var ob = ovBest(lv); return ob !== undefined ? "ベスト " + ob + "/10" : ""; }
@@ -500,6 +509,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/rewrite/" + k, "🖊 ×の選択肢の書き直し", "×の部分を本文に合うように直す"],
         ["#/titleq/" + k, "🏷 題名あてクイズ", "本文の終わりの部分から題名を当てる"],
         ["#/split/" + k, "／ 選択肢の区切り練習", "選択肢を内容のまとまりで区切る"],
         ["#/over/" + k, "⚠ 言いすぎさがし", "選択肢の言いすぎの部分を見つける"],
@@ -3276,6 +3286,73 @@
         markStudied();
         logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: ov.ok, n: ov.items.length });
       }
+    }
+    render();
+    return true;
+  }
+
+  // ------------------------------------------------------------ ×の選択肢の書き直し
+
+  // ×の選択肢の×の区切りを、本文（根拠）に合うように自分で書き直し、正解の選択肢とくらべて ○△× を自分でつける。1回5問。
+  // 記録は kokugo:v2:rewrite に { "<回のキー>|<問>|<記号>": { t: 書いた文, s: "○"/"△"/"×", d: 日付 } }
+  var rw = { lv: null, items: null, pos: 0, shown: false, text: "", ok: 0 };
+  function rwAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:rewrite")) || {}; } catch (e) { return {}; } }
+  function rwNew(lv) {
+    var all = [], done = rwAll();
+    lv.lessons.forEach(function (L) {
+      L.passage.questions.forEach(function (Q) {
+        Q.choices.forEach(function (c) {
+          if (c.ok || !c.parts || c.bad === null || c.bad === undefined || c.parts.length < 2) return;
+          var k = key(L) + "|" + Q.no + "|" + c.kana, d = done[k];
+          all.push({ L: L, Q: Q, c: c, k: k, w: d ? (d.s === "○" ? 0 : 1) : 2, r: Math.random() });
+        });
+      });
+    });
+    all.sort(function (a, b) { return b.w - a.w || a.r - b.r; });
+    rw = { lv: lv.key, items: all.slice(0, 5), pos: 0, shown: false, text: "", ok: 0 };
+  }
+  function renderRewrite(lv) {
+    if (rw.lv !== lv.key || !rw.items) rwNew(lv);
+    var h = '<section class="hero"><h1>🖊 ×の選択肢の書き直し</h1><p class="muted">×の選択肢の、×になっている部分（下線）を、本文に合うように自分で書き直そう。書けたら正解の選択肢とくらべて、自分で○△×をつけます。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!rw.items.length) return h + '<p class="muted">問題がありません。</p>' + back;
+    if (rw.pos >= rw.items.length) {
+      return h + '<section class="panel"><h2>' + rw.items.length + '問中 ○ ' + rw.ok + '問</h2><p class="muted">×の部分を直すと、本文に書いてあることがはっきりします。直した文が正解の選択肢に近ければ、根拠をしっかり読めています。</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="rw-again">もう5問</button></div></section>' + back;
+    }
+    var x = rw.items[rw.pos], c = x.c;
+    h += '<p class="muted small drill-meta">' + (rw.pos + 1) + ' / ' + rw.items.length + '問　' + esc(noLabel(x.L)) + ' 問' + x.Q.kanji + '（' + esc(x.Q.kind) + '）</p>' +
+      '<div class="panel"><p class="small muted">' + esc(x.Q.prompt) + '</p>' +
+      '<p class="rw-ev"><span>本文（根拠）</span>' + esc(x.Q.evidence.map(function (e) { return e.text; }).join("　")) + '</p>' +
+      '<p class="small">×の選択肢 ' + c.kana + '（' + c.type + ' ' + esc(TYPE[c.type].name.replace(/（.*）/, "")) + '）：</p><p class="rw-choice">' +
+      c.parts.map(function (pt, i) { return i === c.bad ? '<u class="rw-bad">' + esc(pt) + '</u>' : esc(pt); }).join("") + '</p>' +
+      '<label class="small">下線の部分を書き直すと？<textarea data-rw rows="2" maxlength="120"' + (rw.shown ? ' disabled' : '') + '>' + esc(rw.text) + '</textarea></label>';
+    if (!rw.shown) {
+      h += '<div class="btn-row"><button class="btn primary" data-act="rw-show">正解の選択肢とくらべる</button></div>';
+    } else {
+      var okc = x.Q.choices.filter(function (y) { return y.ok; })[0];
+      h += '<div class="msg hint"><b>あなたの文：</b>' + esc(c.parts.map(function (pt, i) { return i === c.bad ? (rw.text || "（書いていません）") : pt; }).join("")) +
+        '<br><b>正解（' + okc.kana + '）：</b>' + esc(okc.parts.join("")) + '<br><span class="small">💡 ' + esc(c.why) + '</span></div>' +
+        '<p class="small">正解の選択肢とくらべて、内容が合っていたかな？</p><div class="btn-row rw-self">' +
+        ['○', '△', '×'].map(function (m) { return '<button class="btn" data-act="rw-self" data-s="' + m + '">' + m + '</button>'; }).join("") + '</div>';
+    }
+    return h + '</div>' + back;
+  }
+  view.addEventListener("input", function (e) { if (e.target.dataset && e.target.dataset.rw !== undefined) rw.text = e.target.value; });
+  function rwClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^rw-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "rw-again") rwNew(lv);
+    else if (act === "rw-show") { var ta = view.querySelector("textarea[data-rw]"); if (ta) rw.text = ta.value.trim(); rw.shown = true; }
+    else if (act === "rw-self" && rw.shown) {
+      var x = rw.items[rw.pos], a = rwAll();
+      a[x.k] = { t: rw.text, s: el.dataset.s, d: ymd(new Date()) };
+      try { localStorage.setItem("kokugo:v2:rewrite", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+      if (el.dataset.s === "○") rw.ok++;
+      rw.pos++; rw.shown = false; rw.text = "";
+      if (rw.pos >= rw.items.length) { markStudied(); logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: rw.ok, n: rw.items.length }); }
+      window.scrollTo(0, 0);
     }
     render();
     return true;
@@ -6090,6 +6167,7 @@
     if (el && (rr.page === "reason" || rr.page === "feel") && rsClick(el, rr)) return;
     if (el && rr.page === "pairs" && prClick(el, rr)) return;
     if (el && rr.page === "para" && paClick(el, rr)) return;
+    if (el && rr.page === "rewrite" && rwClick(el, rr)) return;
     if (el && rr.page === "titleq" && tqClick(el, rr)) return;
     if (el && rr.page === "split" && spClick(el, rr)) return;
     if (el && rr.page === "over" && ovClick(el, rr)) return;
