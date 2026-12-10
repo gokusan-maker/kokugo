@@ -1301,3 +1301,29 @@ textarea[data-rw] { display: block; width: 100%; box-sizing: border-box; margin-
 .kr-bars li.weak .kr-k { font-weight: 700; color: var(--ng); }
 .kr-bars li.weak .kr-bar i { background: var(--ng); }
 .kr-n { flex: 0 0 3.5em; text-align: right; font-size: 12px; color: var(--muted); }
+/* 漢字の「にた字」くらべカード */
+.kc-title { display: none; }
+.kc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; margin: 12px 0; }
+.kc-card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card); break-inside: avoid; }
+.kc-q { margin: 0 0 6px; line-height: 1.6; }
+.kc-pair { display: flex; gap: 10px; }
+.kc-pair > div { flex: 1; text-align: center; }
+.kc-pair span, .kc-practice span { display: block; font-size: 11px; color: var(--muted); }
+.kc-pair p { font-size: 30px; margin: 2px 0; letter-spacing: .05em; }
+.kc-ng { color: var(--muted); }
+.kc-ng .kc-diff { color: var(--ng); }
+.kc-ok .kc-diff { color: var(--ok); }
+.kc-practice { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; }
+.kc-practice span { margin-right: 4px; }
+.kc-practice i { flex: 1; height: 40px; border: 1px dashed var(--line); border-radius: 4px; }
+@media print {
+  body.printing-kcmp main > :not(.kc-sheet) { display: none !important; }
+  body.printing-kcmp .kc-title { display: block; font-size: 14pt; margin: 0 0 6pt; color: #000; }
+  body.printing-kcmp .kc-grid { grid-template-columns: 1fr 1fr; gap: 6pt; }
+  body.printing-kcmp .kc-card { border: 0.8pt solid #000; background: #fff; color: #000; padding: 5pt 7pt; }
+  body.printing-kcmp .kc-q { font-size: 9pt; color: #000; }
+  body.printing-kcmp .kc-pair p { font-size: 22pt; color: #000; }
+  body.printing-kcmp .kc-ng .kc-diff { color: #000; text-decoration: underline wavy; }
+  body.printing-kcmp .kc-ok .kc-diff { color: #000; text-decoration: underline; font-weight: 900; }
+  body.printing-kcmp .kc-practice i { border: 0.6pt dashed #000; height: 13mm; }
+}

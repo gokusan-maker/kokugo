@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -281,6 +281,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/kcmp\/([a-z]+)/);
+    if (m) return { page: "kcmp", level: m[1] };
     m = location.hash.match(/^#\/rewrite\/([a-z]+)/);
     if (m) return { page: "rewrite", level: m[1] };
     m = location.hash.match(/^#\/titleq\/([a-z]+)/);
@@ -354,6 +356,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "kcmp") {
+      view.innerHTML = renderKcmp(levelOf(r.level));
     } else if (r.page === "rewrite") {
       view.innerHTML = renderRewrite(levelOf(r.level));
     } else if (r.page === "titleq") {
@@ -421,7 +425,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -509,6 +513,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/kcmp/" + k, "🔍 漢字の「にた字」くらべカード", "書き取りでまちがえた字と正しい字をならべる"],
         ["#/rewrite/" + k, "🖊 ×の選択肢の書き直し", "×の部分を本文に合うように直す"],
         ["#/titleq/" + k, "🏷 題名あてクイズ", "本文の終わりの部分から題名を当てる"],
         ["#/split/" + k, "／ 選択肢の区切り練習", "選択肢を内容のまとまりで区切る"],
@@ -3443,6 +3448,47 @@
     return true;
   }
 
+  // ------------------------------------------------------------ 漢字の「にた字」くらべカード
+
+  // 漢字テストの「書き取り」で、何か書いたのにまちがえた答えを集め、正しい字とならべたカードにする（記録は読むだけ）。
+  // 正しい答えにない字（書いた答えの側）と、書いた答えにない字（正しい側）に色をつける。
+  function kcmpList(lv) {
+    var out = [];
+    lv.lessons.forEach(function (L) {
+      var st = load(L), s = st.kanji, idx = 0;
+      L.kanji.sections.forEach(function (sec) {
+        sec.items.forEach(function (it) {
+          var i = idx++;
+          if (sec.name !== "漢字の書き取り" || !s.graded || s.over[i]) return;
+          var a = (s.ans[i] || "").trim();
+          if (!a || isRight(it, a) || !/[\u4e00-\u9fff々]/.test(a)) return;
+          out.push({ L: L, it: it, a: a });
+        });
+      });
+    });
+    return out;
+  }
+  function kcmpMark(x, other) {
+    var same = x.length === other.length;
+    return x.split("").map(function (c, i) { return (same ? other.charAt(i) !== c : other.indexOf(c) < 0) ? '<b class="kc-diff">' + esc(c) + '</b>' : esc(c); }).join("");
+  }
+  function renderKcmp(lv) {
+    var list = kcmpList(lv);
+    var h = '<section class="hero"><h1>🔍 漢字の「にた字」くらべカード</h1><p class="muted">漢字テストの書き取りで、書いたけれどまちがえた字を、正しい字とならべました。色のついた字がちがうところです。印刷して、正しい字を見ながら練習しよう。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!list.length) return h + '<section class="panel"><p class="muted">まだカードはありません。授業の漢字テストで答え合わせをすると、書き取りでまちがえた字がここに集まります（ひらがなだけの答えはのぞきます）。</p></section>' + back;
+    h += '<div class="btn-row"><button class="btn" data-act="kcmp-print">カードを印刷する（' + list.length + '枚）</button></div>' +
+      '<div class="kc-sheet"><h2 class="kc-title">漢字の「にた字」くらべカード（' + esc(lv.name) + '）</h2><div class="kc-grid">' +
+      list.map(function (x) {
+        var q = x.it.q.map(function (g) { return g.u ? '<u>' + esc(g.t) + '</u>' : esc(g.t); }).join("");
+        return '<div class="kc-card"><p class="kc-q small">' + esc(noLabel(x.L)) + '　' + q + '</p>' +
+          '<div class="kc-pair"><div><span>書いた字</span><p class="kc-ng">' + kcmpMark(x.a, x.it.a) + '</p></div>' +
+          '<div><span>正しい字</span><p class="kc-ok">' + kcmpMark(x.it.a, x.a) + '</p></div></div>' +
+          '<p class="kc-practice"><span>練習</span><i></i><i></i><i></i></p></div>';
+      }).join("") + '</div></div>';
+    return h + back;
+  }
+
   // ------------------------------------------------------------ ×の選択肢の書き直し
 
   // ×の選択肢の×の区切りを、本文（根拠）に合うように自分で書き直し、正解の選択肢とくらべて ○△× を自分でつける。1回5問。
@@ -6321,6 +6367,7 @@
     if (el && rr.page === "para" && paClick(el, rr)) return;
     if (el && rr.page === "teachers" && distClick(el, rr)) return;
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
+    if (el && rr.page === "kcmp" && el.dataset.act === "kcmp-print") { document.body.classList.add("printing-kcmp"); window.print(); document.body.classList.remove("printing-kcmp"); return; }
     if (el && rr.page === "rewrite" && rwClick(el, rr)) return;
     if (el && rr.page === "titleq" && tqClick(el, rr)) return;
     if (el && rr.page === "split" && spClick(el, rr)) return;
