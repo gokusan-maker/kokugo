@@ -5396,6 +5396,20 @@
   // 生徒ごとの詳細（クラスの記録で名前をタップ）
   var classDetail = null;
 
+  // 先生用：生徒ごとのコメント。先生の端末の kokugo:v2:classnote に { 生徒名: 文 } で保存（生徒の記録ファイルは変えない）
+  function cnAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:classnote")) || {}; } catch (e) { return {}; } }
+  function cnSave(name, t) {
+    var a = cnAll();
+    if (t) a[name] = t; else delete a[name];
+    try { localStorage.setItem("kokugo:v2:classnote", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+  }
+  view.addEventListener("input", function (e) {
+    var t = e.target;
+    if (!t.dataset || t.dataset.cnote === undefined) return;
+    cnSave(t.dataset.cnote, t.value.trim());
+    var pr = view.querySelector(".cnote-print"); if (pr) pr.textContent = t.value.trim() || "（コメントなし）";
+  });
+
   function renderStudentDetail(lv, f) {
     var S = studentSummary(lv, f.data), unit = lv.unit || "回", fell = {}, days = {};
     try { days = JSON.parse(f.data["kokugo:v2:days"] || "{}"); } catch (e) { days = {}; }
@@ -5413,6 +5427,9 @@
       '<h2>' + esc(f.name) + ' さんの記録（' + esc(lv.name) + '）</h2>' +
       '<div class="scores"><div>取り組んだ' + unit + '<b>' + S.n + '</b>/ ' + lv.lessons.length + '</div><div>漢字<b>' + pct(S.k) + '</b></div><div>語句<b>' + pct(S.g) + '</b></div><div>長文<b>' + pct(S.c) + '</b></div>' +
       '<div>学習した日<b>' + dk.length + '</b>日' + (last ? '<br><span class="small">最後：' + esc(last) + '</span>' : '') + '</div></div>';
+    var cn = cnAll()[f.name] || "";
+    h += '<div class="cnote"><label class="small"><b>💬 先生のコメント</b>（この端末に保存。印刷にも入ります）<textarea data-cnote="' + esc(f.name) + '" rows="3" maxlength="400" placeholder="例：理由の問題で根拠の行を見つけるのが早くなった。次は言いすぎの×に注意。">' + esc(cn) + '</textarea></label>' +
+      '<p class="cnote-print">' + esc(cn || "（コメントなし）") + '</p></div>';
     var types = Object.keys(fell).sort(function (a, b) { return fell[b] - fell[a]; });
     h += '<h3>選んでしまった×の種類</h3>' + (types.length ? '<ul class="sd-types">' + types.map(function (t) {
       return '<li><b>' + t + ' ' + esc(TYPE[t].name) + '</b>　' + fell[t] + '回<br><span class="muted small">' + esc(TYPE[t].hint) + '</span></li>';
@@ -5517,11 +5534,12 @@
     rows.push(["クラスの記録（" + lv.name + "）", "作成日 " + ymd(new Date())]);
     rows.push([]);
     rows.push(["まとめ"]);
-    rows.push(["生徒（ファイル名）", "取り組んだ" + unit, "漢字(%)", "語句(%)", "長文(%)", "いちばん多い×", "その回数"]);
+    rows.push(["生徒（ファイル名）", "取り組んだ" + unit, "漢字(%)", "語句(%)", "長文(%)", "いちばん多い×", "その回数", "先生のコメント"]);
+    var cns = cnAll();
     sums.forEach(function (x) {
       var w = x.s.worst !== "―" ? x.s.worst.charAt(0) : "";
       var wn = w ? (x.s.worst.match(/（(\d+)回）/) || [])[1] : "";
-      rows.push([x.name, x.s.n, pctNum(x.s.k), pctNum(x.s.g), pctNum(x.s.c), w ? w + " " + TYPE[w].name : "", wn || ""]);
+      rows.push([x.name, x.s.n, pctNum(x.s.k), pctNum(x.s.g), pctNum(x.s.c), w ? w + " " + TYPE[w].name : "", wn || "", cns[x.name] || ""]);
     });
     var used = [];
     lv.lessons.forEach(function (L, i) { if (sums.some(function (x) { return x.s.cells[i]; })) used.push(i); });

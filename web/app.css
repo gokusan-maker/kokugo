@@ -1225,3 +1225,11 @@ body.has-flowbar main { padding-bottom: 96px; }
 .fb-btns { margin-left: auto; display: flex; gap: 6px; }
 .fb-btn { font: inherit; font-size: 13px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); text-decoration: none; cursor: pointer; }
 @media print { .flowbar { display: none !important; } }
+/* 先生のコメント */
+.cnote { margin: 12px 0; }
+.cnote textarea { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 15px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.cnote-print { display: none; }
+@media print {
+  .cnote textarea { display: none; }
+  .cnote-print { display: block; white-space: pre-wrap; border: 1px solid #000; padding: 4mm; min-height: 12mm; color: #000; }
+}
