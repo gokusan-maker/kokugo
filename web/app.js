@@ -4792,6 +4792,38 @@
     return false;
   }
 
+  // ------------------------------------------------------------ 今日の小さなゴール
+
+  // その日にやることを自分で1〜3つ選ぶ。kokugo:v2:daygoal に { d: 日付, g: [ゴールのキー], hana: 花丸を出したか }
+  var DAY_GOALS = [
+    { k: "kanji", label: "漢字テスト1回", ok: function (t) { return t.log.some(function (x) { return x.k === "漢字"; }); } },
+    { k: "goku", label: "語句テスト1回", ok: function (t) { return t.log.some(function (x) { return x.k === "語句"; }); } },
+    { k: "chobun", label: "長文1問", ok: function (t) { return t.log.some(function (x) { return x.k === "長文"; }); } },
+    { k: "naoshi", label: "まちがい直し", ok: function (t) { return t.log.some(function (x) { return x.k === "直し"; }); } },
+    { k: "practice", label: "練習メニュー1つ", ok: function (t) { return t.pm > 0 || t.log.some(function (x) { return x.k === "クイズ"; }); } },
+    { k: "min15", label: "15分学習", ok: function (t) { return t.sec >= 900; } }
+  ];
+  function dayGoalGet() {
+    var g = null; try { g = JSON.parse(localStorage.getItem("kokugo:v2:daygoal")); } catch (e) { g = null; }
+    return g && g.d === ymd(new Date()) ? g : { d: ymd(new Date()), g: [], hana: false };
+  }
+  function dayGoalSet(g) { try { localStorage.setItem("kokugo:v2:daygoal", JSON.stringify(g)); } catch (e) { /* 続ける */ } }
+  function dayGoalHTML(todayLog) {
+    var g = dayGoalGet(), today = ymd(new Date()), pm = pmDays()[today] || {}, npm = 0;
+    Object.keys(pm).forEach(function (k) { npm += pm[k]; });
+    var t = { log: todayLog, pm: npm, sec: studyTimes()[today] || 0 };
+    var chosen = DAY_GOALS.filter(function (x) { return g.g.indexOf(x.k) >= 0; });
+    var done = chosen.filter(function (x) { return x.ok(t); }).length, all = chosen.length && done === chosen.length;
+    if (all && !g.hana) { g.hana = true; dayGoalSet(g); setTimeout(function () { toast("💮 今日のゴールをたっせい！ よくがんばりました"); }, 400); }
+    var h = '<section class="day-goal' + (all ? ' all' : '') + '" aria-label="今日のゴール"><div class="dg-head"><b>' + (all ? '💮 ' : '🎯 ') + '今日のゴール</b><span class="muted small">' +
+      (chosen.length ? done + ' / ' + chosen.length + ' できた' : '小さなゴールを1〜3つ選ぼう') + '</span></div><div class="dg-chips">';
+    DAY_GOALS.forEach(function (x) {
+      var on = g.g.indexOf(x.k) >= 0, ok = on && x.ok(t);
+      h += '<button class="dg-chip' + (on ? ' on' : '') + (ok ? ' ok' : '') + '" data-act="dg-toggle" data-k="' + x.k + '" aria-pressed="' + on + '">' + (ok ? '✓ ' : '') + esc(x.label) + '</button>';
+    });
+    return h + '</div></section>';
+  }
+
   // ------------------------------------------------------------ 今日のメニュー
 
   function renderTodayMenu(lv) {
@@ -4833,11 +4865,11 @@
       GOAL_ITEMS.forEach(function (it) { if (pr[it.k] < g[it.k]) need.push(it.label + "あと" + (g[it.k] - pr[it.k]) + it.unit); });
       rows.push({ done: !need.length, html: '今週のめあて' + (need.length ? '：' + esc(need.join("・")) : '：たっせい！') });
     }
-    if (!rows.length) return "";
+    if (!rows.length) return dayGoalHTML(todayLog);
     var n = rows.filter(function (r) { return r.done; }).length;
     return '<section class="today-menu" aria-label="今日のメニュー"><div class="tm-head"><b>今日のメニュー</b><span class="muted small">' + n + ' / ' + rows.length + ' できた</span></div><ul>' +
       rows.map(function (r) { return '<li class="' + (r.done ? "done" : "") + '"><span class="tm-check" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span>' + r.html + '</span></li>'; }).join("") +
-      '</ul></section>';
+      '</ul></section>' + dayGoalHTML(todayLog);
   }
 
   // ------------------------------------------------------------ ホームのお知らせ（2つ以上あるときは1つにたたむ）
@@ -5954,6 +5986,13 @@
     }
     if (el && el.dataset.act === "flow-stop") {
       flowSet(null); var fb = document.getElementById("flowbar"); if (fb) fb.remove(); document.body.classList.remove("has-flowbar"); render(); return;
+    }
+    if (el && el.dataset.act === "dg-toggle") {
+      var dg = dayGoalGet(), dk = el.dataset.k, di = dg.g.indexOf(dk);
+      if (di >= 0) dg.g.splice(di, 1);
+      else if (dg.g.length >= 3) { toast("ゴールは3つまでにしよう"); return; }
+      else dg.g.push(dk);
+      dg.hana = false; dayGoalSet(dg); render(); return;
     }
     if (el && el.dataset.act === "char-print") {
       var cm = view.querySelector(".char-memo"); if (cm) cm.open = true;

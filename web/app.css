@@ -1249,3 +1249,11 @@ body.has-flowbar main { padding-bottom: 96px; }
   body.printing-chars .cc-feel span { display: inline-block; font-size: 9pt; border: 1px solid #000; border-radius: 3mm; padding: 0 2mm; margin-right: 2mm; }
   body.printing-chars .cc-arrow { font-size: 10pt; margin: 1mm 0; padding-bottom: 6mm; border-bottom: 1px dotted #000; }
 }
+/* 今日の小さなゴール */
+.day-goal { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.day-goal.all { border-color: var(--ok); background: var(--ok-soft); }
+.dg-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.dg-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dg-chip { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--muted); cursor: pointer; }
+.dg-chip.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); font-weight: 700; }
+.dg-chip.ok { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
