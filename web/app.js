@@ -555,7 +555,7 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      profileLine() + resumeBanner() + homeNotices(lv) + renderTodayMenu(lv) +
+      profileLine() + resumeBanner() + homeNotices(lv) + renderTodayMenu(lv) + kindRecommend(lv) +
       (allBookmarks().length || allWords().length ? '<p class="small bm-home">' +
         (allBookmarks().length ? '<a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a>' : '') +
         (allBookmarks().length && allWords().length ? '　' : '') +
@@ -3291,6 +3291,36 @@
     }
     render();
     return true;
+  }
+
+  // ------------------------------------------------------------ 設問の種類別おすすめ順
+
+  // 長文の答え合わせ済みの設問を、設問の種類（理由・心情・内容説明など）ごとに集計し、
+  // 正答率がいちばん低い種類の設問をふくむ、まだ答え合わせしていない回を3つすすめる（記録は読むだけ）
+  function kindRecommend(lv) {
+    var by = {}, total = 0;
+    lv.lessons.forEach(function (L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (q) {
+        var x = by[q.kind] || (by[q.kind] = { ok: 0, n: 0, todo: [] }), qs = st.q[q.no];
+        if (qs && qs.graded) { x.n++; total++; if (qs.pick === q.answer) x.ok++; }
+        else if (x.todo.indexOf(L) < 0) x.todo.push(L);
+      });
+    });
+    if (total < 3) return "";
+    var kinds = Object.keys(by).filter(function (k) { return by[k].n > 0; });
+    kinds.sort(function (a, b) { return by[a].ok / by[a].n - by[b].ok / by[b].n || by[b].n - by[a].n; });
+    var weak = kinds.filter(function (k) { return by[k].todo.length; })[0];
+    var h = '<section class="panel kind-rec"><h2>🧭 設問の種類別のおすすめ</h2><ul class="kr-bars">' +
+      kinds.map(function (k) {
+        var r = Math.round(by[k].ok / by[k].n * 100);
+        return '<li' + (k === weak ? ' class="weak"' : '') + '><span class="kr-k">' + esc(k) + '</span><span class="kr-bar"><i style="width:' + r + '%"></i></span><span class="kr-n">' + by[k].ok + '/' + by[k].n + '</span></li>';
+      }).join("") + '</ul>';
+    if (!weak) return h + '<p class="small muted">どの種類も、答え合わせしていない長文は残っていません。</p></section>';
+    var picks = by[weak].todo.slice(0, 3);
+    return h + '<p class="small">いちばん正答率が低いのは<b>「' + esc(weak) + '」</b>の設問です。この種類の設問がある長文から解いてみよう。</p><div class="btn-row">' +
+      picks.map(function (L) { return '<a class="btn small" href="' + path(L, "read") + '">' + esc(noLabel(L)) + '「' + esc(L.passage.title) + '」</a>'; }).join("") +
+      '</div><p class="small muted">この端末の答え合わせの記録から出しています。</p></section>';
   }
 
   // ------------------------------------------------------------ 保護者向け：今週のひとことメモ
