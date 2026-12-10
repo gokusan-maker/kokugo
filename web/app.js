@@ -2739,6 +2739,7 @@
     h += '</tbody></table></div></section>';
 
     h += weekReport();
+    h += distTable(lv);
     // 学習の記録
     var rows = lv.lessons.map(function (L) { return { L: L, r: lessonRecord(L) }; }).filter(function (x) { return x.r.started; });
     h += '<section class="panel record"><h2>学習の記録（この端末・' + esc(lv.name) + '）</h2>';
@@ -3288,6 +3289,83 @@
       }
     }
     render();
+    return true;
+  }
+
+  // ------------------------------------------------------------ 先生用：プリント配布チェック表
+
+  // 生徒名（1行1人）と回の表。セルを押すたびに 空 → 配（配った）→ ○（回収した）→ 空 とかわる。
+  // 名前は kokugo:v2:distnames（文字列）、しるしは kokugo:v2:dist に { "<級>|<回>|<名前>": 1 または 2 }、表示する回のはじめは kokugo:v2:diststart { 級: 回 }
+  var DIST_COLS = 10;
+  function distGet(k, d) { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } }
+  function distSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 続ける */ } }
+  function distNames() {
+    var t = ""; try { t = localStorage.getItem("kokugo:v2:distnames") || ""; } catch (e) { /* 続ける */ }
+    var seen = {};
+    return t.split(/\n/).map(function (x) { return x.trim(); }).filter(function (x) { if (!x || seen[x]) return false; seen[x] = 1; return true; }).slice(0, 60);
+  }
+  function distStart(lv) {
+    var n = lv.lessons.length, st = distGet("kokugo:v2:diststart", {})[lv.key] || 1;
+    return Math.max(1, Math.min(st, Math.max(1, n - DIST_COLS + 1)));
+  }
+  function distTable(lv) {
+    var names = distNames(), marks = distGet("kokugo:v2:dist", {}), n = lv.lessons.length, st = distStart(lv), unit = lv.unit || "回";
+    var Ls = lv.lessons.slice(st - 1, st - 1 + DIST_COLS);
+    var namesText = ""; try { namesText = localStorage.getItem("kokugo:v2:distnames") || ""; } catch (e) { /* 続ける */ }
+    var h = '<section class="panel dist-box"><h2>プリント配布チェック表（' + esc(lv.name) + '）</h2>' +
+      '<p class="muted">生徒の名前を1行に1人ずつ入れると、' + unit + 'ごとの表ができます。マスを押すたびに「配（配った）→ ○（回収した）→ 空」とかわります。記録はこの端末だけに保存されます。</p>' +
+      '<details class="dist-names"' + (names.length ? '' : ' open') + '><summary>生徒の名前（' + names.length + '人）</summary>' +
+      '<textarea data-distnames rows="5" aria-label="生徒の名前（1行に1人）" placeholder="山田 花子&#10;佐藤 太郎">' + esc(namesText) + '</textarea>' +
+      '<div class="btn-row">' + (classFiles.length ? '<button class="btn small" data-act="dist-fromclass">クラスの記録の名前を入れる</button>' : '') +
+      '<button class="btn small" data-act="dist-save">名前を保存</button></div></details>';
+    if (!names.length) return h + '</section>';
+    h += '<div class="btn-row dist-nav"><button class="btn small" data-act="dist-move" data-d="-1"' + (st <= 1 ? ' disabled' : '') + '>← 前の' + DIST_COLS + unit + '</button>' +
+      '<span class="small muted">' + noLabel(Ls[0]) + '〜' + noLabel(Ls[Ls.length - 1]) + '</span>' +
+      '<button class="btn small" data-act="dist-move" data-d="1"' + (st + DIST_COLS > n ? ' disabled' : '') + '>次の' + DIST_COLS + unit + ' →</button></div>' +
+      '<div class="dist-sheet"><h3 class="dist-title">プリント配布・回収チェック表（' + esc(lv.name) + '）</h3>' +
+      '<p class="dist-legend small">配＝配った　○＝回収した　　作成日 ' + ymd(new Date()) + '</p>' +
+      '<div class="table-wrap"><table class="dist-table"><thead><tr><th>名前</th>' +
+      Ls.map(function (L) { return '<th>' + esc(noLabel(L)) + '</th>'; }).join("") + '</tr></thead><tbody>';
+    names.forEach(function (nm) {
+      h += '<tr><th scope="row">' + esc(nm) + '</th>' + Ls.map(function (L) {
+        var v = marks[lv.key + "|" + L.no + "|" + nm] || 0;
+        return '<td><button class="dist-cell m' + v + '" data-act="dist-cell" data-no="' + L.no + '" data-name="' + esc(nm) + '" aria-label="' + esc(nm) + ' ' + esc(noLabel(L)) + '">' + ["", "配", "○"][v] + '</button></td>';
+      }).join("") + '</tr>';
+    });
+    h += '<tr class="dist-sum"><th scope="row">回収</th>' + Ls.map(function (L) {
+      var c = names.filter(function (nm) { return marks[lv.key + "|" + L.no + "|" + nm] === 2; }).length;
+      return '<td>' + c + '/' + names.length + '</td>';
+    }).join("") + '</tr></tbody></table></div></div>' +
+      '<div class="btn-row"><button class="btn" data-act="dist-print">この表を印刷する</button></div></section>';
+    return h;
+  }
+  function distClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^dist-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "dist-save" || act === "dist-fromclass") {
+      var ta = view.querySelector("textarea[data-distnames]"), t = ta ? ta.value : "";
+      if (act === "dist-fromclass") {
+        var have = t.split(/\n/).map(function (x) { return x.trim(); });
+        classFiles.forEach(function (f) { if (have.indexOf(f.name) < 0) t = (t.replace(/\s+$/, "") + "\n" + f.name).replace(/^\n/, ""); });
+      }
+      try { localStorage.setItem("kokugo:v2:distnames", t); } catch (e) { /* 続ける */ }
+      toast("名前を保存しました（" + distNames().length + "人）");
+    } else if (act === "dist-move") {
+      var ss = distGet("kokugo:v2:diststart", {});
+      ss[lv.key] = Math.max(1, distStart(lv) + Number(el.dataset.d) * DIST_COLS);
+      distSet("kokugo:v2:diststart", ss);
+    } else if (act === "dist-cell") {
+      var m = distGet("kokugo:v2:dist", {}), k = lv.key + "|" + el.dataset.no + "|" + el.dataset.name, v = ((m[k] || 0) + 1) % 3;
+      if (v) m[k] = v; else delete m[k];
+      distSet("kokugo:v2:dist", m);
+    } else if (act === "dist-print") {
+      document.body.classList.add("printing-dist");
+      window.print();
+      document.body.classList.remove("printing-dist");
+      return true;
+    }
+    var y = window.scrollY; render(); window.scrollTo(0, y);
     return true;
   }
 
@@ -6167,6 +6245,7 @@
     if (el && (rr.page === "reason" || rr.page === "feel") && rsClick(el, rr)) return;
     if (el && rr.page === "pairs" && prClick(el, rr)) return;
     if (el && rr.page === "para" && paClick(el, rr)) return;
+    if (el && rr.page === "teachers" && distClick(el, rr)) return;
     if (el && rr.page === "rewrite" && rwClick(el, rr)) return;
     if (el && rr.page === "titleq" && tqClick(el, rr)) return;
     if (el && rr.page === "split" && spClick(el, rr)) return;

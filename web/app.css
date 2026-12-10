@@ -1264,3 +1264,26 @@ body.has-flowbar main { padding-bottom: 96px; }
 .rw-bad { text-decoration-color: var(--ng); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 textarea[data-rw] { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
 .rw-self .btn { min-width: 64px; font-size: 18px; }
+/* プリント配布チェック表 */
+.dist-names textarea { display: block; width: 100%; box-sizing: border-box; margin: 6px 0; font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.dist-nav { align-items: center; margin: 10px 0 6px; }
+.dist-title, .dist-legend { display: none; }
+.dist-table { border-collapse: collapse; font-size: 14px; }
+.dist-table th, .dist-table td { border: 1px solid var(--line); padding: 0; text-align: center; white-space: nowrap; }
+.dist-table thead th { padding: 4px 6px; font-size: 12px; }
+.dist-table tbody th { padding: 4px 8px; text-align: left; font-weight: 600; }
+.dist-cell { width: 40px; height: 36px; border: 0; background: none; font: inherit; font-size: 16px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.dist-cell.m1 { color: var(--accent, #b33); }
+.dist-cell.m2 { color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.dist-sum td { font-size: 12px; padding: 4px; }
+@media print {
+  body.printing-dist main > :not(.dist-box) { display: none !important; }
+  body.printing-dist .dist-box > :not(.dist-sheet) { display: none !important; }
+  body.printing-dist .dist-box { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-dist .dist-title { display: block; font-size: 15pt; margin: 0 0 2pt; color: #000; }
+  body.printing-dist .dist-legend { display: block; font-size: 9pt; margin: 0 0 6pt; color: #000; }
+  body.printing-dist .table-wrap { overflow: visible; }
+  body.printing-dist .dist-table { width: 100%; font-size: 10.5pt; color: #000; }
+  body.printing-dist .dist-table th, body.printing-dist .dist-table td { border: 0.6pt solid #000; color: #000; }
+  body.printing-dist .dist-cell { width: 100%; height: 20pt; color: #000 !important; background: none !important; font-size: 11pt; }
+}
