@@ -852,8 +852,61 @@
     h += '</ol><p class="muted">合計' + total + '分。アプリでは各ステップの答え合わせがその場でできます。</p></div>' +
       '<div class="panel"><h2>プリントで解く場合</h2><p class="muted">同じ問題の授業プリントをダウンロードして印刷できます（A4横・縦書き）。</p>' +
       '<div class="btn-row">' + pdfButtons(L) + '</div></div>';
-    return h;
+    return flowPanel(L) + h;
   }
+
+  // ------------------------------------------------------------ 1日の流れタイマー
+
+  // 授業の流れ（L.plan）の目安時間で、今やること・次にやることを画面の下に出す。
+  // 状態は kokugo:v2:dayflow に { lv, no, i: 今のステップ, t0: そのステップを始めた時刻(ms), rang: 時間切れを知らせたか }
+  function flowGet() { try { return JSON.parse(localStorage.getItem("kokugo:v2:dayflow")); } catch (e) { return null; } }
+  function flowSet(f) { try { if (f) localStorage.setItem("kokugo:v2:dayflow", JSON.stringify(f)); else localStorage.removeItem("kokugo:v2:dayflow"); } catch (e) { /* 続ける */ } }
+  function flowLesson(f) { return f ? lessonOf(f.lv, f.no) : null; }
+  function flowStepKey(what) {
+    if (/漢字/.test(what)) return "kanji";
+    if (/語句/.test(what)) return "goku";
+    if (/ガイド/.test(what)) return "guide";
+    if (/長文を読む/.test(what)) return "read";
+    if (/ワークシート|問一/.test(what)) return "q1";
+    if (/答え合わせ/.test(what)) return "result";
+    return "cover";
+  }
+  function flowPanel(L) {
+    var f = flowGet(), on = f && f.lv === L.level && f.no === L.no;
+    return '<div class="panel flow-box"><h2>⏱ 1日の流れタイマー</h2><p class="small muted">授業の流れの目安時間で、今やることと次にやることを画面の下に出します。時間になったらお知らせします。</p>' +
+      '<div class="btn-row">' + (on ? '<button class="btn" data-act="flow-stop">タイマーを止める</button>' : '<button class="btn primary" data-act="flow-start" data-lv="' + L.level + '" data-no="' + L.no + '">タイマーを始める</button>') + '</div></div>';
+  }
+  function mmssFlow(sec) { var a = Math.abs(sec); return (sec < 0 ? "-" : "") + Math.floor(a / 60) + ":" + ("0" + (a % 60)).slice(-2); }
+  function flowTick() {
+    var bar = document.getElementById("flowbar"), f = flowGet(), L = flowLesson(f);
+    if (!f || !L || !L.plan[f.i]) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement("div"); bar.id = "flowbar"; bar.className = "flowbar"; bar.setAttribute("role", "status");
+      document.body.appendChild(bar); document.body.classList.add("has-flowbar");
+    }
+    var p = L.plan[f.i], nx = L.plan[f.i + 1], left = p.min * 60 - Math.floor((Date.now() - f.t0) / 1000);
+    if (left <= 0 && !f.rang) { f.rang = true; flowSet(f); toast("⏰ 「" + p.what.replace(/（.*）/, "") + "」の時間です。" + (nx ? "次へ進もう" : "おつかれさま！")); }
+    var html = '<div class="fb-main"><span class="fb-step">' + (f.i + 1) + '/' + L.plan.length + '</span> <b>' + esc(p.what.replace(/（.*）/, "")) + '</b>' +
+      '<span class="fb-time' + (left <= 0 ? ' over' : '') + '">' + mmssFlow(left) + '</span></div>' +
+      '<div class="fb-sub">' + (nx ? '次：' + esc(nx.what.replace(/（.*）/, "")) + '（' + nx.min + '分）' : '最後のステップです') +
+      '<span class="fb-btns"><a class="fb-btn" href="' + path(L, flowStepKey(p.what)) + '">開く</a><button class="fb-btn" data-flow="next">' + (nx ? '次へ' : 'おわり') + '</button><button class="fb-btn" data-flow="stop" aria-label="タイマーを止める">✕</button></span></div>';
+    if (bar.innerHTML !== html) bar.innerHTML = html;
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-flow]");
+    if (!b) return;
+    var f = flowGet(), L = flowLesson(f);
+    if (b.dataset.flow === "stop" || !L) { flowSet(null); }
+    else if (b.dataset.flow === "next") {
+      if (f.i + 1 >= L.plan.length) { flowSet(null); toast("🎉 今日の流れをさいごまでやりきりました！"); }
+      else { f.i++; f.t0 = Date.now(); f.rang = false; flowSet(f); location.hash = path(L, flowStepKey(L.plan[f.i].what)); }
+    }
+    var bar = document.getElementById("flowbar"); if (bar && !flowGet()) { bar.remove(); document.body.classList.remove("has-flowbar"); }
+    flowTick();
+    if (route().page === "lesson") render();
+  });
+  setInterval(flowTick, 1000);
+  setTimeout(flowTick, 0);
 
   function renderTest(L, st, kind) {
     var T = L[kind], s = st[kind], i = -1;
@@ -5866,6 +5919,15 @@
       window.print();
       document.body.classList.remove("printing-award");
       return;
+    }
+    if (el && el.dataset.act === "flow-start") {
+      flowSet({ lv: el.dataset.lv, no: +el.dataset.no, i: 0, t0: Date.now(), rang: false });
+      flowTick(); render();
+      var fL = lessonOf(el.dataset.lv, +el.dataset.no); if (fL) location.hash = path(fL, flowStepKey(fL.plan[0].what));
+      return;
+    }
+    if (el && el.dataset.act === "flow-stop") {
+      flowSet(null); var fb = document.getElementById("flowbar"); if (fb) fb.remove(); document.body.classList.remove("has-flowbar"); render(); return;
     }
     if (el && el.dataset.act === "how-print") {
       var hb = view.querySelector(".how-box"); if (hb) hb.open = true;

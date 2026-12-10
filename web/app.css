@@ -1212,3 +1212,16 @@ p { margin: 0 0 .8em; }
 .tq-opt { text-align: left; font-size: 16px; }
 .tq-opt.right { box-shadow: 0 0 0 3px var(--ok); background: var(--ok-soft); color: var(--ok); font-weight: 700; opacity: 1; }
 .tq-opt.wrong { box-shadow: 0 0 0 3px var(--ng); background: var(--accent-soft); color: var(--ng); opacity: 1; }
+/* 1日の流れタイマー */
+.flowbar { position: fixed; left: 8px; right: 8px; bottom: 8px; z-index: 40; background: var(--card); border: 2px solid var(--accent); border-radius: 12px; padding: 8px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.18); max-width: 720px; margin: 0 auto; }
+body.has-flowbar main { padding-bottom: 96px; }
+.fb-main { display: flex; align-items: baseline; gap: 6px; font-size: 15px; }
+.fb-main b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-step { font-size: 12px; color: var(--muted); }
+.fb-time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; color: var(--accent); }
+.fb-time.over { color: var(--ng); animation: fbblink 1s steps(2) infinite; }
+@keyframes fbblink { 50% { opacity: .35; } }
+.fb-sub { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 4px; flex-wrap: wrap; }
+.fb-btns { margin-left: auto; display: flex; gap: 6px; }
+.fb-btn { font: inherit; font-size: 13px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); text-decoration: none; cursor: pointer; }
+@media print { .flowbar { display: none !important; } }
