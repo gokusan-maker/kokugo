@@ -1544,8 +1544,16 @@
         return '<td><input type="text" data-char="' + i + '" data-f="' + f + '" value="' + esc(x[f] || "") + '" maxlength="40" aria-label="' + (i + 1) + '人目の' + { n: "名前", r: "関係", a: "はじめの気持ち", b: "終わりの気持ち" }[f] + '"></td>';
       }).join("") + '</tr>';
     });
-    return h + '</tbody></table></div><div class="btn-row"><button class="btn small" data-act="char-add">＋ 人物を追加</button>' +
-      '<span class="muted small">気持ちが変わったきっかけ（できごと・言葉）にも注目しよう。心情の設問のヒントになります。</span></div></details>';
+    var named = rows.filter(function (x) { return (x.n || "").trim(); });
+    h += '</tbody></table></div><div class="btn-row"><button class="btn small" data-act="char-add">＋ 人物を追加</button>' +
+      (named.length ? '<button class="btn small" data-act="char-print">🖨 登場人物カードを印刷</button>' : '') +
+      '<span class="muted small">気持ちが変わったきっかけ（できごと・言葉）にも注目しよう。心情の設問のヒントになります。</span></div>';
+    h += '<div class="char-cards"><p class="cc-head">' + esc(L.levelName + " " + noLabel(L)) + '　' + esc(L.passage.kind) + '「' + esc(L.passage.title) + '」　登場人物カード</p><div class="cc-grid">';
+    named.forEach(function (x) {
+      h += '<div class="cc-card"><p class="cc-name">' + esc(x.n) + '</p><p class="cc-rel">' + esc(x.r || "　") + '</p>' +
+        '<p class="cc-feel"><span>はじめ</span>' + esc(x.a || "") + '</p><p class="cc-arrow">↓ きっかけ：</p><p class="cc-feel"><span>終わり</span>' + esc(x.b || "") + '</p></div>';
+    });
+    return h + '</div></div></details>';
   }
 
   view.addEventListener("input", function (e) {
@@ -5946,6 +5954,13 @@
     }
     if (el && el.dataset.act === "flow-stop") {
       flowSet(null); var fb = document.getElementById("flowbar"); if (fb) fb.remove(); document.body.classList.remove("has-flowbar"); render(); return;
+    }
+    if (el && el.dataset.act === "char-print") {
+      var cm = view.querySelector(".char-memo"); if (cm) cm.open = true;
+      document.body.classList.add("printing-chars");
+      window.print();
+      document.body.classList.remove("printing-chars");
+      return;
     }
     if (el && el.dataset.act === "how-print") {
       var hb = view.querySelector(".how-box"); if (hb) hb.open = true;

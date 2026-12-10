@@ -1233,3 +1233,19 @@ body.has-flowbar main { padding-bottom: 96px; }
   .cnote textarea { display: none; }
   .cnote-print { display: block; white-space: pre-wrap; border: 1px solid #000; padding: 4mm; min-height: 12mm; color: #000; }
 }
+/* 登場人物カード（印刷用） */
+.char-cards { display: none; }
+@media print {
+  body.printing-chars main *:not(:has(.char-cards)):not(.char-cards):not(.char-cards *) { display: none !important; }
+  body.printing-chars main :has(.char-cards) { border: 0 !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; background: #fff !important; }
+  body.printing-chars main { padding: 0 !important; }
+  body.printing-chars .char-cards { display: block; color: #000; }
+  body.printing-chars .cc-head { font-size: 11pt; margin: 0 0 4mm; }
+  body.printing-chars .cc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0; }
+  body.printing-chars .cc-card { border: 1px dashed #000; padding: 5mm; min-height: 62mm; box-sizing: border-box; break-inside: avoid; }
+  body.printing-chars .cc-name { font-family: var(--mincho); font-size: 20pt; font-weight: 700; margin: 0; }
+  body.printing-chars .cc-rel { font-size: 10.5pt; margin: 1mm 0 3mm; border-bottom: 1px solid #000; padding-bottom: 2mm; }
+  body.printing-chars .cc-feel { font-size: 12pt; margin: 1mm 0; min-height: 9mm; }
+  body.printing-chars .cc-feel span { display: inline-block; font-size: 9pt; border: 1px solid #000; border-radius: 3mm; padding: 0 2mm; margin-right: 2mm; }
+  body.printing-chars .cc-arrow { font-size: 10pt; margin: 1mm 0; padding-bottom: 6mm; border-bottom: 1px dotted #000; }
+}
