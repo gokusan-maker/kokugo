@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku", "oyako"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -337,6 +337,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/oyako\/([a-z]+)/);
+    if (m) return { page: "oyako", level: m[1] };
     m = location.hash.match(/^#\/saku\/([a-z]+)/);
     if (m) return { page: "saku", level: m[1] };
     m = location.hash.match(/^#\/pace\/([a-z]+)/);
@@ -416,6 +418,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "oyako") {
+      view.innerHTML = renderOyako(levelOf(r.level));
     } else if (r.page === "saku") {
       view.innerHTML = renderSaku(levelOf(r.level));
     } else if (r.page === "pace") {
@@ -489,7 +493,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["oyako", "saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -577,6 +581,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/oyako/" + k, "👪 おうちの人と「親子で1問」", "おうちの人がヒントを出しながら1問いっしょに解く"],
         ["#/saku/" + k, "✍️ 語句の使い方作文カード", "まちがえたことわざ・慣用句で短い文を作る"],
         ["#/pace/" + k, "⏱ 長文の時間配分練習", "読む時間と解く時間を分けて計る"],
         ["#/kcmp/" + k, "🔍 漢字の「にた字」くらべカード", "書き取りでまちがえた字と正しい字をならべる"],
@@ -3535,6 +3540,75 @@
     var y = window.scrollY; render(); window.scrollTo(0, y);
     return true;
   }
+
+  // ------------------------------------------------------------ おうちの人と読む「親子で1問」
+
+  // 保護者が画面を見ながら、長文の1問をヒントつきで出題する。step 0=問題 1=考え方のヒント 2=根拠の場所 3=答え
+  // 授業の記録は変えない。いっしょに解いた日を kokugo:v2:oyako に { "YYYY-MM-DD": 回数 } で残す
+  var oy = { lv: null, no: null, q: 0, step: 0 };
+  function oyDefault(lv) {
+    var best = null;
+    lv.lessons.forEach(function (L) { var st = load(L); if (st.read || st.kanji.graded || st.goku.graded || Object.keys(st.q).length) best = L; });
+    return (best || lv.lessons[0]).no;
+  }
+  function renderOyako(lv) {
+    if (oy.lv !== lv.key) oy = { lv: lv.key, no: oyDefault(lv), q: 0, step: 0 };
+    var L = lessonOf(lv.key, oy.no) || lv.lessons[0], P = L.passage, Q = P.questions[oy.q % P.questions.length];
+    var ev = Q.evidence || [], lo = Math.min(Q.u[0], ev.length ? Math.min.apply(null, ev.map(function (e) { return e.s; })) : Q.u[0]) - 2,
+      hi = Math.max(Q.u[1], ev.length ? Math.max.apply(null, ev.map(function (e) { return e.e; })) : Q.u[1]) + 2;
+    lo = Math.max(1, lo); hi = Math.min(P.lines.length, hi);
+    var h = '<section class="hero"><h1>👪 親子で1問</h1><p class="muted">おうちの人が画面を見ながら、長文の問題を1問いっしょに解くページです。答えをすぐに言わず、下のヒントを1つずつ出してあげてください。</p></section>' +
+      '<section class="panel"><label class="small">長文をえらぶ<select data-oy-no class="pc-sel">' + lv.lessons.map(function (x) {
+        return '<option value="' + x.no + '"' + (x.no === L.no ? ' selected' : '') + '>' + esc(noLabel(x)) + '「' + esc(x.passage.title) + '」</option>';
+      }).join("") + '</select></label><div class="btn-row"><button class="btn small" data-act="oy-next">ほかの問題にする（' + (oy.q % P.questions.length + 1) + '/' + P.questions.length + '問め）</button></div></section>';
+    h += '<section class="panel oy-card"><p class="small muted">' + esc(noLabel(L)) + '「' + esc(P.title) + '」　問' + Q.kanji + '（' + esc(Q.kind) + '）</p>' +
+      '<p class="oy-say">🗣 <b>読み上げてあげましょう</b></p><p class="oy-prompt">' + esc(Q.prompt) + '</p><div class="oy-lines">';
+    for (var n = lo; n <= hi; n++) {
+      h += '<p><span class="oy-ln">' + n + '</span>' + P.lines[n - 1].map(function (g) {
+        var cls = [];
+        g.tags.forEach(function (t) {
+          if (t === "u" + Q.no) cls.push("oy-u");
+          if (oy.step >= 2 && ev.some(function (e) { return e.tag === t; })) cls.push("oy-ev");
+        });
+        return cls.length ? '<span class="' + cls.join(" ") + '">' + esc(g.t) + '</span>' : esc(g.t);
+      }).join("") + '</p>';
+    }
+    h += '</div><ol class="oy-choices">' + Q.choices.map(function (c) {
+      return '<li' + (oy.step >= 3 && c.ok ? ' class="ok"' : '') + '><b>' + c.kana + '</b> ' + esc(c.parts.join("")) + '</li>';
+    }).join("") + '</ol>';
+    var steps = [
+      ["ヒント1：考え方", Q.point ? Q.point : "傍線部のすぐ前とあとに、気持ちや理由が書かれていないか、いっしょにさがしてみよう。"],
+      ["ヒント2：根拠の場所", ev.length ? ev.map(function (e) { return lineLabel(e.s, e.e); }).join("・") + "を読んでみよう（色がついた所）。" + "　声かけ例：「ここに書いてあることと同じ選択肢はどれかな？」" : "傍線部の前後10行を読んでみよう。"],
+      ["答え", "正解は " + Q.answer + "。" + (Q.choices.filter(function (c) { return c.ok; })[0] || {}).why]
+    ];
+    h += '<div class="oy-steps">' + steps.map(function (st2, i) {
+      return oy.step > i ? '<div class="oy-step open"><b>' + st2[0] + '</b><p>' + esc(st2[1] || "") + '</p></div>' : '';
+    }).join("") + '</div>';
+    if (oy.step < 3) h += '<div class="btn-row"><button class="btn primary" data-act="oy-step">' + steps[oy.step][0] + 'を見せる</button></div>';
+    else h += '<p class="small">💬 さいごに「どうしてその答えにしたの？」と聞いて、根拠の行を指でさしてもらいましょう。</p><div class="btn-row"><button class="btn primary" data-act="oy-done">いっしょに解いた！</button><button class="btn" data-act="oy-next">もう1問</button></div>';
+    var log = {}; try { log = JSON.parse(localStorage.getItem("kokugo:v2:oyako")) || {}; } catch (e) { log = {}; }
+    var days = Object.keys(log).length;
+    return h + '</section>' + (days ? '<p class="small muted">これまで ' + days + '日、親子で解きました。</p>' : '') +
+      '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+  }
+  function oyClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^oy-/.test(act)) return false;
+    if (act === "oy-step") oy.step = Math.min(3, oy.step + 1);
+    else if (act === "oy-next") { oy.q++; oy.step = 0; window.scrollTo(0, 0); }
+    else if (act === "oy-done") {
+      var log = {}; try { log = JSON.parse(localStorage.getItem("kokugo:v2:oyako")) || {}; } catch (e) { log = {}; }
+      var d = ymd(new Date()); log[d] = (log[d] || 0) + 1;
+      try { localStorage.setItem("kokugo:v2:oyako", JSON.stringify(log)); } catch (e) { /* 続ける */ }
+      markStudied(); toast("おつかれさま！ 今日は" + log[d] + "問いっしょに解きました");
+      oy.q++; oy.step = 0; window.scrollTo(0, 0);
+    }
+    var y = window.scrollY; render(); if (act === "oy-step") window.scrollTo(0, y);
+    return true;
+  }
+  view.addEventListener("change", function (e) {
+    if (e.target.dataset && e.target.dataset.oyNo !== undefined) { oy.no = +e.target.value; oy.q = 0; oy.step = 0; render(); }
+  });
 
   // ------------------------------------------------------------ 語句の使い方作文カード
 
@@ -6649,6 +6723,7 @@
     if (el && el.dataset.act === "dl-month") { dlMonth = el.dataset.m; var yy = window.scrollY; render(); window.scrollTo(0, yy); return; }
     if (el && el.dataset.act === "ctd-print") { document.body.classList.add("printing-ctd"); window.print(); document.body.classList.remove("printing-ctd"); return; }
     if (el && el.dataset.act === "dl-print") { document.body.classList.add("printing-diary"); window.print(); document.body.classList.remove("printing-diary"); return; }
+    if (el && rr.page === "oyako" && oyClick(el, rr)) return;
     if (el && rr.page === "saku" && skClick(el, rr)) return;
     if (el && rr.page === "pace" && paceClick(el, rr)) return;
     if (el && rr.page === "kcmp" && el.dataset.act === "kcmp-print") { document.body.classList.add("printing-kcmp"); window.print(); document.body.classList.remove("printing-kcmp"); return; }

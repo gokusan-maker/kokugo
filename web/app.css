@@ -1412,3 +1412,16 @@ textarea[data-sk] { display: block; width: 100%; box-sizing: border-box; margin-
   body.printing-ctd .ctd-table th, body.printing-ctd .ctd-table td { border: 0.5pt solid #000; padding: 2pt 4pt; font-size: 9pt; }
   body.printing-ctd .table-wrap { overflow: visible; }
 }
+/* 親子で1問 */
+.oy-say { margin: 4px 0; font-size: 14px; }
+.oy-prompt { font-size: 15px; line-height: 1.7; }
+.oy-lines { margin: 8px 0; padding: 8px 10px; background: var(--bg); border-radius: 8px; font-size: 15px; line-height: 1.9; }
+.oy-lines p { margin: 0; }
+.oy-ln { display: inline-block; width: 2.2em; font-size: 11px; color: var(--muted); }
+.oy-u { text-decoration: underline; text-underline-offset: 4px; }
+.oy-ev { background: color-mix(in srgb, var(--ok) 22%, transparent); border-radius: 3px; }
+.oy-choices { list-style: none; padding: 0; margin: 8px 0; }
+.oy-choices li { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; margin: 4px 0; line-height: 1.6; font-size: 15px; }
+.oy-choices li.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.oy-step { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
+.oy-step p { margin: 2px 0 0; line-height: 1.7; }
