@@ -1891,7 +1891,7 @@
       evLines: qs.graded ? evidenceLines(Q) : null,
       note: "行をタップすると印をつけられます。" });
     var own = loadOwn(L, no), hideChoices = ownMode() && !qs.graded && !own.open;
-    h += '<div class="panel ws"><h2>問' + Q.kanji + '　' + esc(Q.kind) + '</h2><p>' + esc(Q.prompt) + '</p>' +
+    h += '<div class="panel ws"><h2>問' + Q.kanji + '　' + esc(Q.kind) + '</h2><p>' + esc(Q.prompt) + '</p>' + (qs.graded ? '' : rmHint(L, Q)) +
       (qs.graded ? '' : '<label class="hide-mean-toggle"><input type="checkbox" data-act="ownmode"' + (ownMode() ? " checked" : "") + '> 自分のことばで先に答える<span class="muted small">　選択肢を見る前に、答えを短く書いてみる</span></label>');
     if (hideChoices) {
       h += '<div class="own-box"><label>自分のことばで答えを書こう（本文の根拠をもとに、30〜60字くらい）<textarea data-own="' + no + '" rows="3" maxlength="200">' + esc(own.t || "") + '</textarea></label>' +
@@ -2645,6 +2645,40 @@
       '<div class="btn-row"><button class="btn small" data-act="tl-copy" data-text="' + esc(txt) + '">まとめをコピー</button></div></div>';
   }
 
+  // 設問ごとの見直しメモ：結果ページで、まちがえた設問に「次はこうする」を一言書く。
+  // 次に同じ種類（理由・心情など）の設問を解くとき、その設問の上に新しいメモから2つまで出す。
+  // 保存は kokugo:v2:revmemo に { "<回のキー>|<問>": { kind, t, d, lv, no, q } }
+  function rmAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:revmemo")) || {}; } catch (e) { return {}; } }
+  function rmPanel(L, st) {
+    var a = rmAll(), wrong = L.passage.questions.filter(function (Q) { var qs = st.q[Q.no]; return qs && qs.graded && qs.pick !== Q.answer; });
+    if (!wrong.length) return "";
+    return '<div class="panel rm-box"><h3>📝 見直しメモ（次はこうする）</h3><p class="small muted">まちがえた設問ごとに、次に同じ種類の設問を解くときに気をつけることを一言書こう。次に同じ種類の設問を解くとき、問題の上に表示されます。</p>' +
+      wrong.map(function (Q) {
+        var k = key(L) + "|" + Q.no, m = a[k];
+        return '<div class="rm-item"><p class="small"><b>問' + Q.kanji + '（' + esc(Q.kind) + '）</b>　選んだ答え ' + esc(st.q[Q.no].pick || "―") + ' → 正解 ' + Q.answer + '</p>' +
+          '<textarea data-rm="' + Q.no + '" rows="2" maxlength="60" placeholder="例：傍線部のすぐあとの文まで読んでから選ぶ">' + esc(m ? m.t : "") + '</textarea>' +
+          '<div class="btn-row"><button class="btn small" data-act="rm-save" data-no="' + Q.no + '">保存</button>' + (m ? '<span class="small muted">保存ずみ（' + esc(m.d) + '）</span>' : '') + '</div></div>';
+      }).join("") + '</div>';
+  }
+  function rmHint(L, Q) {
+    var a = rmAll(), me = key(L) + "|" + Q.no;
+    var list = Object.keys(a).filter(function (k) { return k !== me && a[k].kind === Q.kind && a[k].t; })
+      .map(function (k) { return a[k]; }).sort(function (x, y) { return x.d < y.d ? 1 : x.d > y.d ? -1 : 0; }).slice(0, 2);
+    if (!list.length) return "";
+    return '<div class="rm-hint"><b>📝 前に「' + esc(Q.kind) + '」の設問で決めたこと</b><ul>' + list.map(function (m) {
+      return '<li>' + esc(m.t) + '<span class="small muted">（' + esc(m.q || "") + '）</span></li>';
+    }).join("") + '</ul></div>';
+  }
+  function rmSave(L, no) {
+    var ta = view.querySelector('textarea[data-rm="' + no + '"]'), t = ta ? ta.value.trim().slice(0, 60) : "";
+    var Q = L.passage.questions.filter(function (q) { return q.no === no; })[0], a = rmAll(), k = key(L) + "|" + no;
+    if (!Q) return;
+    if (t) a[k] = { kind: Q.kind, t: t, d: ymd(new Date()), lv: L.level, no: L.no, q: noLabel(L) + " 問" + Q.kanji };
+    else delete a[k];
+    try { localStorage.setItem("kokugo:v2:revmemo", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+    toast(t ? "見直しメモを保存しました" : "見直しメモを消しました");
+  }
+
   function renderResult(L, st) {
     var P = L.passage;
     var qOk = 0, judged = 0, judgedOk = 0, missed = {};
@@ -2670,6 +2704,7 @@
       '<div>○×の判断の正確さ<b>' + (judged ? Math.round(judgedOk / judged * 100) + "%" : "―") + '</b>' + (judged ? judgedOk + " / " + judged + " か所" : "区切りに○×をつけよう") + '</div>' +
       '</div>';
     h += threeLines(L, st, missed);
+    h += rmPanel(L, st);
     var taR = taAll()[key(L)];
     if (taR && taR.end) h += taDone(L, taR);
     var keys = Object.keys(missed);
@@ -6744,6 +6779,7 @@
     }
     if (el && rr.page === "teachers" && distClick(el, rr)) return;
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
+    if (el && el.dataset.act === "rm-save" && rr.page === "lesson") { var rmL = lessonOf(rr.level, rr.n); if (rmL) { rmSave(rmL, +el.dataset.no); var ry = window.scrollY; render(); window.scrollTo(0, ry); } return; }
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;
     if (el && el.dataset.act === "dl-month") { dlMonth = el.dataset.m; var yy = window.scrollY; render(); window.scrollTo(0, yy); return; }
     if (el && el.dataset.act === "ctd-print") { document.body.classList.add("printing-ctd"); window.print(); document.body.classList.remove("printing-ctd"); return; }

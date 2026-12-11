@@ -1446,3 +1446,10 @@ textarea[data-sk] { display: block; width: 100%; box-sizing: border-box; margin-
   body.printing-oy .oy-back { transform: rotate(180deg); }
   body.printing-oy .oy-print .oy-step { background: none; border-left: 2pt solid #000; padding: 2pt 6pt; margin: 3pt 0; font-size: 9.5pt; }
 }
+/* 見直しメモ */
+.rm-item { margin: 8px 0; }
+.rm-item p { margin: 0 0 4px; }
+.rm-item textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.rm-hint { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; font-size: 14px; }
+.rm-hint ul { margin: 4px 0 0; padding-left: 1.2em; }
+@media print { .rm-box textarea, .rm-box .btn-row { display: none; } }
