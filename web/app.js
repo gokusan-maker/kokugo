@@ -2745,6 +2745,7 @@
 
     h += weekReport();
     h += distTable(lv);
+    h += goalList(lv);
     h += pmMemoPanel();
     // 学習の記録
     var rows = lv.lessons.map(function (L) { return { L: L, r: lessonRecord(L) }; }).filter(function (x) { return x.r.started; });
@@ -3369,6 +3370,26 @@
     else return false;
     var y = window.scrollY; render(); window.scrollTo(0, y);
     return true;
+  }
+
+  // ------------------------------------------------------------ 先生用：回ごとの到達目標の一覧
+
+  // 各回の長文（種類・題名・設問の種類）・語句テスト・漢字の内容を1つの表にして印刷できるようにする（データを読むだけ）
+  function goalList(lv) {
+    var unit = lv.unit || "回";
+    var rows = lv.lessons.map(function (L) {
+      var P = L.passage, kinds = [];
+      P.questions.forEach(function (q) { if (kinds.indexOf(q.kind) < 0) kinds.push(q.kind); });
+      var nk = L.kanji.sections.map(function (sec) { return sec.name.replace("漢字の", "") + sec.items.length; }).join("・");
+      var goal = "傍線部の前後10行から根拠を見つけ、" + kinds.join("・") + "の設問を消去法で解く";
+      return '<tr><td class="gl-no">' + esc(noLabel(L)) + '</td><td>' + esc(P.kind) + '「' + esc(P.title) + '」<br><small>' + esc(goal) + '</small></td>' +
+        '<td>' + esc(L.goku_name) + '</td><td class="gl-k">' + esc(nk) + '</td><td class="gl-chk"></td></tr>';
+    }).join("");
+    return '<section class="panel goals-box"><h2>' + unit + 'ごとの到達目標の一覧（' + esc(lv.name) + '）</h2>' +
+      '<p class="muted">各' + unit + 'の長文・語句テスト・漢字の内容と、その' + unit + 'で目ざすことを1つの表にしました。指導計画や保護者への説明に使えます。右の「済」らんは印刷してチェックに使えます。</p>' +
+      '<details><summary>一覧を見る（全' + lv.lessons.length + unit + '）</summary><div class="gl-sheet"><h3 class="gl-title">' + unit + 'ごとの到達目標の一覧（' + esc(lv.name) + '）</h3>' +
+      '<div class="table-wrap"><table class="dl-table gl-table"><thead><tr><th>' + unit + '</th><th>長文と目標</th><th>語句テスト</th><th>漢字</th><th>済</th></tr></thead><tbody>' + rows + '</tbody></table></div></div></details>' +
+      '<div class="btn-row"><button class="btn" data-act="goals-print">一覧を印刷する</button></div></section>';
   }
 
   // ------------------------------------------------------------ 先生用：プリント配布チェック表
@@ -6365,6 +6386,10 @@
     if (el && (rr.page === "reason" || rr.page === "feel") && rsClick(el, rr)) return;
     if (el && rr.page === "pairs" && prClick(el, rr)) return;
     if (el && rr.page === "para" && paClick(el, rr)) return;
+    if (el && rr.page === "teachers" && el.dataset.act === "goals-print") {
+      var gd = document.querySelector(".goals-box details"); if (gd) gd.open = true;
+      document.body.classList.add("printing-goals"); window.print(); document.body.classList.remove("printing-goals"); return;
+    }
     if (el && rr.page === "teachers" && distClick(el, rr)) return;
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
     if (el && rr.page === "kcmp" && el.dataset.act === "kcmp-print") { document.body.classList.add("printing-kcmp"); window.print(); document.body.classList.remove("printing-kcmp"); return; }
