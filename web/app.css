@@ -1370,3 +1370,17 @@ textarea[data-rw] { display: block; width: 100%; box-sizing: border-box; margin-
   body.printing-diary .dl-text { font-size: 11pt; color: #000; }
   body.printing-diary .dl-info { color: #000; font-size: 8.5pt; }
 }
+/* 長文の時間配分練習 */
+.pc-sel { display: block; width: 100%; margin-top: 4px; font: inherit; font-size: 15px; padding: 6px; }
+.pc-bar { position: sticky; top: 56px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pc-q p { margin: 0 0 6px; line-height: 1.7; }
+.pc-choices { display: grid; gap: 6px; }
+.pc-choice { text-align: left; font: inherit; font-size: 15px; line-height: 1.6; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
+.pc-choice.on { border-color: var(--accent); background: var(--accent-soft); }
+.pc-text { margin: 10px 0; }
+.pc-ok { color: var(--ok); font-weight: 700; }
+.pc-mid { color: var(--accent); font-weight: 700; }
+.pc-ng { color: var(--ng); font-weight: 700; }
+.pc-split { display: flex; height: 26px; border-radius: 6px; overflow: hidden; margin: 10px 0; font-size: 12px; }
+.pc-split i { font-style: normal; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--ok); white-space: nowrap; overflow: hidden; }
+.pc-split i + i { flex: 1; background: var(--accent); }

@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -337,6 +337,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/pace\/([a-z]+)/);
+    if (m) return { page: "pace", level: m[1] };
     m = location.hash.match(/^#\/kcmp\/([a-z]+)/);
     if (m) return { page: "kcmp", level: m[1] };
     m = location.hash.match(/^#\/rewrite\/([a-z]+)/);
@@ -412,6 +414,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "pace") {
+      view.innerHTML = renderPace(levelOf(r.level));
     } else if (r.page === "kcmp") {
       view.innerHTML = renderKcmp(levelOf(r.level));
     } else if (r.page === "rewrite") {
@@ -481,7 +485,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -569,6 +573,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/pace/" + k, "⏱ 長文の時間配分練習", "読む時間と解く時間を分けて計る"],
         ["#/kcmp/" + k, "🔍 漢字の「にた字」くらべカード", "書き取りでまちがえた字と正しい字をならべる"],
         ["#/rewrite/" + k, "🖊 ×の選択肢の書き直し", "×の部分を本文に合うように直す"],
         ["#/titleq/" + k, "🏷 題名あてクイズ", "本文の終わりの部分から題名を当てる"],
@@ -3526,6 +3531,96 @@
     return true;
   }
 
+  // ------------------------------------------------------------ 長文の時間配分練習
+
+  // 1題の長文を「読む」と「解く」に分けて時間を計り、目安（読む＝1分あたり PACE_CPM 字、解く＝1問 PACE_QSEC 秒）とくらべる。
+  // 授業の記録（答え）は変えない。記録は kokugo:v2:pace に [{ lv, no, read, solve, ok, n, d }]（最新100件）
+  var PACE_CPM = { kiso: 450, hatten: 550 }, PACE_QSEC = 90;
+  var pc = { lv: null, no: null, phase: "pick", t0: 0, read: 0, solve: 0, picks: {} };
+  function paceLog() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pace")) || []; } catch (e) { return []; } }
+  function paceCpm(lv) { return PACE_CPM[lv.key] || (/hatten/.test(lv.key) ? 550 : 450); }
+  function paceTarget(lv, L) { return { read: Math.round(passageChars(L) / paceCpm(lv) * 60), solve: L.passage.questions.length * PACE_QSEC }; }
+  function paceCmp(sec, target) {
+    var r = sec / target;
+    return r <= 1 ? '<span class="pc-ok">目安以内</span>' : r <= 1.3 ? '<span class="pc-mid">目安より少し長い</span>' : '<span class="pc-ng">目安より長い</span>';
+  }
+  function renderPace(lv) {
+    if (pc.lv !== lv.key) pc = { lv: lv.key, no: null, phase: "pick", t0: 0, read: 0, solve: 0, picks: {} };
+    var h = '<section class="hero"><h1>⏱ 長文の時間配分練習</h1><p class="muted">本番では「読む時間」と「解く時間」の配分が大切です。1題を、読み終わるまでと解き終わるまでに分けて計り、目安の時間とくらべます（読む：1分あたり' + paceCpm(lv) + '字、解く：1問' + PACE_QSEC + '秒）。授業の答えの記録は変わりません。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    var log = paceLog().filter(function (x) { return x.lv === lv.key; });
+    if (pc.phase === "pick") {
+      var doneNo = {}; log.forEach(function (x) { doneNo[x.no] = 1; });
+      var def = (lv.lessons.filter(function (L) { return !doneNo[L.no]; })[0] || lv.lessons[0]).no;
+      h += '<section class="panel"><label class="small">練習する長文<select data-pace-no class="pc-sel">' + lv.lessons.map(function (L) {
+        var t = paceTarget(lv, L);
+        return '<option value="' + L.no + '"' + (L.no === def ? ' selected' : '') + '>' + esc(noLabel(L)) + '「' + esc(L.passage.title) + '」（' + passageChars(L) + '字・' + L.passage.questions.length + '問・目安' + mmss(t.read + t.solve) + '）' + (doneNo[L.no] ? ' ✓' : '') + '</option>';
+      }).join("") + '</select></label><div class="btn-row"><button class="btn primary" data-act="pc-start">読み始める（計測スタート）</button></div></section>';
+      if (log.length) {
+        h += '<section class="panel record"><h2>これまでの時間配分</h2><div class="table-wrap"><table class="dl-table"><thead><tr><th>日付</th><th>' + (lv.unit || '回') + '</th><th>読む</th><th>解く</th><th>正解</th></tr></thead><tbody>' +
+          log.slice(-10).reverse().map(function (x) {
+            var L = lessonOf(lv.key, x.no), t = L ? paceTarget(lv, L) : null;
+            return '<tr><td>' + esc(x.d.slice(5).replace("-", "/")) + '</td><td>' + (L ? esc(noLabel(L)) : x.no) + '</td><td>' + mmss(x.read) + (t ? '<br><small>' + paceCmp(x.read, t.read) + '</small>' : '') + '</td><td>' + mmss(x.solve) + (t ? '<br><small>' + paceCmp(x.solve, t.solve) + '</small>' : '') + '</td><td>' + x.ok + '/' + x.n + '</td></tr>';
+          }).join("") + '</tbody></table></div></section>';
+      }
+      return h + back;
+    }
+    var L = lessonOf(lv.key, pc.no), t = paceTarget(lv, L);
+    if (pc.phase === "read") {
+      return h + '<div class="timer running pc-bar" data-timer-start="' + pc.t0 + '" data-countup="1">📖 読んでいます <b class="timer-left">0:00</b><span class="small">目安 ' + mmss(t.read) + '</span>' +
+        '<button class="btn small primary" data-act="pc-read-done">読み終わった</button></div>' + renderPassage(L.passage, {}) +
+        '<div class="btn-row"><button class="btn primary" data-act="pc-read-done">読み終わった → 設問へ</button><button class="btn" data-act="pc-cancel">やめる</button></div>';
+    }
+    if (pc.phase === "solve") {
+      h += '<div class="timer running pc-bar" data-timer-start="' + pc.t0 + '" data-countup="1">✏️ 解いています <b class="timer-left">0:00</b><span class="small">目安 ' + mmss(t.solve) + '</span>' +
+        '<button class="btn small primary" data-act="pc-solve-done">解き終わった</button></div>' +
+        '<details class="pc-text"><summary>本文を見る（読み返してもよい）</summary>' + renderPassage(L.passage, {}) + '</details>';
+      L.passage.questions.forEach(function (Q) {
+        h += '<section class="panel pc-q"><p><b>問' + Q.kanji + '</b>（' + esc(Q.kind) + '）' + esc(Q.prompt) + '</p><div class="pc-choices">' +
+          Q.choices.map(function (c) { return '<button class="pc-choice' + (pc.picks[Q.no] === c.kana ? ' on' : '') + '" data-act="pc-pick" data-q="' + Q.no + '" data-k="' + c.kana + '"><b>' + c.kana + '</b> ' + esc(c.parts.join("")) + '</button>'; }).join("") + '</div></section>';
+      });
+      return h + '<div class="btn-row"><button class="btn primary" data-act="pc-solve-done">解き終わった</button><button class="btn" data-act="pc-cancel">やめる</button></div>';
+    }
+    // 結果
+    var ok = 0, n = L.passage.questions.length;
+    L.passage.questions.forEach(function (Q) { if (pc.picks[Q.no] === Q.answer) ok++; });
+    var total = pc.read + pc.solve, tt = t.read + t.solve, rr = Math.round(pc.read / Math.max(1, total) * 100);
+    var tip = pc.read > t.read * 1.3 && pc.solve <= t.solve ? "読むのに時間がかかっています。段落ごとに「だれが・何を」をつかみながら、止まらずに読む練習をしよう。" :
+      pc.solve > t.solve * 1.3 && pc.read <= t.read ? "解くのに時間がかかっています。傍線部の前後10行に根拠をしぼり、選択肢は区切って×を消していこう。" :
+      total <= tt && ok * 2 < n ? "時間内に終わりましたが、正解が少なめです。急ぎすぎず、選ぶ前に根拠を本文で確かめよう。" :
+      total <= tt ? (ok === n ? "時間内に全問正解！この配分を本番でも使おう。" : "時間内に解けました。まちがえた問題の根拠を確かめよう。") :
+      "読む時間・解く時間の両方が目安より長めです。まずは解く手順（根拠をさがす→区切る→×を消す）を決めておこう。";
+    return h + '<section class="panel pc-result"><h2>' + esc(noLabel(L)) + '「' + esc(L.passage.title) + '」の時間配分</h2>' +
+      '<table class="dl-table"><thead><tr><th></th><th>かかった時間</th><th>目安</th><th></th></tr></thead><tbody>' +
+      '<tr><td>読む</td><td>' + mmss(pc.read) + '</td><td>' + mmss(t.read) + '</td><td>' + paceCmp(pc.read, t.read) + '</td></tr>' +
+      '<tr><td>解く</td><td>' + mmss(pc.solve) + '</td><td>' + mmss(t.solve) + '</td><td>' + paceCmp(pc.solve, t.solve) + '</td></tr>' +
+      '<tr><td>合計</td><td>' + mmss(total) + '</td><td>' + mmss(tt) + '</td><td>' + paceCmp(total, tt) + '</td></tr></tbody></table>' +
+      '<div class="pc-split" aria-label="読む時間と解く時間の割合"><i style="width:' + rr + '%">読む ' + rr + '%</i><i>解く ' + (100 - rr) + '%</i></div>' +
+      '<p><b>正解 ' + ok + ' / ' + n + '問</b>　' + L.passage.questions.map(function (Q) { return '問' + Q.kanji + (pc.picks[Q.no] === Q.answer ? '○' : '×（正解' + Q.answer + '）'); }).join("　") + '</p>' +
+      '<p class="msg hint">💡 ' + tip + '</p><div class="btn-row"><a class="btn" href="' + path(L, "result") + '">この回の解説を見る</a><button class="btn primary" data-act="pc-again">別の長文で練習</button></div></section>' + back;
+  }
+  function paceClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^pc-/.test(act)) return false;
+    var lv = levelOf(rr.level), now = Date.now();
+    if (act === "pc-start") { var sel = view.querySelector("select[data-pace-no]"); pc.no = sel ? +sel.value : lv.lessons[0].no; pc.phase = "read"; pc.t0 = now; pc.picks = {}; }
+    else if (act === "pc-read-done" && pc.phase === "read") { pc.read = Math.round((now - pc.t0) / 1000); pc.phase = "solve"; pc.t0 = now; }
+    else if (act === "pc-pick" && pc.phase === "solve") { pc.picks[el.dataset.q] = el.dataset.k; var y = window.scrollY; render(); window.scrollTo(0, y); return true; }
+    else if (act === "pc-solve-done" && pc.phase === "solve") {
+      var L = lessonOf(lv.key, pc.no), un = L.passage.questions.filter(function (Q) { return !pc.picks[Q.no]; }).length;
+      if (un && !el.dataset.sure) { el.dataset.sure = "1"; toast("まだ答えていない問題が" + un + "問あります。もう一度押すと終わります"); return true; }
+      pc.solve = Math.round((now - pc.t0) / 1000); pc.phase = "result";
+      var ok = 0; L.passage.questions.forEach(function (Q) { if (pc.picks[Q.no] === Q.answer) ok++; });
+      var log = paceLog(); log.push({ lv: lv.key, no: pc.no, read: pc.read, solve: pc.solve, ok: ok, n: L.passage.questions.length, d: ymd(new Date()) });
+      try { localStorage.setItem("kokugo:v2:pace", JSON.stringify(log.slice(-100))); } catch (e) { /* 続ける */ }
+      markStudied();
+    }
+    else if (act === "pc-cancel" || act === "pc-again") { pc.phase = "pick"; }
+    else return true;
+    render(); window.scrollTo(0, 0);
+    return true;
+  }
+
   // ------------------------------------------------------------ 漢字の「にた字」くらべカード
 
   // 漢字テストの「書き取り」で、何か書いたのにまちがえた答えを集め、正しい字とならべたカードにする（記録は読むだけ）。
@@ -6452,6 +6547,7 @@
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;
     if (el && el.dataset.act === "dl-month") { dlMonth = el.dataset.m; var yy = window.scrollY; render(); window.scrollTo(0, yy); return; }
     if (el && el.dataset.act === "dl-print") { document.body.classList.add("printing-diary"); window.print(); document.body.classList.remove("printing-diary"); return; }
+    if (el && rr.page === "pace" && paceClick(el, rr)) return;
     if (el && rr.page === "kcmp" && el.dataset.act === "kcmp-print") { document.body.classList.add("printing-kcmp"); window.print(); document.body.classList.remove("printing-kcmp"); return; }
     if (el && rr.page === "rewrite" && rwClick(el, rr)) return;
     if (el && rr.page === "titleq" && tqClick(el, rr)) return;
