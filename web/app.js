@@ -3586,6 +3586,30 @@
     }).join("") + '</div>';
     if (oy.step < 3) h += '<div class="btn-row"><button class="btn primary" data-act="oy-step">' + steps[oy.step][0] + 'を見せる</button></div>';
     else h += '<p class="small">💬 さいごに「どうしてその答えにしたの？」と聞いて、根拠の行を指でさしてもらいましょう。</p><div class="btn-row"><button class="btn primary" data-act="oy-done">いっしょに解いた！</button><button class="btn" data-act="oy-next">もう1問</button></div>';
+    h += '<div class="btn-row"><button class="btn small" data-act="oy-print">🖨 この1問をカードで印刷（ヒント・答えはおりかえし）</button></div>';
+    // 印刷用カード：上半分＝問題、下半分＝ヒントと答え（点線で山おりにする）
+    var lineHTML = function (n, showEv) {
+      return '<p><span class="oy-ln">' + n + '</span>' + P.lines[n - 1].map(function (g) {
+        var u = g.tags.indexOf("u" + Q.no) >= 0, e = showEv && ev.some(function (x) { return g.tags.indexOf(x.tag) >= 0; });
+        return u || e ? '<span class="' + (u ? 'oy-u ' : '') + (e ? 'oy-evp' : '') + '">' + esc(g.t) + '</span>' : esc(g.t);
+      }).join("") + '</p>';
+    };
+    // 印刷では、傍線部（前後1行）と根拠の行だけを出し、とんだ所は「⋯」でつなぐ
+    var keep = {};
+    for (var n3 = Q.u[0] - 1; n3 <= Q.u[1] + 1; n3++) keep[n3] = 1;
+    ev.forEach(function (e) { for (var n4 = e.s; n4 <= e.e; n4++) keep[n4] = 1; });
+    var body = "", prev = 0;
+    Object.keys(keep).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n2) {
+      if (n2 < 1 || n2 > P.lines.length) return;
+      if (prev && n2 > prev + 1) body += '<p class="oy-gap">⋯</p>';
+      body += lineHTML(n2, false); prev = n2;
+    });
+    h += '<div class="oy-print" aria-hidden="true"><div class="oy-half"><h2>きょうの1問　' + esc(noLabel(L)) + '「' + esc(P.title) + '」　問' + Q.kanji + '（' + esc(Q.kind) + '）</h2>' +
+      '<p class="oy-prompt">' + esc(Q.prompt) + '</p><div class="oy-lines">' + body + '</div><ol class="oy-choices">' +
+      Q.choices.map(function (c) { return '<li><b>' + c.kana + '</b> ' + esc(c.parts.join("")) + '</li>'; }).join("") + '</ol><p class="oy-ans">答え（　　　）　根拠は　　　行目</p></div>' +
+      '<div class="oy-fold">✂ - - - - - - - ここで山おり（下はおうちの人用）- - - - - - -</div><div class="oy-half oy-back">' +
+      steps.map(function (st2) { return '<div class="oy-step"><b>' + st2[0] + '</b><p>' + esc(st2[1] || "") + '</p></div>'; }).join("") +
+      '<p class="small">声かけ例：「どうしてその答えにしたの？」「その行を指でさしてみて」</p></div></div>';
     var log = {}; try { log = JSON.parse(localStorage.getItem("kokugo:v2:oyako")) || {}; } catch (e) { log = {}; }
     var days = Object.keys(log).length;
     return h + '</section>' + (days ? '<p class="small muted">これまで ' + days + '日、親子で解きました。</p>' : '') +
@@ -3594,6 +3618,7 @@
   function oyClick(el, rr) {
     var act = el.dataset.act;
     if (!/^oy-/.test(act)) return false;
+    if (act === "oy-print") { document.body.classList.add("printing-oy"); window.print(); document.body.classList.remove("printing-oy"); return true; }
     if (act === "oy-step") oy.step = Math.min(3, oy.step + 1);
     else if (act === "oy-next") { oy.q++; oy.step = 0; window.scrollTo(0, 0); }
     else if (act === "oy-done") {

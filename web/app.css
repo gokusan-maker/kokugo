@@ -1425,3 +1425,24 @@ textarea[data-sk] { display: block; width: 100%; box-sizing: border-box; margin-
 .oy-choices li.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
 .oy-step { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; }
 .oy-step p { margin: 2px 0 0; line-height: 1.7; }
+/* きょうの1問カード（印刷） */
+.oy-print { display: none; }
+@media print {
+  body.printing-oy main > * { display: none !important; }
+  body.printing-oy main > .oy-card { display: block !important; border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-oy .oy-card > :not(.oy-print) { display: none !important; }
+  body.printing-oy .oy-print { display: block; color: #000; }
+  body.printing-oy .oy-half { height: 125mm; overflow: hidden; }
+  body.printing-oy .oy-gap { text-align: center; line-height: 1; margin: 0; }
+  body.printing-oy .oy-print h2 { font-size: 12pt; margin: 0 0 3pt; }
+  body.printing-oy .oy-print .oy-prompt { font-size: 9.5pt; line-height: 1.5; margin: 0 0 3pt; }
+  body.printing-oy .oy-print .oy-lines { background: none; border: 0.5pt solid #000; padding: 2pt 6pt; margin: 3pt 0; font-size: 9pt; line-height: 1.45; }
+  body.printing-oy .oy-print .oy-ln { color: #000; font-size: 7pt; }
+  body.printing-oy .oy-print .oy-evp { text-decoration: underline wavy; }
+  body.printing-oy .oy-print .oy-choices { margin: 2pt 0; }
+  body.printing-oy .oy-print .oy-choices li { border: 0; padding: 0.5pt 0; margin: 0; font-size: 9pt; line-height: 1.4; }
+  body.printing-oy .oy-ans { font-size: 10.5pt; margin: 4pt 0 0; }
+  body.printing-oy .oy-fold { text-align: center; font-size: 8pt; margin: 2mm 0; }
+  body.printing-oy .oy-back { transform: rotate(180deg); }
+  body.printing-oy .oy-print .oy-step { background: none; border-left: 2pt solid #000; padding: 2pt 6pt; margin: 3pt 0; font-size: 9.5pt; }
+}
