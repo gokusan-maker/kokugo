@@ -190,6 +190,30 @@
     return true;
   }
 
+  // ふり返り日記の一覧（先生・保護者ページ）：月ごとに新しい順で表示し、その月の分を印刷できる
+  var dlMonth = null;
+  function diaryList() {
+    var a = diaryAll(), keys = Object.keys(a).sort().reverse(), days = studyDays(), times = studyTimes();
+    var h = '<section class="panel diary-list"><h2>ふり返り日記の一覧</h2>';
+    if (!keys.length) return h + '<p class="muted">まだふり返りはありません。ホームの学習カレンダーで日にちを押すと、その日のふり返りを書けます。</p></section>';
+    var months = [];
+    keys.forEach(function (k) { var m = k.slice(0, 7); if (months.indexOf(m) < 0) months.push(m); });
+    var cur = months.indexOf(dlMonth) >= 0 ? dlMonth : months[0];
+    var mLabel = function (m) { var p = m.split("-"); return p[0] + "年" + (+p[1]) + "月"; };
+    var WD = ["日", "月", "火", "水", "木", "金", "土"];
+    h += '<p class="muted">ホームの学習カレンダーで書いたふり返りです（この端末の記録）。面談や声かけの参考に、月ごとに印刷できます。</p>' +
+      '<div class="btn-row dl-months">' + months.map(function (m) { return '<button class="btn small' + (m === cur ? ' primary' : '') + '" data-act="dl-month" data-m="' + m + '">' + mLabel(m) + '</button>'; }).join("") + '</div>' +
+      '<div class="dl-sheet"><h3 class="dl-title">ふり返り日記（' + mLabel(cur) + '）' + (curProfile().name ? '　' + esc(curProfile().name) : '') + '</h3><ul class="dl-items">' +
+      keys.filter(function (k) { return k.slice(0, 7) === cur; }).map(function (k) {
+        var d = new Date(k + "T00:00:00"), info = [];
+        if (days[k]) info.push("答え合わせ" + days[k] + "回");
+        if (times[k]) info.push(minutesLabel(times[k]));
+        return '<li><span class="dl-date">' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）</span><span class="dl-text">' + esc(a[k]) + '</span>' +
+          (info.length ? '<span class="dl-info small muted">' + info.join("・") + '</span>' : '') + '</li>';
+      }).join("") + '</ul></div><div class="btn-row"><button class="btn" data-act="dl-print">この月を印刷する</button></div></section>';
+    return h;
+  }
+
   // ------------------------------------------------------------ 小物
 
   function esc(s) {
@@ -2778,6 +2802,7 @@
     h += weekReport();
     h += distTable(lv);
     h += goalList(lv);
+    h += diaryList();
     h += pmMemoPanel();
     // 学習の記録
     var rows = lv.lessons.map(function (L) { return { L: L, r: lessonRecord(L) }; }).filter(function (x) { return x.r.started; });
@@ -6425,6 +6450,8 @@
     if (el && rr.page === "teachers" && distClick(el, rr)) return;
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;
+    if (el && el.dataset.act === "dl-month") { dlMonth = el.dataset.m; var yy = window.scrollY; render(); window.scrollTo(0, yy); return; }
+    if (el && el.dataset.act === "dl-print") { document.body.classList.add("printing-diary"); window.print(); document.body.classList.remove("printing-diary"); return; }
     if (el && rr.page === "kcmp" && el.dataset.act === "kcmp-print") { document.body.classList.add("printing-kcmp"); window.print(); document.body.classList.remove("printing-kcmp"); return; }
     if (el && rr.page === "rewrite" && rwClick(el, rr)) return;
     if (el && rr.page === "titleq" && tqClick(el, rr)) return;

@@ -1354,3 +1354,19 @@ textarea[data-rw] { display: block; width: 100%; box-sizing: border-box; margin-
 .diary-box p { margin: 0 0 4px; }
 .diary-box textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
 @media print { .diary-box { display: none; } }
+/* ふり返り日記の一覧 */
+.dl-title { display: none; }
+.dl-items { list-style: none; padding: 0; margin: 8px 0; }
+.dl-items li { display: grid; grid-template-columns: 5.5em 1fr; gap: 2px 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.dl-date { font-weight: 700; font-size: 14px; }
+.dl-text { line-height: 1.7; }
+.dl-info { grid-column: 2; }
+@media print {
+  body.printing-diary main > :not(.diary-list) { display: none !important; }
+  body.printing-diary .diary-list > :not(.dl-sheet) { display: none !important; }
+  body.printing-diary .diary-list { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-diary .dl-title { display: block; font-size: 14pt; margin: 0 0 6pt; color: #000; }
+  body.printing-diary .dl-items li { border-bottom: 0.5pt solid #000; padding: 4pt 0; break-inside: avoid; color: #000; }
+  body.printing-diary .dl-text { font-size: 11pt; color: #000; }
+  body.printing-diary .dl-info { color: #000; font-size: 8.5pt; }
+}
