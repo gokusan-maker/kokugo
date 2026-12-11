@@ -5800,7 +5800,7 @@
     });
     var worst = Object.keys(fell).sort(function (a, b) { return fell[b] - fell[a]; })[0];
     return { cells: rows, k: nk ? tk / nk : null, g: ng ? tg / ng : null, c: nc ? tc / nc : null,
-      n: rows.filter(Boolean).length, worst: worst ? worst + "（" + fell[worst] + "回）" : "―" };
+      n: rows.filter(Boolean).length, worst: worst ? worst + "（" + fell[worst] + "回）" : "―", fell: fell };
   }
 
   function pct(v) { return v === null ? "―" : Math.round(v * 100) + "%"; }
@@ -5931,9 +5931,38 @@
     h += classRephrase(lv);
     h += classPractice(lv);
     h += classQuestionStats(lv);
+    h += classTypeDist(lv, sums);
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
       '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+  }
+
+  // クラスの「×の種類」分布：生徒ごと・×の種類（A〜F）ごとに、選んでしまった回数を表にし、1枚で印刷できる
+  function classTypeDist(lv, sums) {
+    var codes = D.types.map(function (t) { return t.code; }), tot = {}, top = {}, any = false;
+    codes.forEach(function (c) { tot[c] = 0; top[c] = 0; });
+    sums.forEach(function (x) {
+      var f = x.s.fell || {}, mx = 0;
+      codes.forEach(function (c) { tot[c] += f[c] || 0; if ((f[c] || 0) > mx) mx = f[c]; if (f[c]) any = true; });
+      if (mx) codes.forEach(function (c) { if ((f[c] || 0) === mx) top[c]++; });
+    });
+    var h = '<section class="panel record ctd-box"><h2>×の種類の分布（' + esc(lv.name) + '・' + sums.length + '人）</h2>';
+    if (!any) return h + '<p class="muted">まだ×の選択肢を選んだ記録がありません。</p></section>';
+    var max = Math.max.apply(null, codes.map(function (c) { return tot[c]; })) || 1;
+    var worst = codes.slice().sort(function (a, b) { return tot[b] - tot[a]; })[0];
+    h += '<div class="ctd-sheet"><h3 class="ctd-title">×の種類の分布（' + esc(lv.name) + '・' + sums.length + '人）　作成日 ' + ymd(new Date()) + '</h3>' +
+      '<p class="small">クラス全体でいちばん多いのは <b>' + worst + ' ' + esc(TYPE[worst].name) + '</b>（' + tot[worst] + '回）です。</p>' +
+      '<ul class="ctd-bars">' + codes.map(function (c) {
+        return '<li><span class="ctd-k">' + c + ' ' + esc(TYPE[c].name.replace(/（.*）/, "")) + '</span><span class="ctd-bar"><i style="width:' + Math.round(tot[c] / max * 100) + '%"></i></span><span class="ctd-n">' + tot[c] + '回・' + top[c] + '人</span></li>';
+      }).join("") + '</ul><p class="small muted">「人」は、その種類がいちばん多い生徒の人数（同じ数なら両方に数えます）。</p>' +
+      '<div class="table-wrap"><table class="dl-table ctd-table"><thead><tr><th>生徒</th>' + codes.map(function (c) { return '<th>' + c + '</th>'; }).join("") + '<th>計</th></tr></thead><tbody>' +
+      sums.map(function (x) {
+        var f = x.s.fell || {}, n = 0, mx = 0;
+        codes.forEach(function (c) { n += f[c] || 0; if ((f[c] || 0) > mx) mx = f[c]; });
+        return '<tr><td>' + esc(x.name) + '</td>' + codes.map(function (c) { return '<td' + (mx && f[c] === mx ? ' class="ctd-max"' : '') + '>' + (f[c] || "") + '</td>'; }).join("") + '<td>' + n + '</td></tr>';
+      }).join("") + '</tbody></table></div></div>' +
+      '<div class="btn-row"><button class="btn" data-act="ctd-print">この分布を印刷する</button></div></section>';
+    return h;
   }
 
   // クラスのまとめの並べかえ（見出しをタップ。同じ見出しをもう一度で逆順）
@@ -6618,6 +6647,7 @@
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;
     if (el && el.dataset.act === "dl-month") { dlMonth = el.dataset.m; var yy = window.scrollY; render(); window.scrollTo(0, yy); return; }
+    if (el && el.dataset.act === "ctd-print") { document.body.classList.add("printing-ctd"); window.print(); document.body.classList.remove("printing-ctd"); return; }
     if (el && el.dataset.act === "dl-print") { document.body.classList.add("printing-diary"); window.print(); document.body.classList.remove("printing-diary"); return; }
     if (el && rr.page === "saku" && skClick(el, rr)) return;
     if (el && rr.page === "pace" && paceClick(el, rr)) return;
