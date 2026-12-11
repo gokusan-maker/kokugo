@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -337,6 +337,8 @@
     if (m) return { page: "quiz", level: m[1] };
     m = location.hash.match(/^#\/class\/([a-z]+)/);
     if (m) return { page: "class", level: m[1] };
+    m = location.hash.match(/^#\/saku\/([a-z]+)/);
+    if (m) return { page: "saku", level: m[1] };
     m = location.hash.match(/^#\/pace\/([a-z]+)/);
     if (m) return { page: "pace", level: m[1] };
     m = location.hash.match(/^#\/kcmp\/([a-z]+)/);
@@ -414,6 +416,8 @@
       view.innerHTML = renderReview(levelOf(r.level));
     } else if (r.page === "evgame") {
       view.innerHTML = renderEvGame(levelOf(r.level));
+    } else if (r.page === "saku") {
+      view.innerHTML = renderSaku(levelOf(r.level));
     } else if (r.page === "pace") {
       view.innerHTML = renderPace(levelOf(r.level));
     } else if (r.page === "kcmp") {
@@ -485,7 +489,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -573,6 +577,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/saku/" + k, "✍️ 語句の使い方作文カード", "まちがえたことわざ・慣用句で短い文を作る"],
         ["#/pace/" + k, "⏱ 長文の時間配分練習", "読む時間と解く時間を分けて計る"],
         ["#/kcmp/" + k, "🔍 漢字の「にた字」くらべカード", "書き取りでまちがえた字と正しい字をならべる"],
         ["#/rewrite/" + k, "🖊 ×の選択肢の書き直し", "×の部分を本文に合うように直す"],
@@ -3528,6 +3533,73 @@
       return true;
     }
     var y = window.scrollY; render(); window.scrollTo(0, y);
+    return true;
+  }
+
+  // ------------------------------------------------------------ 語句の使い方作文カード
+
+  // 語句テストでまちがえた（意味のある）ことわざ・慣用句などで短い文を作り、意味・例文とくらべて ○△× を自分でつける。1回5枚。
+  // 記録は kokugo:v2:gokusaku に { "<回のキー>|<問の番号>": { t: 作った文, s: "○"/"△"/"×", d: 日付 } }
+  var sk = { lv: null, items: null, pos: 0, shown: false, text: "", ok: 0 };
+  function skAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:gokusaku")) || {}; } catch (e) { return {}; } }
+  function skPhrase(it) { return it.q.map(function (g) { return g.t; }).join("").replace(/（[\s　]*）|□/, it.a); }
+  function skList(lv) {
+    var out = [], done = skAll();
+    lv.lessons.forEach(function (L) {
+      var s = load(L).goku, idx = 0;
+      L.goku.sections.forEach(function (sec) {
+        sec.items.forEach(function (it) {
+          var i = idx++;
+          if (!s.graded || s.over[i] || !it.mean || isRight(it, s.ans[i])) return;
+          var k = key(L) + "|" + i, d = done[k];
+          out.push({ L: L, it: it, sec: sec.name, k: k, w: d ? (d.s === "○" ? 0 : 1) : 2, r: Math.random() });
+        });
+      });
+    });
+    return out.sort(function (a, b) { return b.w - a.w || a.r - b.r; });
+  }
+  function skNew(lv) { sk = { lv: lv.key, items: skList(lv).slice(0, 5), pos: 0, shown: false, text: "", ok: 0 }; }
+  function renderSaku(lv) {
+    if (sk.lv !== lv.key || !sk.items) skNew(lv);
+    var h = '<section class="hero"><h1>✍️ 語句の使い方作文カード</h1><p class="muted">語句テストでまちがえたことわざ・慣用句などを使って、短い文を作ろう。意味に合った場面で使えているかを、意味や例文とくらべて自分で○△×をつけます。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!sk.items.length) return h + '<section class="panel"><p class="muted">まだカードはありません。授業の語句テスト（ことわざ・慣用句など）で答え合わせをすると、まちがえた語句がここに集まります。</p><p class="small"><a href="#/usage">使い方クイズ</a>で、正しい使い方の文を選ぶ練習もできます。</p></section>' + back;
+    if (sk.pos >= sk.items.length) {
+      return h + '<section class="panel"><h2>' + sk.items.length + '枚中 ○ ' + sk.ok + '枚</h2><p class="muted">自分で文を作れた語句は、テストでも思い出しやすくなります。△や×の語句は、意味をもう一度読んでから、別の場面で文を作ってみよう。</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="sk-again">もう5枚</button></div></section>' + back;
+    }
+    var x = sk.items[sk.pos], ph = skPhrase(x.it), ex = USAGE_Q.filter(function (u) { return u.w === ph; })[0];
+    h += '<p class="muted small drill-meta">' + (sk.pos + 1) + ' / ' + sk.items.length + '枚　' + esc(noLabel(x.L)) + '（' + esc(x.sec) + '）</p>' +
+      '<div class="panel sk-card"><p class="sk-phrase">' + esc(ph) + '</p><p class="sk-mean"><span>意味</span>' + esc(x.it.mean) + '</p>' +
+      '<label class="small">「' + esc(ph) + '」を使って短い文を作ろう<textarea data-sk rows="2" maxlength="100"' + (sk.shown ? ' disabled' : '') + '>' + esc(sk.text) + '</textarea></label>';
+    if (!sk.shown) h += '<div class="btn-row"><button class="btn primary" data-act="sk-show">例文・チェックとくらべる</button></div>';
+    else {
+      var used = sk.text && sk.text.indexOf(ph.replace(/[をがにはで].*$/, "").slice(0, 2)) >= 0;
+      h += '<div class="msg hint"><b>あなたの文：</b>' + esc(sk.text || "（書いていません）") +
+        (ex ? '<br><b>例文：</b>' + esc(ex.ok) : '') +
+        '<ul class="sk-check small"><li>' + (used ? '✓ ' : '') + '語句をそのまま（形を大きく変えずに）使っている</li><li>上の「意味」に合う場面になっている</li><li>だれが・どうした が分かる文になっている</li></ul></div>' +
+        '<p class="small">' + (ex ? '意味と例文' : '意味と上のチェック') + 'にくらべて、うまく使えたかな？</p><div class="btn-row rw-self">' +
+        ['○', '△', '×'].map(function (m) { return '<button class="btn" data-act="sk-self" data-s="' + m + '">' + m + '</button>'; }).join("") + '</div>';
+    }
+    return h + '</div>' + back;
+  }
+  view.addEventListener("input", function (e) { if (e.target.dataset && e.target.dataset.sk !== undefined) sk.text = e.target.value; });
+  function skClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^sk-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "sk-again") skNew(lv);
+    else if (act === "sk-show") { var ta = view.querySelector("textarea[data-sk]"); if (ta) sk.text = ta.value.trim(); sk.shown = true; }
+    else if (act === "sk-self" && sk.shown) {
+      var x = sk.items[sk.pos], a = skAll();
+      a[x.k] = { t: sk.text, s: el.dataset.s, d: ymd(new Date()) };
+      try { localStorage.setItem("kokugo:v2:gokusaku", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+      if (el.dataset.s === "○") sk.ok++;
+      sk.pos++; sk.shown = false; sk.text = "";
+      if (sk.pos >= sk.items.length) markStudied();
+      window.scrollTo(0, 0);
+    }
+    render();
     return true;
   }
 
@@ -6547,6 +6619,7 @@
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;
     if (el && el.dataset.act === "dl-month") { dlMonth = el.dataset.m; var yy = window.scrollY; render(); window.scrollTo(0, yy); return; }
     if (el && el.dataset.act === "dl-print") { document.body.classList.add("printing-diary"); window.print(); document.body.classList.remove("printing-diary"); return; }
+    if (el && rr.page === "saku" && skClick(el, rr)) return;
     if (el && rr.page === "pace" && paceClick(el, rr)) return;
     if (el && rr.page === "kcmp" && el.dataset.act === "kcmp-print") { document.body.classList.add("printing-kcmp"); window.print(); document.body.classList.remove("printing-kcmp"); return; }
     if (el && rr.page === "rewrite" && rwClick(el, rr)) return;

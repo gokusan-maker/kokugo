@@ -1384,3 +1384,9 @@ textarea[data-rw] { display: block; width: 100%; box-sizing: border-box; margin-
 .pc-split { display: flex; height: 26px; border-radius: 6px; overflow: hidden; margin: 10px 0; font-size: 12px; }
 .pc-split i { font-style: normal; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--ok); white-space: nowrap; overflow: hidden; }
 .pc-split i + i { flex: 1; background: var(--accent); }
+/* 語句の使い方作文カード */
+.sk-phrase { font-size: 24px; font-weight: 700; margin: 0 0 6px; }
+.sk-mean { font-size: 15px; line-height: 1.7; padding: 6px 10px; border-left: 3px solid var(--ok); background: var(--bg); border-radius: 0 8px 8px 0; }
+.sk-mean span { display: block; font-size: 12px; font-weight: 700; color: var(--ok); }
+textarea[data-sk] { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 16px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.sk-check { margin: 6px 0 0; padding-left: 1.2em; }
