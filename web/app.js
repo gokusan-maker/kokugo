@@ -141,7 +141,7 @@
 
   function renderCalendar() {
     var days = studyDays(), total = Object.keys(days).length, times = studyTimes();
-    var today = new Date(), WD = ["日", "月", "火", "水", "木", "金", "土"];
+    var today = new Date(), WD = ["日", "月", "火", "水", "木", "金", "土"], diary = diaryAll();
     var h = '<section class="study-cal" aria-label="学習カレンダー"><div class="cal-head"><b>学習カレンダー</b>' +
       '<span>連続 <strong>' + streak(days) + '</strong> 日</span><span>これまで ' + total + ' 日</span>' +
       (times[ymd(today)] ? '<span>今日 ' + minutesLabel(times[ymd(today)]) + '</span>' : '') + '</div>' + streakGoalHTML(streak(days)) + '<div class="cal-weeks">';
@@ -150,12 +150,44 @@
     for (var i = 0; i < 28; i++) {
       var d = new Date(start); d.setDate(start.getDate() + i);
       var k = ymd(d), n = days[k] || 0, isToday = i === 27;
-      h += '<span class="cal-day' + (n ? " on" : "") + (n >= 3 ? " many" : "") + (isToday ? " today" : "") + '" title="' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）' + (n ? '　答え合わせ' + n + '回' : '') + (times[k] ? '　学習時間' + minutesLabel(times[k]) : '') + '">' +
+      h += '<span role="button" tabindex="0" data-act="cal-diary" data-d="' + k + '" class="cal-day' + (n ? " on" : "") + (n >= 3 ? " many" : "") + (isToday ? " today" : "") + (diary[k] ? " has-diary" : "") + (k === calSel ? " sel" : "") + '" title="' + (d.getMonth() + 1) + '/' + d.getDate() + '（' + WD[d.getDay()] + '）' + (n ? '　答え合わせ' + n + '回' : '') + (times[k] ? '　学習時間' + minutesLabel(times[k]) : '') + '">' +
         '<i>' + d.getDate() + '</i></span>';
     }
-    h += '</div>' + weekTimeChart(times) + '<p class="muted small">答え合わせをした日に色がつきます（この端末の記録）。' +
+    h += '</div>' + diaryBox(days, times, diary) + weekTimeChart(times) + '<p class="muted small">答え合わせをした日に色がつきます（この端末の記録）。日にちを押すと、その日のふり返りを書けます。' +
       (days[ymd(today)] ? '今日も学習できました！' : '今日はまだ答え合わせをしていません。') + '</p></section>';
     return h;
+  }
+
+  // ふり返り日記：カレンダーの日を押すと、その日の一言ふり返りを書ける。kokugo:v2:diary に { "YYYY-MM-DD": 文 }
+  var calSel = null;
+  function diaryAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:diary")) || {}; } catch (e) { return {}; } }
+  function diaryBox(days, times, diary) {
+    if (!calSel) return "";
+    var p = calSel.split("-"), info = [];
+    if (days[calSel]) info.push("答え合わせ " + days[calSel] + "回");
+    if (times[calSel]) info.push("学習時間 " + minutesLabel(times[calSel]));
+    return '<div class="diary-box"><p class="small"><b>' + (+p[1]) + '/' + (+p[2]) + 'のふり返り</b>　<span class="muted">' + (info.join("・") || "学習の記録なし") + '</span></p>' +
+      '<textarea data-diary rows="2" maxlength="80" aria-label="ふり返り（80字まで）" placeholder="例：理由の問題で、根拠を前後からさがせた。">' + esc(diary[calSel] || "") + '</textarea>' +
+      '<div class="btn-row"><button class="btn small primary" data-act="diary-save">保存</button>' + (diary[calSel] ? '<button class="btn small" data-act="diary-del">消す</button>' : '') +
+      '<button class="btn small" data-act="diary-close">とじる</button></div></div>';
+  }
+  function diaryClick(el) {
+    var act = el.dataset.act, a = diaryAll();
+    if (act === "cal-diary") calSel = calSel === el.dataset.d ? null : el.dataset.d;
+    else if (act === "diary-save" && calSel) {
+      var ta = document.querySelector("textarea[data-diary]"), t = ta ? ta.value.trim().slice(0, 80) : "";
+      if (t) a[calSel] = t; else delete a[calSel];
+      try { localStorage.setItem("kokugo:v2:diary", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+      toast(t ? "ふり返りを保存しました" : "ふり返りを消しました");
+    } else if (act === "diary-del" && calSel) {
+      delete a[calSel];
+      try { localStorage.setItem("kokugo:v2:diary", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+      toast("ふり返りを消しました");
+    } else if (act === "diary-close") calSel = null;
+    else return false;
+    var y = window.scrollY; render(); window.scrollTo(0, y);
+    if (act === "cal-diary" && calSel) { var t2 = document.querySelector("textarea[data-diary]"); if (t2) t2.focus({ preventScroll: true }); }
+    return true;
   }
 
   // ------------------------------------------------------------ 小物
@@ -6392,6 +6424,7 @@
     }
     if (el && rr.page === "teachers" && distClick(el, rr)) return;
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
+    if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;
     if (el && rr.page === "kcmp" && el.dataset.act === "kcmp-print") { document.body.classList.add("printing-kcmp"); window.print(); document.body.classList.remove("printing-kcmp"); return; }
     if (el && rr.page === "rewrite" && rwClick(el, rr)) return;
     if (el && rr.page === "titleq" && tqClick(el, rr)) return;
@@ -6648,6 +6681,7 @@
 
   view.addEventListener("keydown", function (e) {
     var t = e.target;
+    if ((e.key === "Enter" || e.key === " ") && t.matches && t.matches('[data-act="cal-diary"]')) { e.preventDefault(); diaryClick(t); return; }
     if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;   // 日本語入力の確定の Enter は使わない
     if (!t.matches || !t.matches('input[data-act="ans"], input[data-act="rans"]')) return;
     e.preventDefault();

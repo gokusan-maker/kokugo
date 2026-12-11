@@ -1346,3 +1346,11 @@ textarea[data-rw] { display: block; width: 100%; box-sizing: border-box; margin-
   body.printing-goals .gl-table small { color: #000; font-size: 7pt; }
   body.printing-goals .gl-table tr { break-inside: avoid; }
 }
+/* ふり返り日記 */
+.cal-day { cursor: pointer; position: relative; }
+.cal-day.has-diary::after { content: ""; position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+.cal-day.sel { outline: 2px solid var(--ok); outline-offset: 1px; }
+.diary-box { margin: 10px 0 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.diary-box p { margin: 0 0 4px; }
+.diary-box textarea { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+@media print { .diary-box { display: none; } }
