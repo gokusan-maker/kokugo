@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku", "oyako"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku", "oyako", "revmemo"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -339,6 +339,8 @@
     if (m) return { page: "class", level: m[1] };
     m = location.hash.match(/^#\/oyako\/([a-z]+)/);
     if (m) return { page: "oyako", level: m[1] };
+    m = location.hash.match(/^#\/revmemo\/([a-z]+)/);
+    if (m) return { page: "revmemo", level: m[1] };
     m = location.hash.match(/^#\/saku\/([a-z]+)/);
     if (m) return { page: "saku", level: m[1] };
     m = location.hash.match(/^#\/pace\/([a-z]+)/);
@@ -420,6 +422,8 @@
       view.innerHTML = renderEvGame(levelOf(r.level));
     } else if (r.page === "oyako") {
       view.innerHTML = renderOyako(levelOf(r.level));
+    } else if (r.page === "revmemo") {
+      view.innerHTML = renderRevMemo(levelOf(r.level));
     } else if (r.page === "saku") {
       view.innerHTML = renderSaku(levelOf(r.level));
     } else if (r.page === "pace") {
@@ -493,7 +497,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["oyako", "saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["revmemo", "oyako", "saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -581,6 +585,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/revmemo/" + k, "📝 見直しメモの一覧", "書いた「次はこうする」を設問の種類ごとに見直す"],
         ["#/oyako/" + k, "👪 おうちの人と「親子で1問」", "おうちの人がヒントを出しながら1問いっしょに解く"],
         ["#/saku/" + k, "✍️ 語句の使い方作文カード", "まちがえたことわざ・慣用句で短い文を作る"],
         ["#/pace/" + k, "⏱ 長文の時間配分練習", "読む時間と解く時間を分けて計る"],
@@ -2652,7 +2657,7 @@
   function rmPanel(L, st) {
     var a = rmAll(), wrong = L.passage.questions.filter(function (Q) { var qs = st.q[Q.no]; return qs && qs.graded && qs.pick !== Q.answer; });
     if (!wrong.length) return "";
-    return '<div class="panel rm-box"><h3>📝 見直しメモ（次はこうする）</h3><p class="small muted">まちがえた設問ごとに、次に同じ種類の設問を解くときに気をつけることを一言書こう。次に同じ種類の設問を解くとき、問題の上に表示されます。</p>' +
+    return '<div class="panel rm-box"><h3>📝 見直しメモ（次はこうする）</h3><p class="small muted">まちがえた設問ごとに、次に同じ種類の設問を解くときに気をつけることを一言書こう。次に同じ種類の設問を解くとき、問題の上に表示されます。<a href="#/revmemo/' + L.level + '">メモの一覧</a></p>' +
       wrong.map(function (Q) {
         var k = key(L) + "|" + Q.no, m = a[k];
         return '<div class="rm-item"><p class="small"><b>問' + Q.kanji + '（' + esc(Q.kind) + '）</b>　選んだ答え ' + esc(st.q[Q.no].pick || "―") + ' → 正解 ' + Q.answer + '</p>' +
@@ -2677,6 +2682,56 @@
     else delete a[k];
     try { localStorage.setItem("kokugo:v2:revmemo", JSON.stringify(a)); } catch (e) { /* 続ける */ }
     toast(t ? "見直しメモを保存しました" : "見直しメモを消しました");
+  }
+
+  // 見直しメモの一覧：kokugo:v2:revmemo を設問の種類ごとにまとめる（この級の分だけ）。書きかえ・消すもここでできる。
+  var rml = { edit: null };
+  function rmSaveAll(a) { try { localStorage.setItem("kokugo:v2:revmemo", JSON.stringify(a)); } catch (e) { /* 続ける */ } }
+  function renderRevMemo(lv) {
+    var a = rmAll(), ks = Object.keys(a).filter(function (k) { return a[k] && a[k].lv === lv.key && a[k].t; });
+    var h = '<section class="hero"><h1>📝 見直しメモの一覧</h1><p class="muted">結果ページで書いた「次はこうする」を、設問の種類ごとにまとめました。同じ種類の設問を解く前に読み返そう。書きかえ・消すもできます。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!ks.length) return h + '<section class="panel"><p class="muted">まだメモはありません。授業の長文を答え合わせして、まちがえた設問があると、結果ページの「見直しメモ」に書けます。</p></section>' + back;
+    var groups = {}, order = [];
+    ks.sort(function (x, y) { return a[x].d < a[y].d ? 1 : a[x].d > a[y].d ? -1 : 0; }).forEach(function (k) {
+      var kd = a[k].kind || "その他";
+      if (!groups[kd]) { groups[kd] = []; order.push(kd); }
+      groups[kd].push(k);
+    });
+    order.sort(function (x, y) { return groups[y].length - groups[x].length; });
+    h += '<p class="small muted">' + ks.length + '件のメモ・' + order.length + '種類</p><nav class="rml-nav">' + order.map(function (kd, i) {
+      return '<a class="chip" href="javascript:void 0" data-act="rml-jump" data-i="' + i + '">' + esc(kd) + '（' + groups[kd].length + '）</a>';
+    }).join("") + '</nav>';
+    h += order.map(function (kd, i) {
+      return '<section class="panel rml-group" id="rml-' + i + '"><h2>' + esc(kd) + '<span class="small muted">　' + groups[kd].length + '件</span></h2>' + groups[kd].map(function (k) {
+        var m = a[k], href = "";
+        var L = lessonOf(lv.key, m.no); if (L) href = path(L, "result");
+        var head = '<p class="small muted">' + (href ? '<a href="' + href + '">' + esc(m.q || "") + '</a>' : esc(m.q || "")) + '　' + esc(m.d) + '</p>';
+        if (rml.edit === k) return '<div class="rm-item rml-item">' + head + '<textarea data-rml="' + esc(k) + '" rows="2" maxlength="60">' + esc(m.t) + '</textarea>' +
+          '<div class="btn-row"><button class="btn small primary" data-act="rml-save" data-k="' + esc(k) + '">保存</button><button class="btn small" data-act="rml-cancel">やめる</button></div></div>';
+        return '<div class="rml-item">' + head + '<p class="rml-text">' + esc(m.t) + '</p><div class="btn-row"><button class="btn small" data-act="rml-edit" data-k="' + esc(k) + '">書きかえる</button><button class="btn small" data-act="rml-del" data-k="' + esc(k) + '">消す</button></div></div>';
+      }).join("") + '</section>';
+    }).join("");
+    return h + '<div class="btn-row"><button class="btn" data-act="rml-print">🖨 印刷する</button></div>' + back;
+  }
+  function rmlClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^rml-/.test(act)) return false;
+    var k = el.dataset.k, a = rmAll(), y = window.scrollY;
+    if (act === "rml-jump") { var g = document.getElementById("rml-" + el.dataset.i); if (g) g.scrollIntoView({ behavior: "smooth", block: "start" }); return true; }
+    if (act === "rml-print") { document.body.classList.add("printing-rml"); window.print(); setTimeout(function () { document.body.classList.remove("printing-rml"); }, 500); return true; }
+    if (act === "rml-edit") rml.edit = k;
+    else if (act === "rml-cancel") rml.edit = null;
+    else if (act === "rml-save" && a[k]) {
+      var ta = view.querySelector('textarea[data-rml]'), t = ta ? ta.value.trim().slice(0, 60) : "";
+      if (t) { a[k].t = t; a[k].d = ymd(new Date()); toast("見直しメモを書きかえました"); } else { delete a[k]; toast("見直しメモを消しました"); }
+      rmSaveAll(a); rml.edit = null;
+    } else if (act === "rml-del" && a[k]) {
+      if (!confirm("このメモを消しますか？")) return true;
+      delete a[k]; rmSaveAll(a); toast("見直しメモを消しました");
+    }
+    render(); window.scrollTo(0, y);
+    return true;
   }
 
   function renderResult(L, st) {
@@ -6860,6 +6915,7 @@
     if (el && el.dataset.act === "ctd-print") { document.body.classList.add("printing-ctd"); window.print(); document.body.classList.remove("printing-ctd"); return; }
     if (el && el.dataset.act === "dl-print") { document.body.classList.add("printing-diary"); window.print(); document.body.classList.remove("printing-diary"); return; }
     if (el && rr.page === "oyako" && oyClick(el, rr)) return;
+    if (el && rr.page === "revmemo" && rmlClick(el, rr)) return;
     if (el && rr.page === "saku" && skClick(el, rr)) return;
     if (el && rr.page === "pace" && paceClick(el, rr)) return;
     if (el && rr.page === "kcmp" && el.dataset.act === "kcmp-print") { document.body.classList.add("printing-kcmp"); window.print(); document.body.classList.remove("printing-kcmp"); return; }
