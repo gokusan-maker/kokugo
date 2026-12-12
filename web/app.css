@@ -1515,3 +1515,4 @@ body.has-flowbar .rb-float { bottom: 88px; }
 @keyframes rbflash { 0%, 60% { background: var(--ev); } 100% { background: transparent; } }
 .ln.rb-flash { animation: rbflash 1.6s ease-out; }
 @media print { .rb-float { display: none !important; } }
+.miss-deck { border-color: var(--accent); }
