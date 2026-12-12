@@ -3004,6 +3004,7 @@
     h += weekReport();
     h += distTable(lv);
     h += goalList(lv);
+    h += answerKey(lv);
     h += diaryList();
     h += pmMemoPanel();
     // 学習の記録
@@ -3650,6 +3651,46 @@
       '<div class="table-wrap"><table class="dl-table gl-table"><thead><tr><th>' + unit + '</th><th>長文と目標</th><th>語句テスト</th><th>漢字</th><th>済</th></tr></thead><tbody>' + rows + '</tbody></table></div></div></details>' +
       '<div class="btn-row"><button class="btn" data-act="goals-print">一覧を印刷する</button></div></section>';
   }
+
+  // ------------------------------------------------------------ 先生用：答え合わせ用の早見表
+
+  // 回を選ぶと、漢字・語句テストの答えと長文の正解（根拠の行）を1枚にまとめて表示・印刷する。選んだ回は画面の中だけで覚える
+  var akNo = {};
+  function answerKey(lv) {
+    var unit = lv.unit || "回", n = akNo[lv.key] || lv.lessons[lv.lessons.length - 1].no;
+    var L = lessonOf(lv.key, n) || lv.lessons[lv.lessons.length - 1];
+    function testBlock(kind) {
+      var T = L[kind], i = 0;
+      return '<div class="ak-test"><h4>' + esc(T.title) + '（' + testItems(T).length + '問）</h4>' + T.sections.map(function (sec) {
+        return '<p class="ak-sec"><b>' + esc(sec.name) + '</b></p><ol class="ak-list" start="' + (i + 1) + '">' + sec.items.map(function (it) {
+          i++; var ex = (it.accept || []).filter(function (x) { return it.a.indexOf(x) < 0; });
+          return '<li>' + esc(it.a) + (ex.length ? '<small>（' + esc(ex.join("・")) + 'も○）</small>' : '') + '</li>';
+        }).join("") + '</ol>';
+      }).join("") + '</div>';
+    }
+    var P = L.passage;
+    var qs = '<div class="ak-test"><h4>長文　' + esc(P.kind) + '「' + esc(P.title) + '」</h4><table class="dl-table ak-q"><thead><tr><th>問</th><th>種類</th><th>答え</th><th>傍線部</th><th>根拠の行</th></tr></thead><tbody>' +
+      P.questions.map(function (Q) {
+        var ev = Q.evidence.map(function (e) { return lineLabel(e.s, e.e).replace("行目", ""); }).join("、");
+        return '<tr><td>' + Q.kanji + '</td><td>' + esc(Q.kind) + '</td><td class="ak-ans">' + Q.answer + '</td><td>' + lineLabel(Q.u[0], Q.u[1]) + '</td><td>' + ev + '行目</td></tr>';
+      }).join("") + '</tbody></table></div>';
+    return '<section class="panel ak-box"><h2>答え合わせ用の早見表（' + esc(lv.name) + '）</h2>' +
+      '<p class="muted">選んだ' + unit + 'の漢字・語句テストの答えと、長文の正解・根拠の行を1枚にまとめました。授業中の丸つけに使えます。</p>' +
+      '<label class="small">' + unit + 'を選ぶ <select data-ak="' + lv.key + '">' + lv.lessons.map(function (x) {
+        return '<option value="' + x.no + '"' + (x.no === L.no ? ' selected' : '') + '>' + esc(noLabel(x)) + '　' + esc(x.passage.title) + '</option>';
+      }).join("") + '</select></label>' +
+      '<details class="ak-details"><summary>早見表を見る</summary><div class="ak-sheet"><h3 class="ak-title">答え合わせ用の早見表　' + esc(lv.name) + '・' + esc(noLabel(L)) + '</h3>' +
+      '<div class="ak-cols">' + testBlock("kanji") + testBlock("goku") + '</div>' + qs + '</div></details>' +
+      '<div class="btn-row"><button class="btn" data-act="ak-print">早見表を印刷する</button></div></section>';
+  }
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || !t.dataset.ak) return;
+    akNo[t.dataset.ak] = +t.value;
+    var open = !!view.querySelector(".ak-details[open]"), y = window.scrollY;
+    render(); window.scrollTo(0, y);
+    var d = view.querySelector(".ak-details"); if (d && open) d.open = true;
+  });
 
   // ------------------------------------------------------------ 先生用：プリント配布チェック表
 
@@ -7052,6 +7093,7 @@
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
     if (el && /^tg-/.test(el.dataset.act || "") && tgClick(el)) return;
     if (el && /^hl-/.test(el.dataset.act || "") && hlClick(el)) return;
+    if (el && el.dataset.act === "ak-print") { var akd = view.querySelector(".ak-details"), ako = akd && akd.open; if (akd) akd.open = true; document.body.classList.add("printing-ak"); window.print(); document.body.classList.remove("printing-ak"); if (akd) akd.open = ako; return; }
     if (el && el.dataset.act === "rb-jump") { rbJump(el); return; }
     if (el && el.dataset.act === "rm-save" && rr.page === "lesson") { var rmL = lessonOf(rr.level, rr.n); if (rmL) { rmSave(rmL, +el.dataset.no); var ry = window.scrollY; render(); window.scrollTo(0, ry); } return; }
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;

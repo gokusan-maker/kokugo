@@ -1539,3 +1539,29 @@ body.has-flowbar .rb-float { bottom: 88px; }
 .qtc-ng { color: var(--ng); font-weight: 700; }
 @media print { .qtc-bar, .qtc-track { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 .qtc-kinds { font-size: 13px; line-height: 1.6; }
+/* 答え合わせ用の早見表 */
+.ak-title { display: none; }
+.ak-cols { display: grid; grid-template-columns: 1fr; gap: 8px; }
+@media (min-width: 640px) { .ak-cols { grid-template-columns: 1fr 1fr; } }
+.ak-test h4 { margin: 10px 0 4px; font-size: 15px; }
+.ak-sec { margin: 6px 0 2px; font-size: 13px; }
+.ak-list { margin: 0; padding-left: 2.4em; columns: 2; column-gap: 16px; font-size: 15px; }
+.ak-list li { break-inside: avoid; }
+.ak-list small { font-size: 11px; color: var(--muted); }
+.ak-q td, .ak-q th { text-align: center; }
+.ak-ans { font-weight: 700; font-size: 17px; }
+@media print {
+  body.printing-ak main > :not(.ak-box) { display: none !important; }
+  body.printing-ak .ak-box > :not(details) { display: none !important; }
+  body.printing-ak .ak-box details > summary { display: none; }
+  body.printing-ak .ak-box { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-ak .ak-title { display: block; font-size: 13pt; margin: 0 0 4pt; }
+  body.printing-ak .ak-sheet, body.printing-ak .ak-sheet * { color: #000 !important; }
+  body.printing-ak .ak-cols { grid-template-columns: 1fr 1fr; gap: 10pt; }
+  body.printing-ak .ak-test h4 { font-size: 10.5pt; margin: 4pt 0 2pt; }
+  body.printing-ak .ak-sec { font-size: 8.5pt; margin: 3pt 0 1pt; }
+  body.printing-ak .ak-list { font-size: 9pt; line-height: 1.35; }
+  body.printing-ak .ak-list small { font-size: 7pt; }
+  body.printing-ak .ak-q th, body.printing-ak .ak-q td { border: 0.5pt solid #000; padding: 2pt 4pt; font-size: 9pt; }
+  body.printing-ak .ak-ans { font-size: 11pt; }
+}
