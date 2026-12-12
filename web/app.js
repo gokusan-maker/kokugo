@@ -6157,9 +6157,36 @@
     h += classPractice(lv);
     h += classQuestionStats(lv);
     h += classTypeDist(lv, sums);
+    h += classGanbari(lv);
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
       '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+  }
+
+  // がんばり表：生徒ごとの1週間（月〜日）の学習した日と学習時間を、名前順に表にする（順位はつけない）
+  var gbWeek = 0;
+  function classGanbari(lv) {
+    var w = weekRange(), mon = new Date(w.mon); mon.setDate(mon.getDate() + gbWeek * 7);
+    var ds = [], wd = ["月", "火", "水", "木", "金", "土", "日"];
+    for (var i = 0; i < 7; i++) { var d = new Date(mon); d.setDate(mon.getDate() + i); ds.push(d); }
+    function get(data, k) { try { return JSON.parse(data[k] || "null") || {}; } catch (e) { return {}; } }
+    var rows = classFiles.map(function (f) {
+      var days = get(f.data, DAYS_KEY), tm = get(f.data, "kokugo:v2:studytime"), n = 0, sec = 0;
+      var cells = ds.map(function (d) { var k = ymd(d), on = !!days[k] || (tm[k] || 0) >= 60; if (on) n++; sec += tm[k] || 0; return { on: on, min: Math.round((tm[k] || 0) / 60) }; });
+      return { name: f.name, cells: cells, n: n, min: Math.round(sec / 60) };
+    }).sort(function (a, b) { return a.name.localeCompare(b.name, "ja"); });
+    var range = (ds[0].getMonth() + 1) + "/" + ds[0].getDate() + "〜" + (ds[6].getMonth() + 1) + "/" + ds[6].getDate();
+    var h = '<section class="panel record gb-box"><h2>がんばり表</h2><p class="muted small">生徒ごとに、1週間で学習した日（◎）と学習時間（分）を名前順にならべました。順位はつけていません。教室にはったり、ひとりずつ声をかけるときに使えます。</p>' +
+      '<div class="btn-row gb-week"><button class="btn small" data-act="gb-week" data-d="-1">← 前の週</button><b>' + range + (gbWeek === 0 ? '（今週）' : '') + '</b>' +
+      (gbWeek < 0 ? '<button class="btn small" data-act="gb-week" data-d="1">次の週 →</button>' : '') + '</div>' +
+      '<div class="gb-sheet"><h3 class="gb-title">がんばり表（' + esc(lv.name) + '）　' + range + '</h3><div class="table-wrap"><table class="dl-table gb-table"><thead><tr><th>名前</th>' +
+      ds.map(function (d, i) { return '<th>' + wd[i] + '<br><span class="small">' + (d.getMonth() + 1) + '/' + d.getDate() + '</span></th>'; }).join("") + '<th>日数</th><th>時間</th></tr></thead><tbody>' +
+      rows.map(function (x) {
+        return '<tr><td>' + esc(x.name) + '</td>' + x.cells.map(function (c) { return '<td class="gb-c' + (c.on ? ' on' : '') + '">' + (c.on ? '◎' : '') + (c.min ? '<span>' + c.min + '分</span>' : '') + '</td>'; }).join("") +
+          '<td>' + x.n + '日</td><td>' + (x.min ? x.min + '分' : '―') + '</td></tr>';
+      }).join("") + '</tbody></table></div><p class="small muted gb-note">◎＝その日に学習した記録がある日。時間は、画面で手を動かしていた時間の目安です。</p></div>' +
+      '<div class="btn-row"><button class="btn" data-act="gb-print">がんばり表を印刷する</button></div></section>';
+    return h;
   }
 
   // クラスの「×の種類」分布：生徒ごと・×の種類（A〜F）ごとに、選んでしまった回数を表にし、1枚で印刷できる
@@ -6912,6 +6939,8 @@
       var srT = view.querySelector("textarea[data-cnote]"), srB = view.querySelector(".sr-sheet .sr-box");
       if (srT && srB) srB.textContent = srT.value;
       document.body.classList.add("printing-sr"); window.print(); document.body.classList.remove("printing-sr"); return; }
+    if (el && el.dataset.act === "gb-week") { gbWeek = Math.min(0, gbWeek + (+el.dataset.d)); var gy = window.scrollY; render(); window.scrollTo(0, gy); return; }
+    if (el && el.dataset.act === "gb-print") { document.body.classList.add("printing-gb"); window.print(); document.body.classList.remove("printing-gb"); return; }
     if (el && el.dataset.act === "ctd-print") { document.body.classList.add("printing-ctd"); window.print(); document.body.classList.remove("printing-ctd"); return; }
     if (el && el.dataset.act === "dl-print") { document.body.classList.add("printing-diary"); window.print(); document.body.classList.remove("printing-diary"); return; }
     if (el && rr.page === "oyako" && oyClick(el, rr)) return;

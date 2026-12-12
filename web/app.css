@@ -1489,3 +1489,22 @@ textarea[data-sk] { display: block; width: 100%; box-sizing: border-box; margin-
   body.printing-rml .hero p, body.printing-rml .rml-nav, body.printing-rml .rml-item .btn-row, body.printing-rml main > .btn-row, body.printing-rml .pager, body.printing-rml header, body.printing-rml nav, body.printing-rml footer { display: none !important; }
   body.printing-rml .rml-group { break-inside: avoid; border: 0.6pt solid #000; box-shadow: none; }
 }
+/* がんばり表 */
+.gb-week { align-items: center; gap: 8px; }
+.gb-title { display: none; }
+.gb-table th, .gb-table td { text-align: center; white-space: nowrap; }
+.gb-table td:first-child { text-align: left; }
+.gb-c { color: var(--muted); }
+.gb-c.on { color: var(--accent); font-weight: 700; }
+.gb-c span { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+@media print {
+  body.printing-gb main > :not(.gb-box) { display: none !important; }
+  body.printing-gb .gb-box > :not(.gb-sheet) { display: none !important; }
+  body.printing-gb .gb-box { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-gb .gb-title { display: block; font-size: 15pt; margin: 0 0 6pt; color: #000; }
+  body.printing-gb .gb-sheet, body.printing-gb .gb-sheet * { color: #000 !important; }
+  body.printing-gb .table-wrap { overflow: visible; }
+  body.printing-gb .gb-table { width: 100%; border-collapse: collapse; }
+  body.printing-gb .gb-table th, body.printing-gb .gb-table td { border: 0.6pt solid #000; padding: 4pt; font-size: 11pt; }
+  body.printing-gb .gb-c span { font-size: 8pt; }
+}
