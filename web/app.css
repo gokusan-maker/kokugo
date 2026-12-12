@@ -1453,3 +1453,24 @@ textarea[data-sk] { display: block; width: 100%; box-sizing: border-box; margin-
 .rm-hint { margin: 8px 0; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; font-size: 14px; }
 .rm-hint ul { margin: 4px 0 0; padding-left: 1.2em; }
 @media print { .rm-box textarea, .rm-box .btn-row { display: none; } }
+/* 生徒ごとの1枚レポート */
+.sr-sheet { display: none; }
+@media print {
+  body.printing-sr main * { visibility: hidden; }
+  body.printing-sr main { padding: 0 !important; }
+  body.printing-sr .sr-sheet, body.printing-sr .sr-sheet * { visibility: visible; }
+  body.printing-sr main *:not(:has(.sr-sheet)):not(.sr-sheet):not(.sr-sheet *) { display: none !important; }
+  body.printing-sr .sr-sheet { display: block; color: #000; }
+  body.printing-sr .panel:has(.sr-sheet) { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  .sr-sheet h1 { font-size: 16pt; margin: 0; }
+  .sr-sheet h2 { font-size: 11.5pt; margin: 10pt 0 4pt; border-bottom: 0.8pt solid #000; padding-bottom: 1pt; }
+  .sr-meta { font-size: 9pt; margin: 2pt 0 6pt; }
+  .sr-scores { width: 100%; border-collapse: collapse; }
+  .sr-scores th, .sr-scores td { border: 0.6pt solid #000; padding: 3pt; text-align: center; font-size: 10pt; }
+  .sr-scores td { font-size: 13pt; font-weight: 700; }
+  .sr-chart { width: 100%; height: auto; max-height: 62mm; }
+  .sr-legend { font-size: 8.5pt; margin: 0; }
+  .sr-types { margin: 0; padding-left: 1.4em; font-size: 9.5pt; line-height: 1.5; }
+  .sr-box { border: 0.6pt solid #000; min-height: 26mm; padding: 4pt 6pt; font-size: 10pt; line-height: 1.6; white-space: pre-wrap; }
+  .sr-sign { text-align: right; font-size: 10pt; margin: 8pt 0 0; }
+}

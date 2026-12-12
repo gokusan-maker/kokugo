@@ -6165,7 +6165,41 @@
       if (!c) return;
       h += '<tr><td>第' + L.no + unit + '</td><td class="small">' + esc(L.passage.title) + '</td><td>' + (c.k === null ? "―" : c.k) + '</td><td>' + (c.g === null ? "―" : c.g) + '</td><td>' + (c.done ? c.ok + "/" + c.done : "―") + '</td></tr>';
     });
-    return h + '</tbody></table></div><div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button></div></section>';
+    return h + '</tbody></table></div><div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
+      '<button class="btn primary" data-act="sr-print">1枚レポートを印刷する</button></div>' + studentReport(lv, f, S, fell, dk) + '</section>';
+  }
+
+  // 先生用：生徒1人分の1枚レポート（点数の推移の折れ線・苦手な×の種類・先生のコメント・保護者の確認らん）。印刷のときだけ表示
+  function studentReport(lv, f, S, fell, dk) {
+    var unit = lv.unit || "回", pts = [];
+    lv.lessons.forEach(function (L, i) {
+      var c = S.cells[i];
+      if (!c) return;
+      pts.push({ no: L.no, k: c.k === null ? null : c.k / testItems(L.kanji).length, g: c.g === null ? null : c.g / testItems(L.goku).length, c: c.done ? c.ok / c.done : null });
+    });
+    pts = pts.slice(-15);
+    var W = 520, H = 150, pad = 26, n = Math.max(1, pts.length - 1);
+    var X = function (i) { return pad + (W - pad * 2) * (pts.length === 1 ? 0.5 : i / n); }, Y = function (v) { return H - 18 - (H - 34) * v; };
+    var line = function (k, dash) {
+      var seg = [], out = "";
+      pts.forEach(function (p2, i) { if (p2[k] !== null) seg.push(X(i).toFixed(1) + "," + Y(p2[k]).toFixed(1)); });
+      if (seg.length > 1) out += '<polyline fill="none" stroke="#000" stroke-width="1.6"' + (dash ? ' stroke-dasharray="' + dash + '"' : '') + ' points="' + seg.join(" ") + '"/>';
+      seg.forEach(function (xy) { var a = xy.split(","); out += '<circle cx="' + a[0] + '" cy="' + a[1] + '" r="2.4" fill="#000"/>'; });
+      return out;
+    };
+    var svg = '<svg class="sr-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="点数の推移">' +
+      [0, 0.5, 1].map(function (v) { return '<line x1="' + pad + '" x2="' + (W - pad) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#999" stroke-width="0.5"/><text x="2" y="' + (Y(v) + 3) + '" font-size="9">' + v * 100 + '%</text>'; }).join("") +
+      pts.map(function (p2, i) { return '<text x="' + X(i) + '" y="' + (H - 4) + '" font-size="9" text-anchor="middle">' + p2.no + '</text>'; }).join("") +
+      line("c", "") + line("k", "5 3") + line("g", "1.5 2.5") + '</svg>';
+    var types = Object.keys(fell).sort(function (a, b) { return fell[b] - fell[a]; }).slice(0, 3);
+    var cn = cnAll()[f.name] || "";
+    return '<div class="sr-sheet" aria-hidden="true"><h1>学習レポート　' + esc(f.name) + ' さん</h1>' +
+      '<p class="sr-meta">' + esc(lv.name) + '　作成日 ' + ymd(new Date()) + '　国語演習</p>' +
+      '<table class="sr-scores"><tr><th>取り組んだ' + unit + '</th><th>漢字</th><th>語句</th><th>長文</th><th>学習した日</th></tr><tr><td>' + S.n + ' / ' + lv.lessons.length + '</td><td>' + pct(S.k) + '</td><td>' + pct(S.g) + '</td><td>' + pct(S.c) + '</td><td>' + dk.length + '日</td></tr></table>' +
+      '<h2>点数の推移（最近の' + pts.length + unit + '分）</h2>' + (pts.length ? svg + '<p class="sr-legend">━ 長文の正解率　╍ 漢字　┈ 語句（横の数字は' + unit + '）</p>' : '<p>記録がありません。</p>') +
+      '<h2>気をつけたい×の種類</h2>' + (types.length ? '<ol class="sr-types">' + types.map(function (t) { return '<li><b>' + t + ' ' + esc(TYPE[t].name) + '</b>（' + fell[t] + '回）　' + esc(TYPE[t].hint) + '</li>'; }).join("") + '</ol>' : '<p>長文でまちがえた選択肢はありません。</p>') +
+      '<h2>先生から</h2><div class="sr-box">' + esc(cn || "") + '</div>' +
+      '<h2>おうちの方から</h2><div class="sr-box sr-blank"></div><p class="sr-sign">保護者確認　＿＿＿＿＿＿＿＿＿＿</p></div>';
   }
 
   // 回ごとの取り組み状況（生徒×回のマス。全部すんだ＝濃い色、一部＝うすい色）
@@ -6782,6 +6816,10 @@
     if (el && el.dataset.act === "rm-save" && rr.page === "lesson") { var rmL = lessonOf(rr.level, rr.n); if (rmL) { rmSave(rmL, +el.dataset.no); var ry = window.scrollY; render(); window.scrollTo(0, ry); } return; }
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;
     if (el && el.dataset.act === "dl-month") { dlMonth = el.dataset.m; var yy = window.scrollY; render(); window.scrollTo(0, yy); return; }
+    if (el && el.dataset.act === "sr-print") {
+      var srT = view.querySelector("textarea[data-cnote]"), srB = view.querySelector(".sr-sheet .sr-box");
+      if (srT && srB) srB.textContent = srT.value;
+      document.body.classList.add("printing-sr"); window.print(); document.body.classList.remove("printing-sr"); return; }
     if (el && el.dataset.act === "ctd-print") { document.body.classList.add("printing-ctd"); window.print(); document.body.classList.remove("printing-ctd"); return; }
     if (el && el.dataset.act === "dl-print") { document.body.classList.add("printing-diary"); window.print(); document.body.classList.remove("printing-diary"); return; }
     if (el && rr.page === "oyako" && oyClick(el, rr)) return;
