@@ -1882,6 +1882,23 @@
 
   function qtimeUsed(L, no) { var x = qtimes()[key(L) + "|" + no]; return x && x.used != null ? x.used : null; }
 
+  // 読み返しボタン：設問を解いている途中で、本文の傍線部の行へすぐもどる。もう一度押すと、もとの場所（設問）へ。
+  var rbBack = null;
+  function rbJump(el) {
+    var btn = view.querySelector(".rb-btn"), circ = CIRCLED[+el.dataset.no];
+    if (rbBack !== null) { var y = rbBack; rbBack = null; window.scrollTo({ top: y, behavior: "smooth" }); if (btn) btn.textContent = "📖 傍線部" + circ + "へ"; return; }
+    var box = view.querySelector(".passage-box"), u = view.querySelector(".passage .u.active"), ln = u && u.closest(".ln");
+    if (!box) return;
+    rbBack = window.scrollY;
+    var pas = box.querySelector(".passage");
+    if (ln && pas) { var pr = pas.getBoundingClientRect(), lr = ln.getBoundingClientRect(); pas.scrollLeft += (lr.left + lr.width / 2) - (pr.left + pr.width / 2); }
+    var top = box.getBoundingClientRect().top + window.scrollY - 70;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    if (ln) { ln.classList.remove("rb-flash"); void ln.offsetWidth; ln.classList.add("rb-flash"); }
+    if (btn) btn.textContent = "↓ 設問にもどる";
+  }
+  window.addEventListener("hashchange", function () { rbBack = null; });
+
   function renderQuestion(L, st, no) {
     var P = L.passage, Q = null;
     P.questions.forEach(function (q) { if (q.no === no) Q = q; });
@@ -1892,7 +1909,8 @@
     var dis = qs.graded ? " disabled" : "";
     var circ = CIRCLED[no];
 
-    var h = renderTA(L, st) + renderPassage(P, { active: no, window: showWin ? Q.window : null, marks: qs.marks, evidence: ev, legend: true,
+    var h = '<div class="rb-float"><button class="btn rb-btn" data-act="rb-jump" data-no="' + no + '" aria-label="本文の傍線部' + circ + 'へもどる">' + (rbBack !== null ? '↓ 設問にもどる' : '📖 傍線部' + circ + 'へ') + '</button></div>' +
+      renderTA(L, st) + renderPassage(P, { active: no, window: showWin ? Q.window : null, marks: qs.marks, evidence: ev, legend: true,
       evLines: qs.graded ? evidenceLines(Q) : null,
       note: "行をタップすると印をつけられます。" });
     var own = loadOwn(L, no), hideChoices = ownMode() && !qs.graded && !own.open;
@@ -6932,6 +6950,7 @@
     if (el && rr.page === "teachers" && distClick(el, rr)) return;
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
     if (el && /^tg-/.test(el.dataset.act || "") && tgClick(el)) return;
+    if (el && el.dataset.act === "rb-jump") { rbJump(el); return; }
     if (el && el.dataset.act === "rm-save" && rr.page === "lesson") { var rmL = lessonOf(rr.level, rr.n); if (rmL) { rmSave(rmL, +el.dataset.no); var ry = window.scrollY; render(); window.scrollTo(0, ry); } return; }
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;
     if (el && el.dataset.act === "dl-month") { dlMonth = el.dataset.m; var yy = window.scrollY; render(); window.scrollTo(0, yy); return; }

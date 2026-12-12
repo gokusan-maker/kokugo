@@ -1508,3 +1508,10 @@ textarea[data-sk] { display: block; width: 100%; box-sizing: border-box; margin-
   body.printing-gb .gb-table th, body.printing-gb .gb-table td { border: 0.6pt solid #000; padding: 4pt; font-size: 11pt; }
   body.printing-gb .gb-c span { font-size: 8pt; }
 }
+/* 読み返しボタン */
+.rb-float { position: fixed; right: 12px; bottom: 16px; z-index: 30; }
+body.has-flowbar .rb-float { bottom: 88px; }
+.rb-btn { box-shadow: 0 3px 12px rgba(0,0,0,.18); background: var(--card); border: 2px solid var(--accent); font-weight: 700; }
+@keyframes rbflash { 0%, 60% { background: var(--ev); } 100% { background: transparent; } }
+.ln.rb-flash { animation: rbflash 1.6s ease-out; }
+@media print { .rb-float { display: none !important; } }
