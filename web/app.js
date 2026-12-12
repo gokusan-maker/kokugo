@@ -631,19 +631,73 @@
 
   // ------------------------------------------------------------ ホーム
 
+  // ホームの表示の並べかえ：ホームの欄の順番と表示・非表示を選べる。kokugo:v2:homelayout に { order: [欄のキー], hide: { 欄のキー: 1 } }
+  var HOME_SECS = [
+    { k: "today", name: "今日のメニュー・ゴール", f: function (lv) { return renderTodayMenu(lv); } },
+    { k: "kind", name: "設問の種類別おすすめ", f: function (lv) { return kindRecommend(lv); } },
+    { k: "bm", name: "しおり・単語帳", f: function () {
+      var nb = allBookmarks().length, nw = allWords().length;
+      return nb || nw ? '<p class="small bm-home">' + (nb ? '<a href="#/bookmarks">🔖 しおり（' + nb + '）を見る</a>' : '') + (nb && nw ? '　' : '') +
+        (nw ? '<a href="#/words">📒 自分の単語帳（' + nw + '語）</a>' : '') + '</p>' : '';
+    } },
+    { k: "goal", name: "今週のめあて", f: function () { return renderGoal(); } },
+    { k: "time", name: "学習時間の目標", f: function () { return renderTimeGoal(); } },
+    { k: "cal", name: "学習カレンダー", f: function () { return renderCalendar(); } },
+    { k: "badges", name: "バッジ", f: function () { return renderBadges(); } },
+    { k: "review", name: "まちがい直しのお知らせ", f: function (lv) { return reviewBanner(lv); } },
+    { k: "cards", name: "暗記カード", f: function (lv) {
+      return '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
+        '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>';
+    } },
+    { k: "pmenu", name: "練習メニュー", f: function (lv) { return practiceMenu(lv); } }
+  ];
+  function homeLayout() {
+    var x = null; try { x = JSON.parse(localStorage.getItem("kokugo:v2:homelayout")); } catch (e) { x = null; }
+    x = x && typeof x === "object" ? x : {};
+    var all = HOME_SECS.map(function (s) { return s.k; }), order = (Array.isArray(x.order) ? x.order : []).filter(function (k) { return all.indexOf(k) >= 0; });
+    all.forEach(function (k) { if (order.indexOf(k) < 0) order.push(k); });
+    return { order: order, hide: x.hide && typeof x.hide === "object" ? x.hide : {} };
+  }
+  function homeLayoutSave(x) { try { localStorage.setItem("kokugo:v2:homelayout", JSON.stringify(x)); } catch (e) { /* 続ける */ } }
+  var hlOpen = false;
+  function homeSections(lv) {
+    var lay = homeLayout(), byK = {};
+    HOME_SECS.forEach(function (s) { byK[s.k] = s; });
+    var h = lay.order.filter(function (k) { return !lay.hide[k]; }).map(function (k) { return byK[k].f(lv); }).join("");
+    var nh = lay.order.filter(function (k) { return lay.hide[k]; }).length;
+    h += '<div class="hl-box"><button class="linkbtn small" data-act="hl-open" aria-expanded="' + hlOpen + '">⚙ ホームの表示を変える' + (nh ? '（' + nh + 'つ非表示）' : '') + '</button>';
+    if (hlOpen) {
+      h += '<div class="panel hl-panel"><p class="small muted">ホームに出す欄を選び、▲▼で順番を変えられます（このブラウザだけに保存）。</p><ol class="hl-list">' +
+        lay.order.map(function (k, i) {
+          return '<li><label><input type="checkbox" data-act="hl-show" data-k="' + k + '"' + (lay.hide[k] ? '' : ' checked') + '> ' + esc(byK[k].name) + '</label>' +
+            '<span class="hl-mv"><button class="btn small" data-act="hl-mv" data-k="' + k + '" data-d="-1" aria-label="' + esc(byK[k].name) + 'を上へ"' + (i ? '' : ' disabled') + '>▲</button>' +
+            '<button class="btn small" data-act="hl-mv" data-k="' + k + '" data-d="1" aria-label="' + esc(byK[k].name) + 'を下へ"' + (i < lay.order.length - 1 ? '' : ' disabled') + '>▼</button></span></li>';
+        }).join("") + '</ol><div class="btn-row"><button class="btn small" data-act="hl-reset">はじめの表示にもどす</button><button class="btn small primary" data-act="hl-open">閉じる</button></div></div>';
+    }
+    return h + '</div>';
+  }
+  function hlClick(el) {
+    var act = el.dataset.act;
+    if (!/^hl-/.test(act)) return false;
+    var lay = homeLayout(), k = el.dataset.k, y = window.scrollY;
+    if (act === "hl-open") hlOpen = !hlOpen;
+    else if (act === "hl-show") { if (el.checked) delete lay.hide[k]; else lay.hide[k] = 1; homeLayoutSave(lay); }
+    else if (act === "hl-mv") {
+      var i = lay.order.indexOf(k), j = i + (+el.dataset.d);
+      if (i >= 0 && j >= 0 && j < lay.order.length) { lay.order[i] = lay.order[j]; lay.order[j] = k; homeLayoutSave(lay); }
+    } else if (act === "hl-reset") { try { localStorage.removeItem("kokugo:v2:homelayout"); } catch (e) { /* 続ける */ } toast("はじめの表示にもどしました"); }
+    render(); window.scrollTo(0, y);
+    var f = act !== "hl-reset" && k && view.querySelector('[data-act="' + act + '"][data-k="' + k + '"]' + (act === "hl-mv" ? '[data-d="' + el.dataset.d + '"]' : ''));
+    if (f && !f.disabled) f.focus();
+    return true;
+  }
+
   function renderHome(lv) {
     try { localStorage.setItem("kokugo:level", lv.key); } catch (e) { /* 保存できなくても続ける */ }
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      profileLine() + resumeBanner() + homeNotices(lv) + renderTodayMenu(lv) + kindRecommend(lv) +
-      (allBookmarks().length || allWords().length ? '<p class="small bm-home">' +
-        (allBookmarks().length ? '<a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a>' : '') +
-        (allBookmarks().length && allWords().length ? '　' : '') +
-        (allWords().length ? '<a href="#/words">📒 自分の単語帳（' + allWords().length + '語）</a>' : '') + '</p>' : '') + renderGoal() + renderTimeGoal() + renderCalendar() + renderBadges() + reviewBanner(lv) +
-      '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
-      '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
-      practiceMenu(lv) +
+      profileLine() + resumeBanner() + homeNotices(lv) + homeSections(lv) +
       '<div class="how">' +
       '<div><b>アプリで学習</b>答えを入力するとその場で採点。長文は縦書きで、選択肢を区切って○×をつけます。</div>' +
       '<div><b>PDFで印刷</b>同じ回の授業プリントをダウンロード。生徒用と、解答つき（先生用）があります。</div>' +
@@ -6972,6 +7026,7 @@
     if (el && rr.page === "teachers" && distClick(el, rr)) return;
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
     if (el && /^tg-/.test(el.dataset.act || "") && tgClick(el)) return;
+    if (el && /^hl-/.test(el.dataset.act || "") && hlClick(el)) return;
     if (el && el.dataset.act === "rb-jump") { rbJump(el); return; }
     if (el && el.dataset.act === "rm-save" && rr.page === "lesson") { var rmL = lessonOf(rr.level, rr.n); if (rmL) { rmSave(rmL, +el.dataset.no); var ry = window.scrollY; render(); window.scrollTo(0, ry); } return; }
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;

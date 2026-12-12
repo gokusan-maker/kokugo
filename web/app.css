@@ -1516,3 +1516,12 @@ body.has-flowbar .rb-float { bottom: 88px; }
 .ln.rb-flash { animation: rbflash 1.6s ease-out; }
 @media print { .rb-float { display: none !important; } }
 .miss-deck { border-color: var(--accent); }
+/* ホームの表示の並べかえ */
+.hl-box { margin: 6px 0 14px; }
+.hl-list { list-style: none; margin: 0; padding: 0; }
+.hl-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+.hl-list li:first-child { border-top: 0; }
+.hl-list label { flex: 1; min-width: 0; }
+.hl-mv { display: flex; gap: 4px; flex: 0 0 auto; }
+.hl-mv .btn { min-width: 40px; }
+@media print { .hl-box { display: none !important; } }
