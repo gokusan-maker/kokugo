@@ -2806,6 +2806,34 @@
     return true;
   }
 
+  // 設問ごとの「考えた時間」グラフ：横棒で問ごとの時間を見せ、目安（基礎8分・発展10分）の線をひく
+  function qtimeTarget(L) { return /hatten/.test(L.level) ? 600 : 480; }
+  function qtimeChart(L, times) {
+    var tg = qtimeTarget(L), max = Math.max(tg * 1.25, Math.max.apply(null, times.map(function (x) { return x.t; })));
+    return '<div class="qtc" role="img" aria-label="設問ごとにかかった時間のグラフ">' + times.map(function (x) {
+      var over = x.t > tg, mark = x.st && x.st.graded ? (x.st.pick === x.Q.answer ? "○" : "×") : "";
+      return '<div class="qtc-row"><span class="qtc-k">問' + x.Q.kanji + '<small>' + esc(x.Q.kind) + '</small></span>' +
+        '<span class="qtc-track"><i class="qtc-bar' + (over ? ' over' : '') + '" style="width:' + Math.max(2, Math.round(x.t / max * 100)) + '%"></i>' +
+        '<i class="qtc-line" style="left:' + Math.round(tg / max * 100) + '%" aria-hidden="true"></i></span>' +
+        '<span class="qtc-v"><b>' + mmss(x.t) + '</b>' + (mark ? ' <span class="' + (mark === "○" ? "qtc-ok" : "qtc-ng") + '">' + mark + '</span>' : '') + '</span></div>';
+    }).join("") + '</div>';
+  }
+  // このレベルで記録のある設問を、種類ごとに平均した時間（2問以上ある種類だけ、長い順に3つ）
+  function qtimeKinds(L) {
+    var lv = levelOf(L.level), t = qtimes(), by = {};
+    lv.lessons.forEach(function (L2) {
+      L2.passage.questions.forEach(function (Q) {
+        var x = t[key(L2) + "|" + Q.no];
+        if (x && x.used != null) { var b = by[Q.kind] = by[Q.kind] || { s: 0, n: 0 }; b.s += x.used; b.n++; }
+      });
+    });
+    var ks = Object.keys(by).filter(function (k) { return by[k].n >= 2; }).sort(function (a, b) { return by[b].s / by[b].n - by[a].s / by[a].n; });
+    if (ks.length < 2) return "";
+    return '<p class="small qtc-kinds">これまでの記録で、時間がかかりやすい設問の種類：' + ks.slice(0, 3).map(function (k) {
+      return '<b>' + esc(k) + '</b>（平均' + mmss(by[k].s / by[k].n) + '・' + by[k].n + '問）';
+    }).join("、") + '</p>';
+  }
+
   function renderResult(L, st) {
     var P = L.passage;
     var qOk = 0, judged = 0, judgedOk = 0, missed = {};
@@ -2844,12 +2872,9 @@
     var times = P.questions.map(function (Q) { return { Q: Q, t: qtimeUsed(L, Q.no), st: st.q[Q.no] }; }).filter(function (x) { return x.t != null; });
     if (times.length) {
       var sum = 0;
-      h += '</div><div class="panel"><h3>設問ごとにかかった時間</h3><ul class="qtimes">';
-      times.forEach(function (x) {
-        sum += x.t;
-        h += '<li>問' + x.Q.kanji + '（' + esc(x.Q.kind) + '）　<b>' + mmss(x.t) + '</b>' + (x.st && x.st.graded ? (x.st.pick === x.Q.answer ? '　○' : '　×') : '') + '</li>';
-      });
-      h += '</ul><p class="muted small">合計 ' + mmss(sum) + '。1問あたりの目安は、基礎で8分、発展で10分です。長くかかった問題は、根拠さがしのステップを見直そう。</p>';
+      h += '</div><div class="panel"><h3>設問ごとにかかった時間</h3>' + qtimeChart(L, times);
+      times.forEach(function (x) { sum += x.t; });
+      h += '<p class="muted small">合計 ' + mmss(sum) + '。1問あたりの目安は、基礎で8分、発展で10分です（グラフの線）。長くかかった問題は、根拠さがしのステップを見直そう。</p>' + qtimeKinds(L);
     }
     h += '</div>' + ondokuCard(L) + '<div class="panel"><h3>プリントで復習</h3><div class="btn-row">' + pdfButtons(L) + '</div></div>' +
       '<div class="btn-row">' + (P.questions.some(function (Q) { return st.q[Q.no]; }) ? '<button class="btn" data-act="reset-chobun">長文をもう一度最初から解く</button>' : '') +

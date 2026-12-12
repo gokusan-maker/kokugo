@@ -1525,3 +1525,17 @@ body.has-flowbar .rb-float { bottom: 88px; }
 .hl-mv { display: flex; gap: 4px; flex: 0 0 auto; }
 .hl-mv .btn { min-width: 40px; }
 @media print { .hl-box { display: none !important; } }
+/* 設問ごとの「考えた時間」グラフ */
+.qtc { margin: 8px 0; }
+.qtc-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.qtc-k { flex: 0 0 4.6em; font-size: 14px; line-height: 1.2; }
+.qtc-k small { display: block; font-size: 11px; color: var(--muted); }
+.qtc-track { position: relative; flex: 1; height: 16px; background: var(--line); border-radius: 8px; overflow: visible; min-width: 0; }
+.qtc-bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ok); border-radius: 8px; opacity: .7; }
+.qtc-bar.over { background: var(--ng); opacity: .8; }
+.qtc-line { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--ink); opacity: .55; }
+.qtc-v { flex: 0 0 4.4em; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+.qtc-ok { color: var(--ok); font-weight: 700; }
+.qtc-ng { color: var(--ng); font-weight: 700; }
+@media print { .qtc-bar, .qtc-track { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+.qtc-kinds { font-size: 13px; line-height: 1.6; }
