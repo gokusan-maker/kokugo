@@ -1474,3 +1474,6 @@ textarea[data-sk] { display: block; width: 100%; box-sizing: border-box; margin-
   .sr-box { border: 0.6pt solid #000; min-height: 26mm; padding: 4pt 6pt; font-size: 10pt; line-height: 1.6; white-space: pre-wrap; }
   .sr-sign { text-align: right; font-size: 10pt; margin: 8pt 0 0; }
 }
+/* 学習時間の今週の目標 */
+.tg-box { margin-top: 8px; }
+.tg-left { margin: 4px 0 0; }

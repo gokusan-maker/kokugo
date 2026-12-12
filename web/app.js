@@ -635,7 +635,7 @@
       (allBookmarks().length || allWords().length ? '<p class="small bm-home">' +
         (allBookmarks().length ? '<a href="#/bookmarks">🔖 しおり（' + allBookmarks().length + '）を見る</a>' : '') +
         (allBookmarks().length && allWords().length ? '　' : '') +
-        (allWords().length ? '<a href="#/words">📒 自分の単語帳（' + allWords().length + '語）</a>' : '') + '</p>' : '') + renderGoal() + renderCalendar() + renderBadges() + reviewBanner(lv) +
+        (allWords().length ? '<a href="#/words">📒 自分の単語帳（' + allWords().length + '語）</a>' : '') + '</p>' : '') + renderGoal() + renderTimeGoal() + renderCalendar() + renderBadges() + reviewBanner(lv) +
       '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
       '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' +
       practiceMenu(lv) +
@@ -5778,6 +5778,42 @@
     return false;
   }
 
+  // 学習時間の今週の目標：kokugo:v2:timegoal に { min: 分 }。今週（月〜日）の学習時間（kokugo:v2:studytime の秒）を合計してバーで出す
+  var TG_CHOICES = [60, 90, 120, 180, 240, 300, 420];
+  var tgEditing = false;
+  function tgGet() { try { return JSON.parse(localStorage.getItem("kokugo:v2:timegoal")); } catch (e) { return null; } }
+  function renderTimeGoal() {
+    var g = tgGet();
+    var hm = function (m) { return m >= 60 ? Math.floor(m / 60) + "時間" + (m % 60 ? m % 60 + "分" : "") : m + "分"; };
+    if (!g || tgEditing) {
+      if (!g && !tgEditing) return '<div class="goal-box goal-empty tg-box"><span>今週の学習時間の目標を決めよう（例：2時間）</span><button class="btn small" data-act="tg-edit">目標を決める</button></div>';
+      return '<section class="goal-box tg-box"><b>今週の学習時間の目標</b><div class="goal-form"><label>1週間で <select data-tg>' + TG_CHOICES.map(function (c) {
+        return '<option value="' + c + '"' + ((g ? g.min : 120) === c ? " selected" : "") + '>' + hm(c) + '</option>';
+      }).join("") + '</select></label></div><div class="btn-row"><button class="btn primary small" data-act="tg-save">決める</button><button class="btn small" data-act="tg-cancel">やめる</button>' +
+        (g ? '<button class="btn small" data-act="tg-clear">目標を消す</button>' : '') + '</div></section>';
+    }
+    var w = weekRange(), times = studyTimes(), sec = 0;
+    Object.keys(times).forEach(function (d) { if (d >= w.from && d <= w.to) sec += times[d]; });
+    var min = Math.floor(sec / 60), ok = min >= g.min, left = Math.max(0, g.min - min);
+    var today = new Date(), daysLeft = 7 - ((today.getDay() + 6) % 7);   // 今日をふくめた残りの日数
+    return '<section class="goal-box tg-box"><div class="goal-head"><b>今週の学習時間</b><span class="muted small">目標 ' + hm(g.min) + '</span><button class="btn small" data-act="tg-edit">変える</button></div>' +
+      '<div class="goal-row' + (ok ? " ok" : "") + '"><span>学習時間</span><span class="goal-bar"><i style="width:' + Math.min(100, Math.round(min / g.min * 100)) + '%"></i></span><span class="goal-num">' + hm(min) + (ok ? ' ✓' : '') + '</span></div>' +
+      (ok ? '<p class="goal-done">今週の目標時間をたっせいしました！</p>' : '<p class="small muted tg-left">あと ' + hm(left) + '。今日から1日 ' + hm(Math.ceil(left / daysLeft)) + ' ずつで間に合います。</p>') + '</section>';
+  }
+  function tgClick(el) {
+    var act = el.dataset.act;
+    if (act === "tg-edit") tgEditing = true;
+    else if (act === "tg-cancel") tgEditing = false;
+    else if (act === "tg-clear") { try { localStorage.removeItem("kokugo:v2:timegoal"); } catch (e) { /* 続ける */ } tgEditing = false; }
+    else if (act === "tg-save") {
+      var sel = view.querySelector("select[data-tg]");
+      try { localStorage.setItem("kokugo:v2:timegoal", JSON.stringify({ min: sel ? +sel.value : 120 })); } catch (e) { /* 続ける */ }
+      tgEditing = false; toast("今週の学習時間の目標を決めました");
+    } else return false;
+    var y = window.scrollY; render(); window.scrollTo(0, y);
+    return true;
+  }
+
   // ------------------------------------------------------------ ごほうびバッジ
 
   // これまでの記録から毎回計算する（バッジ用の記録は「見たことがある」一覧だけ）
@@ -6813,6 +6849,7 @@
     }
     if (el && rr.page === "teachers" && distClick(el, rr)) return;
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
+    if (el && /^tg-/.test(el.dataset.act || "") && tgClick(el)) return;
     if (el && el.dataset.act === "rm-save" && rr.page === "lesson") { var rmL = lessonOf(rr.level, rr.n); if (rmL) { rmSave(rmL, +el.dataset.no); var ry = window.scrollY; render(); window.scrollTo(0, ry); } return; }
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;
     if (el && el.dataset.act === "dl-month") { dlMonth = el.dataset.m; var yy = window.scrollY; render(); window.scrollTo(0, yy); return; }
