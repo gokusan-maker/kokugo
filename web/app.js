@@ -2192,6 +2192,36 @@
     });
   }
 
+  // 選択肢の言いかえヒント：正解の選択肢と、その解説が引く本文の根拠をならべ、両方に出てくる同じ言葉（漢字・カタカナをふくむ2字以上、またはひらがな5字以上）に印をつける。
+  // 印のない部分が「言いかえ」られたところ。どの言葉をどう言いかえたかは、自分で考える（自動で対応づけはしない）
+  function phSpans(text, other) {
+    var out = [], i = 0, n = text.length;
+    while (i < n) {
+      var best = 0;
+      for (var len = Math.min(12, n - i); len >= 2; len--) {
+        var sub = text.substr(i, len);
+        if ((/[一-龥々ァ-ヶー]/.test(sub) ? !/^[ぁ-ん]/.test(sub) : len >= 5) && !/[、。「」]/.test(sub) && other.indexOf(sub) >= 0) { best = len; break; }
+      }
+      out.push(best ? { t: text.substr(i, best), m: 1 } : { t: text.charAt(i), m: 0 });
+      i += best || 1;
+    }
+    var h = "";
+    out.forEach(function (x) { h += x.m ? '<mark class="ph-same">' + esc(x.t) + '</mark>' : esc(x.t); });
+    return h;
+  }
+  function paraHint(Q) {
+    var c = Q.choices.filter(function (x) { return x.ok; })[0];
+    if (!c) return "";
+    var ev = Q.evidence.filter(function (e) { return e.text && c.why.indexOf(e.text) >= 0; });
+    if (!ev.length) ev = Q.evidence.filter(function (e) { return e.text; });
+    if (!ev.length) return "";
+    var evText = ev.map(function (e) { return e.text; }).join(""), chText = c.parts.join("");
+    return '<details class="panel ph-box"><summary>🔁 選択肢の言いかえを見くらべる（正解 ' + c.kana + '）</summary>' +
+      '<p class="small muted">正解の選択肢は、本文の根拠をべつの言葉で言いかえていることが多いです。両方に出てくる同じ言葉に<mark class="ph-same">印</mark>をつけました。印のない部分が、どの本文の言葉の言いかえなのかを考えよう。</p>' +
+      '<div class="ph-cols"><div class="ph-col"><h4>正解の選択肢 ' + c.kana + '</h4><ol class="ph-parts">' + c.parts.map(function (pt) { return '<li>' + phSpans(pt, evText) + '</li>'; }).join("") + '</ol></div>' +
+      '<div class="ph-col"><h4>本文の根拠</h4><ul class="ph-ev">' + ev.map(function (e) { return '<li><span class="small muted">' + lineLabel(e.s, e.e) + '</span><br>' + phSpans(e.text, chText) + '</li>'; }).join("") + '</ul></div></div></details>';
+  }
+
   function renderExplanation(Q, qs) {
     var right = qs.pick === Q.answer;
     var h = '<div class="result-box ' + (right ? "ok" : "ng") + '"><div class="big">' + (right ? "○ 正解！" : "× ざんねん") + '　答えは ' + Q.answer + '</div>' +
@@ -2215,7 +2245,7 @@
       h += '<div class="choice-row' + (c.ok ? " right" : "") + '"><span class="kana">' + c.kana + '</span>' + verdict +
         (yours ? '<div class="yours">' + yours + '</div>' : '') + '<div class="why">' + lineLinks(esc(c.why)) + '</div></div>';
     });
-    return h + '</div><div class="btn-row"><button class="btn" data-act="qreset" data-no="' + Q.no + '">この問題をやり直す</button>' +
+    return h + '</div>' + paraHint(Q) + '<div class="btn-row"><button class="btn" data-act="qreset" data-no="' + Q.no + '">この問題をやり直す</button>' +
       '<button class="btn" data-act="reset-chobun">長文の全問を最初から</button></div>';
   }
 

@@ -1606,3 +1606,12 @@ body.has-flowbar .rb-float { bottom: 88px; }
   body.printing-wc .wc-lines i { height: 2.2em; border-bottom: 0.5pt solid #000; }
   body.printing-wc .wc-sign { height: 3.4em; width: 5em; }
 }
+/* 選択肢の言いかえヒント */
+.ph-box summary { cursor: pointer; font-weight: 700; }
+.ph-cols { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 640px) { .ph-cols { grid-template-columns: 1fr 1fr; } }
+.ph-col h4 { margin: 6px 0 4px; font-size: 14px; }
+.ph-parts, .ph-ev { margin: 0; padding-left: 1.4em; line-height: 1.9; }
+.ph-ev { list-style: none; padding-left: 0; }
+.ph-ev li { margin-bottom: 6px; }
+mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; padding: 0 1px; }
