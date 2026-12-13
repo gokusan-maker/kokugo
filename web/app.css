@@ -1679,3 +1679,8 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .spc-best-pt { fill: var(--accent); }
 .spc-key { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .spc-k2 { color: var(--accent); }
+/* 読む速さの目安ライン */
+.spg { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 6px; }
+.spg input { width: 6em; font-size: 16px; padding: 4px 6px; }
+.spc-goal { stroke: var(--ok); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.spc-goal-t { font-size: 10px; fill: var(--ok); }

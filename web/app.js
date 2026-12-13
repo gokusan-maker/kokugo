@@ -1464,10 +1464,12 @@
     });
     var pts = Object.keys(byNo).map(function (k) { return byNo[k]; }).sort(function (a, b) { return Number(a.no) - Number(b.no); });
     var lvName = levelOf(lk).name || lk;
-    var h = '<div class="spc"><h3 class="small">' + esc(lvName) + '：回ごとの読む速さ（字/分）</h3>';
+    var goal = speedGoal(lk);
+    var h = '<div class="spc"><h3 class="small">' + esc(lvName) + '：回ごとの読む速さ（字/分）</h3>' +
+      '<label class="small spg">目安の速さ <input type="number" inputmode="numeric" min="100" max="2000" step="10" data-spg="' + esc(lk) + '" value="' + (goal || "") + '" placeholder="例 500"> 字/分</label>';
     if (pts.length < 2) return h + '<p class="muted small">2回分以上はかると、回ごとの折れ線グラフが出ます。</p></div>';
     var W = 340, H = 170, L0 = 34, R0 = 10, T0 = 12, B0 = 26;
-    var vals = []; pts.forEach(function (p) { vals.push(p.first, p.best); });
+    var vals = goal ? [goal] : []; pts.forEach(function (p) { vals.push(p.first, p.best); });
     var lo = Math.max(0, Math.floor(Math.min.apply(null, vals) / 50) * 50 - 50), hi = Math.ceil(Math.max.apply(null, vals) / 50) * 50 + 50;
     var xOf = function (i) { return L0 + (pts.length === 1 ? 0 : i * (W - L0 - R0) / (pts.length - 1)); };
     var yOf = function (v) { return T0 + (hi - v) / (hi - lo) * (H - T0 - B0); };
@@ -1475,6 +1477,7 @@
     var step = Math.max(50, Math.ceil((hi - lo) / 4 / 50) * 50);
     for (var g = lo; g <= hi; g += step) svg += '<line class="spc-grid" x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + yOf(g) + '" y2="' + yOf(g) + '"/><text class="spc-ax" x="' + (L0 - 4) + '" y="' + (yOf(g) + 3) + '" text-anchor="end">' + g + '</text>';
     var line = function (k) { return pts.map(function (p, i) { return (i ? "L" : "M") + xOf(i).toFixed(1) + " " + yOf(p[k]).toFixed(1); }).join(" "); };
+    if (goal) svg += '<line class="spc-goal" x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + yOf(goal) + '" y2="' + yOf(goal) + '"/><text class="spc-goal-t" x="' + (W - R0) + '" y="' + (yOf(goal) - 4) + '" text-anchor="end">目安 ' + goal + '</text>';
     svg += '<path class="spc-first" d="' + line("first") + '"/><path class="spc-best" d="' + line("best") + '"/>';
     var every = Math.ceil(pts.length / 8);
     pts.forEach(function (p, i) {
@@ -1484,6 +1487,10 @@
     });
     svg += '</svg>';
     var last = pts[pts.length - 1];
+    if (goal) {
+      var hit = pts.filter(function (p) { return p.best >= goal; }).length;
+      svg += '<p class="small spg-sum">目安 ' + goal + '字/分にとどいた回：<b>' + hit + ' / ' + pts.length + '</b>' + (last.best >= goal ? '　最新の回もとどいています。' : '　最新の回まで、あと ' + (goal - last.best) + '字/分。') + '</p>';
+    }
     return h + svg + '<p class="small spc-key"><span class="spc-k1">○ はじめてはかった速さ</span><span class="spc-k2">● その回のベスト</span><span>（横は回の番号）</span></p>' +
       '<p class="muted small">最新の第' + esc(String(last.no)) + '回：はじめ ' + last.first + '字/分' + (last.n > 1 ? '、ベスト ' + last.best + '字/分' : '') + '</p></div>';
   }
@@ -6821,6 +6828,18 @@
       '<div class="clc-sheet"><h3 class="clc-title">クラス正答率（' + esc(lv.name) + '・' + esc(noLabel(L)) + '「' + esc(L.passage.title) + '」・' + classFiles.length + '人）</h3>' + bars + '</div>' +
       '<div class="btn-row"><button class="btn" data-act="clc-print">このグラフを印刷する</button></div></section>';
   }
+  // 読む速さの目安：kokugo:v2:speedgoal に { "<レベル>": 字/分 } で保存（空にすると消す）
+  function speedGoal(lk) { try { var g = (JSON.parse(localStorage.getItem("kokugo:v2:speedgoal")) || {})[lk]; return g > 0 ? g : 0; } catch (e) { return 0; } }
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || !t.dataset.spg) return;
+    var all = {}; try { all = JSON.parse(localStorage.getItem("kokugo:v2:speedgoal")) || {}; } catch (e2) { all = {}; }
+    var v = Math.round(+t.value);
+    if (v >= 100 && v <= 2000) all[t.dataset.spg] = v; else delete all[t.dataset.spg];
+    try { localStorage.setItem("kokugo:v2:speedgoal", JSON.stringify(all)); } catch (e3) { /* 続ける */ }
+    toast(all[t.dataset.spg] ? "目安を " + v + "字/分にしました" : "目安を消しました");
+    var y = window.scrollY; render(); window.scrollTo(0, y);
+  });
   view.addEventListener("change", function (e) {
     var t = e.target;
     if (!t.dataset || !t.dataset.clc) return;
