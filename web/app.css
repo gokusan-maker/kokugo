@@ -1663,3 +1663,8 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .gy-hint span { display: block; }
 .gy-input { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); margin-top: 4px; }
 .gy-ans { font-size: 18px; font-weight: 700; }
+/* 学習の「つづき」リマインダー */
+.away { border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--card); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; }
+.away p { margin: 0 0 6px; line-height: 1.6; }
+.away.long { border-left-color: var(--ok); }
+.away .btn { max-width: 100%; white-space: normal; text-align: left; }

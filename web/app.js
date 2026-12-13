@@ -405,6 +405,7 @@
     if (!same) document.getElementById("toast").classList.remove("show");
     lastHash = location.hash;
     if (!same) pmTouch(r);
+    if (!same) setTimeout(lastPageSave, 0);
 
     if (r.page === "home") {
       view.innerHTML = renderHome(levelOf(r.level));
@@ -707,7 +708,7 @@
     var h = '<section class="hero"><h1>国語演習　授業プリント＆アプリ</h1>' +
       '<p class="muted">授業プリントと同じ問題を、アプリでもPDFでも学習できます。' +
       '漢字・ことわざ・慣用句のテストと、傍線部の前後10行から根拠をさがす「消去法」の長文演習。</p></section>' +
-      profileLine() + resumeBanner() + homeNotices(lv) + homeSections(lv) +
+      profileLine() + awayBanner() + resumeBanner() + homeNotices(lv) + homeSections(lv) +
       '<div class="how">' +
       '<div><b>アプリで学習</b>答えを入力するとその場で採点。長文は縦書きで、選択肢を区切って○×をつけます。</div>' +
       '<div><b>PDFで印刷</b>同じ回の授業プリントをダウンロード。生徒用と、解答つき（先生用）があります。</div>' +
@@ -6371,6 +6372,27 @@
   }
 
   // ------------------------------------------------------------ つづきから
+
+  // 学習の「つづき」リマインダー：学習の画面を開くたびに、その画面と日付を kokugo:v2:lastpage に { h: ハッシュ, d: 日付, t: 画面の見出し } で残す。
+  // ホームでは、前回の学習から日があいたときに、前回の画面へのリンクと経過日数を出す（3日以上あいたら、ひとことはげます）
+  function lastPageSave() {
+    if (STUDY_PAGES.indexOf(route().page) < 0) return;
+    var hd = view.querySelector("h1, h2"), t = hd ? hd.textContent.trim().slice(0, 40) : "";
+    try { localStorage.setItem("kokugo:v2:lastpage", JSON.stringify({ h: location.hash, d: ymd(new Date()), t: t })); } catch (e) { /* 続ける */ }
+  }
+  function awayBanner() {
+    var lp = null; try { lp = JSON.parse(localStorage.getItem("kokugo:v2:lastpage")); } catch (e) { lp = null; }
+    var today = ymd(new Date()), days = studyDays(), past = Object.keys(days).filter(function (d) { return d < today; }).sort();
+    var lastD = past.length ? past[past.length - 1] : null;
+    if (lp && lp.d && lp.d < today && (!lastD || lp.d > lastD)) lastD = lp.d;
+    if (!lastD || days[today] || (lp && lp.d === today)) return "";
+    var p2 = lastD.split("-").map(Number), gap = Math.round((new Date(today.replace(/-/g, "/")) - new Date(p2[0], p2[1] - 1, p2[2])) / 86400000);
+    if (gap < 2) return "";
+    var msg = gap >= 7 ? "ひさしぶり！ 前の続きでなくても大丈夫。まずは暗記カードを5枚だけめくってみよう。" :
+      gap >= 3 ? gap + "日ぶりだね。少しあいても、今日また始めれば大丈夫。まずは5分だけやってみよう。" : "おかえりなさい。きょうも少しずつ進めよう。";
+    var link = lp && lp.h && lp.d === lastD ? '<a class="btn small primary" href="' + esc(lp.h) + '">前回の画面へ' + (lp.t ? '：' + esc(lp.t) : '') + '</a>' : '';
+    return '<section class="away' + (gap >= 3 ? ' long' : '') + '" aria-label="前回の学習"><p><b>前回の学習は ' + gap + '日前（' + p2[1] + '/' + p2[2] + '）</b><br><span class="small">' + esc(msg) + '</span></p>' + (link ? '<div class="btn-row">' + link + '</div>' : '') + '</section>';
+  }
 
   function resumeBanner() {
     var last;
