@@ -6474,6 +6474,7 @@
     h += classProgress(lv, sums);
     h += classRephrase(lv);
     h += classPractice(lv);
+    h += classLessonChart(lv);
     h += classQuestionStats(lv);
     h += classTypeDist(lv, sums);
     h += classGanbari(lv);
@@ -6662,6 +6663,40 @@
   }
 
   // 設問ごとの正答率と、多く選ばれたまちがいの選択肢
+  // 回ごとのクラス正答率グラフ：回を選ぶと、長文の問ごとのクラス正答率と、どの選択肢を何人が選んだかを棒グラフにする（印刷用）
+  var clcNo = {};
+  function classLessonChart(lv) {
+    function stOf(f, L) { try { return JSON.parse(f.data[key(L)]); } catch (e) { return null; } }
+    var withData = lv.lessons.filter(function (L) {
+      return classFiles.some(function (f) { var st = stOf(f, L); return st && st.q && L.passage.questions.some(function (Q) { return st.q[Q.no] && st.q[Q.no].graded; }); });
+    });
+    var h = '<section class="panel record clc-box"><h2>' + (lv.unit || "回") + 'ごとのクラス正答率グラフ</h2>';
+    if (!withData.length) return h + '<p class="muted">長文の設問の答え合わせの記録がまだありません。</p></section>';
+    var no = clcNo[lv.key], L = withData.filter(function (x) { return x.no === no; })[0] || withData[withData.length - 1];
+    var bars = L.passage.questions.map(function (Q) {
+      var n = 0, ok = 0, picks = {};
+      classFiles.forEach(function (f) { var st = stOf(f, L), q = st && st.q && st.q[Q.no]; if (!q || !q.graded || !q.pick) return; n++; if (q.pick === Q.answer) ok++; picks[q.pick] = (picks[q.pick] || 0) + 1; });
+      var rate = n ? Math.round(ok / n * 100) : null;
+      return '<div class="clc-q"><div class="clc-head"><b>問' + Q.kanji + '</b><span class="small">' + esc(Q.kind) + '・正解 ' + Q.answer + '</span><span class="clc-rate">' + (rate === null ? '―' : rate + '%') + '<small>' + (n ? '（' + ok + '/' + n + '人）' : '') + '</small></span></div>' +
+        '<div class="clc-bar"><i style="width:' + (rate || 0) + '%"></i></div>' +
+        '<ul class="clc-picks">' + Q.choices.map(function (c) {
+          var k = picks[c.kana] || 0;
+          return '<li class="' + (c.ok ? 'ok' : '') + '"><span>' + c.kana + (c.ok ? '○' : '') + '</span><i style="width:' + (n ? Math.round(k / n * 100) : 0) + '%"></i><b>' + k + '人</b>' + (!c.ok && k ? '<small>' + esc(c.type + ' ' + TYPE[c.type].name) + '</small>' : '') + '</li>';
+        }).join("") + '</ul></div>';
+    }).join("");
+    return h + '<p class="muted small">回を選ぶと、長文の問ごとにクラスの正答率と、どの選択肢を何人が選んだかを表示します（' + classFiles.length + '人分の記録から）。</p>' +
+      '<label class="small">' + (lv.unit || "回") + 'を選ぶ <select data-clc="' + lv.key + '">' + withData.map(function (x) {
+        return '<option value="' + x.no + '"' + (x.no === L.no ? ' selected' : '') + '>' + esc(noLabel(x)) + '　' + esc(x.passage.title) + '</option>';
+      }).join("") + '</select></label>' +
+      '<div class="clc-sheet"><h3 class="clc-title">クラス正答率（' + esc(lv.name) + '・' + esc(noLabel(L)) + '「' + esc(L.passage.title) + '」・' + classFiles.length + '人）</h3>' + bars + '</div>' +
+      '<div class="btn-row"><button class="btn" data-act="clc-print">このグラフを印刷する</button></div></section>';
+  }
+  view.addEventListener("change", function (e) {
+    var t = e.target;
+    if (!t.dataset || !t.dataset.clc) return;
+    clcNo[t.dataset.clc] = +t.value; var y = window.scrollY; render(); window.scrollTo(0, y);
+  });
+
   function classQuestionStats(lv) {
     var rows = [];
     lv.lessons.forEach(function (L) {
@@ -7252,6 +7287,7 @@
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
     if (el && /^tg-/.test(el.dataset.act || "") && tgClick(el)) return;
     if (el && /^hl-/.test(el.dataset.act || "") && hlClick(el)) return;
+    if (el && el.dataset.act === "clc-print") { document.body.classList.add("printing-clc"); window.print(); document.body.classList.remove("printing-clc"); return; }
     if (el && el.dataset.act === "wc-week") { wcWeek = Math.min(0, wcWeek + (+el.dataset.d)); var wcy = window.scrollY; render(); window.scrollTo(0, wcy); return; }
     if (el && el.dataset.act === "wc-print") { document.body.classList.add("printing-wc"); window.print(); document.body.classList.remove("printing-wc"); return; }
     if (el && el.dataset.act === "ak-print") { var akd = view.querySelector(".ak-details"), ako = akd && akd.open; if (akd) akd.open = true; document.body.classList.add("printing-ak"); window.print(); document.body.classList.remove("printing-ak"); if (akd) akd.open = ako; return; }
