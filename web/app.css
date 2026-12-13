@@ -1668,3 +1668,14 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .away p { margin: 0 0 6px; line-height: 1.6; }
 .away.long { border-left-color: var(--ok); }
 .away .btn { max-width: 100%; white-space: normal; text-align: left; }
+/* 回ごとの読む速さの折れ線グラフ */
+.spc { margin-top: 12px; }
+.spc svg { width: 100%; max-width: 520px; height: auto; display: block; }
+.spc-grid { stroke: var(--line); stroke-width: 1; }
+.spc-ax { font-size: 10px; fill: var(--sub); }
+.spc-first { fill: none; stroke: var(--sub); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.spc-best { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.spc-first-pt { fill: var(--card); stroke: var(--sub); stroke-width: 1.5; }
+.spc-best-pt { fill: var(--accent); }
+.spc-key { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.spc-k2 { color: var(--accent); }

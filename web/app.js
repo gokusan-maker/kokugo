@@ -1450,7 +1450,42 @@
     });
     h += '</div>';
     if (log.length >= 6) h += '<p class="small">はじめの3回の平均 ' + first + '字/分 → 最近の3回の平均 ' + lastA + '字/分</p>';
-    return h + '</section>';
+    return h + speedChart(lv) + '</section>';
+  }
+
+  // 長文の読む速さを回ごとの折れ線グラフで見せる（kokugo:v2:readspeed を読むだけ）。
+  // その回で最初にはかった速さ（○）と、いちばん速かった速さ（●）を、回の番号順に結ぶ
+  function speedChart(lv) {
+    var lk = typeof lv === "string" ? lv : lv.key, byNo = {};
+    speedLog().forEach(function (x) {
+      if (x.lv !== lk || !(x.cpm > 0)) return;
+      var b = byNo[x.no] || (byNo[x.no] = { no: x.no, first: x.cpm, best: x.cpm, n: 0 });
+      b.best = Math.max(b.best, x.cpm); b.n++;
+    });
+    var pts = Object.keys(byNo).map(function (k) { return byNo[k]; }).sort(function (a, b) { return Number(a.no) - Number(b.no); });
+    var lvName = levelOf(lk).name || lk;
+    var h = '<div class="spc"><h3 class="small">' + esc(lvName) + '：回ごとの読む速さ（字/分）</h3>';
+    if (pts.length < 2) return h + '<p class="muted small">2回分以上はかると、回ごとの折れ線グラフが出ます。</p></div>';
+    var W = 340, H = 170, L0 = 34, R0 = 10, T0 = 12, B0 = 26;
+    var vals = []; pts.forEach(function (p) { vals.push(p.first, p.best); });
+    var lo = Math.max(0, Math.floor(Math.min.apply(null, vals) / 50) * 50 - 50), hi = Math.ceil(Math.max.apply(null, vals) / 50) * 50 + 50;
+    var xOf = function (i) { return L0 + (pts.length === 1 ? 0 : i * (W - L0 - R0) / (pts.length - 1)); };
+    var yOf = function (v) { return T0 + (hi - v) / (hi - lo) * (H - T0 - B0); };
+    var svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="回ごとの読む速さの折れ線グラフ">';
+    var step = Math.max(50, Math.ceil((hi - lo) / 4 / 50) * 50);
+    for (var g = lo; g <= hi; g += step) svg += '<line class="spc-grid" x1="' + L0 + '" x2="' + (W - R0) + '" y1="' + yOf(g) + '" y2="' + yOf(g) + '"/><text class="spc-ax" x="' + (L0 - 4) + '" y="' + (yOf(g) + 3) + '" text-anchor="end">' + g + '</text>';
+    var line = function (k) { return pts.map(function (p, i) { return (i ? "L" : "M") + xOf(i).toFixed(1) + " " + yOf(p[k]).toFixed(1); }).join(" "); };
+    svg += '<path class="spc-first" d="' + line("first") + '"/><path class="spc-best" d="' + line("best") + '"/>';
+    var every = Math.ceil(pts.length / 8);
+    pts.forEach(function (p, i) {
+      svg += '<circle class="spc-first-pt" cx="' + xOf(i) + '" cy="' + yOf(p.first) + '" r="3"><title>' + esc(String(p.no)) + '回 はじめ ' + p.first + '字/分</title></circle>' +
+        '<circle class="spc-best-pt" cx="' + xOf(i) + '" cy="' + yOf(p.best) + '" r="3.5"><title>' + esc(String(p.no)) + '回 ベスト ' + p.best + '字/分（' + p.n + '回はかった）</title></circle>';
+      if (i % every === 0 || i === pts.length - 1) svg += '<text class="spc-ax" x="' + xOf(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(String(p.no)) + '</text>';
+    });
+    svg += '</svg>';
+    var last = pts[pts.length - 1];
+    return h + svg + '<p class="small spc-key"><span class="spc-k1">○ はじめてはかった速さ</span><span class="spc-k2">● その回のベスト</span><span>（横は回の番号）</span></p>' +
+      '<p class="muted small">最新の第' + esc(String(last.no)) + '回：はじめ ' + last.first + '字/分' + (last.n > 1 ? '、ベスト ' + last.best + '字/分' : '') + '</p></div>';
   }
 
   // ------------------------------------------------------------ 本文だけを大きな文字で印刷
