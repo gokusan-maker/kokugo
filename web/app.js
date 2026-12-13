@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku", "oyako", "revmemo", "trap"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku", "oyako", "revmemo", "trap", "gyaku"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -339,6 +339,8 @@
     if (m) return { page: "class", level: m[1] };
     m = location.hash.match(/^#\/oyako\/([a-z]+)/);
     if (m) return { page: "oyako", level: m[1] };
+    m = location.hash.match(/^#\/gyaku\/([a-z]+)/);
+    if (m) return { page: "gyaku", level: m[1] };
     m = location.hash.match(/^#\/trap\/([a-z]+)/);
     if (m) return { page: "trap", level: m[1] };
     m = location.hash.match(/^#\/revmemo\/([a-z]+)/);
@@ -424,6 +426,8 @@
       view.innerHTML = renderEvGame(levelOf(r.level));
     } else if (r.page === "oyako") {
       view.innerHTML = renderOyako(levelOf(r.level));
+    } else if (r.page === "gyaku") {
+      view.innerHTML = renderGyaku(levelOf(r.level));
     } else if (r.page === "trap") {
       view.innerHTML = renderTrap(levelOf(r.level));
     } else if (r.page === "revmemo") {
@@ -501,7 +505,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["trap", "revmemo", "oyako", "saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["gyaku", "trap", "revmemo", "oyako", "saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -589,6 +593,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/gyaku/" + k, "🔄 意味から答える（語句の逆向き）", "意味を見て、ことわざ・慣用句・故事成語をまるごと書く"],
         ["#/trap/" + k, "🪤 ひっかけ選択肢ランキング", "自分が選んでしまった×の選択肢を、多い種類から読み直す"],
         ["#/revmemo/" + k, "📝 見直しメモの一覧", "書いた「次はこうする」を設問の種類ごとに見直す"],
         ["#/oyako/" + k, "👪 おうちの人と「親子で1問」", "おうちの人がヒントを出しながら1問いっしょに解く"],
@@ -2789,6 +2794,74 @@
     else delete a[k];
     try { localStorage.setItem("kokugo:v2:revmemo", JSON.stringify(a)); } catch (e) { /* 続ける */ }
     toast(t ? "見直しメモを保存しました" : "見直しメモを消しました");
+  }
+
+  // 語句テストの「意味から答える」逆向きモード：ことわざ・慣用句・故事成語の意味を見て、ことばをまるごと書く。
+  // 書いた答えと正しいことばを見くらべて、自分で○×をつける（空白をのぞいて同じなら自動で○）。
+  // 記録は kokugo:v2:gyaku:<レベル> に { カードid: "ok" | "ng" }
+  var GY_DECKS = ["ことわざ", "慣用句", "故事成語"];
+  var gy = { lv: null, items: null, pos: 0, ans: "", show: false, hint: false, ok: 0 };
+  function gyAll(lv) { try { return JSON.parse(localStorage.getItem("kokugo:v2:gyaku:" + lv.key)) || {}; } catch (e) { return {}; } }
+  function gyCards(lv) {
+    var out = [];
+    cardDecks(lv).forEach(function (d) {
+      if (GY_DECKS.indexOf(d.name) < 0) return;
+      d.cards.forEach(function (c) { if (c.it.mean && /（[\s　]*）/.test(c.it.q.map(function (g) { return g.t; }).join(""))) out.push({ id: c.id, it: c.it, from: c.from, deck: d.name }); });
+    });
+    return out;
+  }
+  function gyNew(lv) {
+    var all = gyCards(lv), rec = gyAll(lv);
+    var ng = shuffle(all.filter(function (c) { return rec[c.id] === "ng"; })), nw = shuffle(all.filter(function (c) { return !rec[c.id]; })), ok = shuffle(all.filter(function (c) { return rec[c.id] === "ok"; }));
+    gy = { lv: lv.key, items: ng.concat(nw, ok).slice(0, 10), pos: 0, ans: "", show: false, hint: false, ok: 0 };
+  }
+  function renderGyaku(lv) {
+    if (gy.lv !== lv.key || !gy.items) gyNew(lv);
+    var all = gyCards(lv), rec = gyAll(lv), nOk = all.filter(function (c) { return rec[c.id] === "ok"; }).length;
+    var h = '<section class="hero"><h1>🔄 意味から答える</h1><p class="muted">ふだんの語句テストとは反対に、意味を見て、ことわざ・慣用句・故事成語をまるごと書きます。思い出せないときは「ヒント」で一部を見よう。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!gy.items.length) return h + '<section class="panel"><p class="muted">まだ問題がありません。</p></section>' + back;
+    if (gy.pos >= gy.items.length) {
+      return h + '<section class="panel"><h2>' + gy.items.length + '問中 ○ ' + gy.ok + '問</h2><p class="muted">×だったことばは、次の10問で先に出ます。（これまでに○：' + nOk + ' / ' + all.length + '）</p>' +
+        '<div class="btn-row"><button class="btn primary" data-act="gy-again">次の10問</button></div></section>' + back;
+    }
+    var x = gy.items[gy.pos], phrase = skPhrase(x.it), q = x.it.q.map(function (g) { return g.t; }).join("");
+    h += '<p class="muted small drill-meta">' + (gy.pos + 1) + ' / ' + gy.items.length + '問　' + esc(x.deck) + '　' + esc(noLabel(x.from)) + (rec[x.id] === "ng" ? '　<span class="fc-nigate">前回×</span>' : '') + '</p>' +
+      '<div class="panel gy-card"><p class="gy-label">意味</p><p class="gy-mean">' + esc(x.it.mean) + '</p>' +
+      (gy.hint || gy.show ? '<p class="gy-hint"><span class="small muted">ヒント</span>' + esc(q) + '</p>' : '') +
+      '<label class="small">この意味の' + esc(x.deck) + 'を書こう<input type="text" class="gy-input" data-gy autocomplete="off" value="' + esc(gy.ans) + '"' + (gy.show ? ' disabled' : '') + '></label>';
+    if (!gy.show) {
+      h += '<div class="btn-row"><button class="btn primary" data-act="gy-show">答えを見る</button>' + (gy.hint ? '' : '<button class="btn" data-act="gy-hint">ヒント（一部を見る）</button>') + '</div>';
+    } else {
+      var same = norm(gy.ans) && norm(gy.ans) === norm(phrase);
+      h += '<div class="msg ' + (same ? 'ok' : 'hint') + '"><b>答え：</b><span class="gy-ans">' + esc(phrase) + '</span>' + (gy.ans ? '<br>あなた：' + esc(gy.ans) : '') + (same ? '<br>ぴったり合っています！' : '') + '</div>';
+      h += same ? '<div class="btn-row"><button class="btn primary" data-act="gy-mark" data-s="ok">次へ</button></div>'
+        : '<p class="small">送りがなや、ひらがな・漢字のちがいだけなら○にしよう。</p><div class="btn-row card-btns"><button class="btn" data-act="gy-mark" data-s="ng">× まちがえた</button><button class="btn primary" data-act="gy-mark" data-s="ok">○ 合っていた</button></div>';
+    }
+    return h + '</div>' + back;
+  }
+  view.addEventListener("input", function (e) { if (e.target.dataset && e.target.dataset.gy !== undefined) gy.ans = e.target.value; });
+  view.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && e.target.dataset && e.target.dataset.gy !== undefined && !gy.show) { e.preventDefault(); var b = view.querySelector('[data-act="gy-show"]'); if (b) b.click(); }
+  });
+  function gyClick(el, rr) {
+    var act = el.dataset.act;
+    if (!/^gy-/.test(act)) return false;
+    var lv = levelOf(rr.level);
+    if (act === "gy-again") gyNew(lv);
+    else if (act === "gy-hint") gy.hint = true;
+    else if (act === "gy-show") { var inp = view.querySelector("[data-gy]"); if (inp) gy.ans = inp.value.trim(); gy.show = true; }
+    else if (act === "gy-mark" && gy.show) {
+      var x = gy.items[gy.pos], rec = gyAll(lv);
+      rec[x.id] = el.dataset.s === "ok" ? "ok" : "ng";
+      try { localStorage.setItem("kokugo:v2:gyaku:" + lv.key, JSON.stringify(rec)); } catch (e) { /* 続ける */ }
+      if (rec[x.id] === "ok") gy.ok++;
+      gy.pos++; gy.ans = ""; gy.show = false; gy.hint = false;
+      if (gy.pos >= gy.items.length) { markStudied(); logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: gy.ok, n: gy.items.length }); }
+    }
+    render();
+    var f = view.querySelector("[data-gy]:not([disabled])"); if (f) f.focus();
+    return true;
   }
 
   // ひっかけ選択肢ランキング：このレベルの長文で、答え合わせのときに選んでしまった×の選択肢を集め、
@@ -7306,6 +7379,7 @@
     if (el && rr.page === "oyako" && oyClick(el, rr)) return;
     if (el && rr.page === "revmemo" && rmlClick(el, rr)) return;
     if (el && rr.page === "trap" && trapClick(el, rr)) return;
+    if (el && rr.page === "gyaku" && gyClick(el, rr)) return;
     if (el && rr.page === "saku" && skClick(el, rr)) return;
     if (el && rr.page === "pace" && paceClick(el, rr)) return;
     if (el && rr.page === "kcmp" && el.dataset.act === "kcmp-print") { document.body.classList.add("printing-kcmp"); window.print(); document.body.classList.remove("printing-kcmp"); return; }

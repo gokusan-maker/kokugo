@@ -1656,3 +1656,10 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
   body.printing-clc .clc-picks li i { background: #999; opacity: 1; }
   body.printing-clc .clc-picks li.ok i { background: #333; }
 }
+/* 意味から答える */
+.gy-label { margin: 0; font-size: 12px; color: var(--muted); }
+.gy-mean { font-size: 18px; line-height: 1.7; margin: 2px 0 10px; }
+.gy-hint { margin: 0 0 10px; font-size: 17px; }
+.gy-hint span { display: block; }
+.gy-input { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 18px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); margin-top: 4px; }
+.gy-ans { font-size: 18px; font-weight: 700; }
