@@ -1565,3 +1565,12 @@ body.has-flowbar .rb-float { bottom: 88px; }
   body.printing-ak .ak-q th, body.printing-ak .ak-q td { border: 0.5pt solid #000; padding: 2pt 4pt; font-size: 9pt; }
   body.printing-ak .ak-ans { font-size: 11pt; }
 }
+/* 今日書いた字 */
+.wlog-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 8px; }
+@media (min-width: 560px) { .wlog-list { grid-template-columns: 1fr 1fr; } }
+.wlog-list li { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.wlog-list li.ng { border-color: var(--ng); }
+.wlog-img img { display: block; height: 56px; max-width: 46vw; width: auto; border-radius: 4px; }
+.wlog-a b { display: block; font-size: 24px; letter-spacing: .05em; }
+.wlog-list li.ng .wlog-a span { color: var(--ng); }
+.wlog-q { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }

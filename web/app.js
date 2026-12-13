@@ -4912,7 +4912,42 @@
       h += '<div class="write-ans"><span class="muted small">答え</span><b>' + esc(a) + '</b></div>' +
         '<div class="btn-row card-btns"><button class="btn" data-act="w-ng">もう一度</button><button class="btn primary" data-act="w-ok">書けた</button></div>';
     }
-    return h + back;
+    return h + wlogList(lv) + back;
+  }
+
+  // 今日書いた字の一覧：「書けた／もう一度」を押したときの手書きを小さな画像にして、その日の分だけ
+  // kokugo:v2:writelog に { d: 日付, items: [{ lv, id, a, q, r: "ok"|"ng", img, t }] }（最大40件・日付が変わると消える）で保存
+  var wlogNg = false;
+  function wlogGet() {
+    var x = null; try { x = JSON.parse(localStorage.getItem("kokugo:v2:writelog")); } catch (e) { x = null; }
+    return x && x.d === ymd(new Date()) && Array.isArray(x.items) ? x : { d: ymd(new Date()), items: [] };
+  }
+  function wlogAdd(lv, id, r) {
+    var cv = view.querySelector(".write-canvas"), c = writeCards(lv).filter(function (x) { return x.id === id; })[0];
+    if (!cv || !c) return;
+    var img = "";
+    try {
+      var H = 64, W2 = Math.round(cv.width / cv.height * H), oc = document.createElement("canvas");
+      oc.width = W2; oc.height = H; oc.getContext("2d").drawImage(cv, 0, 0, W2, H); img = oc.toDataURL("image/png");
+    } catch (e) { img = ""; }
+    var L = wlogGet(), now = new Date();
+    L.items.push({ lv: lv.key, id: id, a: c.it.a, q: c.it.q.map(function (g) { return g.t; }).join(""), r: r, img: img, t: ("0" + now.getHours()).slice(-2) + ":" + ("0" + now.getMinutes()).slice(-2) });
+    if (L.items.length > 40) L.items = L.items.slice(-40);
+    try { localStorage.setItem("kokugo:v2:writelog", JSON.stringify(L)); }
+    catch (e) { L.items = L.items.slice(-10); try { localStorage.setItem("kokugo:v2:writelog", JSON.stringify(L)); } catch (e2) { /* 続ける */ } }
+  }
+  function wlogList(lv) {
+    var all = wlogGet().items.filter(function (x) { return x.lv === lv.key; });
+    if (!all.length) return '<p class="muted small wl-none">「書けた」「もう一度」を押すと、書いた字がここに「今日書いた字」として残ります（その日の分だけ）。</p>';
+    var ng = all.filter(function (x) { return x.r === "ng"; }).length, list = (wlogNg ? all.filter(function (x) { return x.r === "ng"; }) : all).slice().reverse();
+    return '<section class="panel wlog"><h2>今日書いた字（' + all.length + '問・もう一度 ' + ng + '問）</h2>' +
+      '<p class="muted small">自分の字と答えを見くらべよう。形がちがうところや、止め・はね・はらいに気をつけて、もう一度書いてみよう。</p>' +
+      '<label class="small"><input type="checkbox" data-act="wlog-ng"' + (wlogNg ? ' checked' : '') + '> 「もう一度」だけ見る</label>' +
+      (list.length ? '<ul class="wlog-list">' + list.map(function (x) {
+        return '<li class="' + (x.r === "ng" ? "ng" : "ok") + '"><div class="wlog-img">' + (x.img ? '<img src="' + x.img + '" alt="自分の字（' + esc(x.a) + '）">' : '<span class="muted small">（画像なし）</span>') + '</div>' +
+          '<div class="wlog-a"><b>' + esc(x.a) + '</b><span class="small">' + (x.r === "ng" ? "もう一度" : "書けた") + '・' + esc(x.t) + '</span></div>' +
+          '<p class="small muted wlog-q">' + esc(x.q) + '</p></li>';
+      }).join("") + '</ul>' : '<p class="muted small">「もう一度」の字はありません。</p>') + '</section>';
   }
 
   // キャンバス：ますの線をかき、指・ペン・マウスで線を引けるようにする
@@ -4964,6 +4999,7 @@
     if (act === "w-ok" || act === "w-ng" || act === "w-skip") {
       if (act !== "w-skip") {
         var W = loadWrite(lv); W[writeState.order[writeState.pos]] = act === "w-ok" ? "ok" : "ng"; saveWrite(lv, W);
+        wlogAdd(lv, writeState.order[writeState.pos], act === "w-ok" ? "ok" : "ng");
         markStudied();
       }
       writeState.pos++; writeState.show = false; render(); return true;
@@ -4985,6 +5021,7 @@
   }
 
   view.addEventListener("change", function (e) {
+    if (e.target && e.target.dataset && e.target.dataset.act === "wlog-ng") { wlogNg = e.target.checked; var wy = window.scrollY; keepCanvas(function () { render(); }); window.scrollTo(0, wy); return; }
     if (e.target && e.target.dataset && e.target.dataset.act === "w-trace") { writeState.trace = e.target.checked; keepCanvas(function () { render(); }); }
   });
 
