@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku", "oyako", "revmemo"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku", "oyako", "revmemo", "trap"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -339,6 +339,8 @@
     if (m) return { page: "class", level: m[1] };
     m = location.hash.match(/^#\/oyako\/([a-z]+)/);
     if (m) return { page: "oyako", level: m[1] };
+    m = location.hash.match(/^#\/trap\/([a-z]+)/);
+    if (m) return { page: "trap", level: m[1] };
     m = location.hash.match(/^#\/revmemo\/([a-z]+)/);
     if (m) return { page: "revmemo", level: m[1] };
     m = location.hash.match(/^#\/saku\/([a-z]+)/);
@@ -422,6 +424,8 @@
       view.innerHTML = renderEvGame(levelOf(r.level));
     } else if (r.page === "oyako") {
       view.innerHTML = renderOyako(levelOf(r.level));
+    } else if (r.page === "trap") {
+      view.innerHTML = renderTrap(levelOf(r.level));
     } else if (r.page === "revmemo") {
       view.innerHTML = renderRevMemo(levelOf(r.level));
     } else if (r.page === "saku") {
@@ -497,7 +501,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["revmemo", "oyako", "saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["trap", "revmemo", "oyako", "saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -585,6 +589,7 @@
       { name: "長文読解", items: [
         ["#/typedrill/" + k, "×の種類ドリル", "どこが×か・×の種類（A〜F）を当てる"],
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
+        ["#/trap/" + k, "🪤 ひっかけ選択肢ランキング", "自分が選んでしまった×の選択肢を、多い種類から読み直す"],
         ["#/revmemo/" + k, "📝 見直しメモの一覧", "書いた「次はこうする」を設問の種類ごとに見直す"],
         ["#/oyako/" + k, "👪 おうちの人と「親子で1問」", "おうちの人がヒントを出しながら1問いっしょに解く"],
         ["#/saku/" + k, "✍️ 語句の使い方作文カード", "まちがえたことわざ・慣用句で短い文を作る"],
@@ -2784,6 +2789,48 @@
     else delete a[k];
     try { localStorage.setItem("kokugo:v2:revmemo", JSON.stringify(a)); } catch (e) { /* 続ける */ }
     toast(t ? "見直しメモを保存しました" : "見直しメモを消しました");
+  }
+
+  // ひっかけ選択肢ランキング：このレベルの長文で、答え合わせのときに選んでしまった×の選択肢を集め、
+  // ×の種類の多い順にならべる。上位の種類から5つの選択肢を、×の部分と解説つきで読み直す（記録は変えない）
+  var trapAll = {};
+  function trapList(lv) {
+    var out = [];
+    lv.lessons.forEach(function (L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) {
+        var q = st.q[Q.no];
+        if (!q || !q.graded || q.pick === Q.answer) return;
+        var c = Q.choices.filter(function (x) { return x.kana === q.pick; })[0];
+        if (c && !c.ok) out.push({ L: L, Q: Q, c: c });
+      });
+    });
+    return out;
+  }
+  function renderTrap(lv) {
+    var list = trapList(lv), cnt = {};
+    var h = '<section class="hero"><h1>🪤 ひっかけ選択肢ランキング</h1><p class="muted">長文の答え合わせで、あなたが選んでしまった×の選択肢を集めました。多い×の種類から順に、どこが×だったのかを読み直そう。同じひっかけに二度かからないことが、得点アップの近道です。</p></section>';
+    var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    if (!list.length) return h + '<section class="panel"><p class="muted">まだ記録がありません。長文の設問を答え合わせして、×の選択肢を選んでしまうと、ここに集まります。</p></section>' + back;
+    list.forEach(function (x) { cnt[x.c.type] = (cnt[x.c.type] || 0) + 1; });
+    var ks = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }), max = cnt[ks[0]];
+    h += '<section class="panel"><h2>選んでしまった×の種類（全' + list.length + '問）</h2><ol class="trap-rank">' + ks.map(function (k) {
+      return '<li><span class="trap-k"><b>' + k + '</b> ' + esc(TYPE[k].name) + '</span><span class="trap-bar"><i style="width:' + Math.round(cnt[k] / max * 100) + '%"></i></span><span class="trap-n">' + cnt[k] + '問</span></li>';
+    }).join("") + '</ol><p class="small muted">いちばん多い「' + esc(TYPE[ks[0]].name) + '」のヒント：' + esc(TYPE[ks[0]].hint) + '</p></section>';
+    // 上位の種類から順に、新しい回のものを先に5つ
+    var pick = [];
+    ks.forEach(function (k) { list.filter(function (x) { return x.c.type === k; }).reverse().forEach(function (x) { if (pick.length < (trapAll[lv.key] ? 99 : 5)) pick.push(x); }); });
+    h += '<h2 class="trap-h">読み直す選択肢（' + pick.length + ' / ' + list.length + '）</h2>' + pick.map(function (x, i) {
+      return '<article class="panel trap-item"><p class="small muted"><span class="trap-no">' + (i + 1) + '</span>' + esc(noLabel(x.L)) + '「' + esc(x.L.passage.title) + '」問' + x.Q.kanji + '（' + esc(x.Q.kind) + '）</p>' +
+        '<p class="trap-choice"><b>' + x.c.kana + '</b>　' + x.c.parts.map(function (pt, pi) { return pi === x.c.bad ? '<span class="trap-bad">' + esc(pt) + '</span>' : esc(pt); }).join("") + '</p>' +
+        '<details><summary>なぜ×？（' + x.c.type + ' ' + esc(TYPE[x.c.type].name) + '）</summary><p class="small">' + esc(x.c.why) + '</p>' +
+        '<p class="small">正解は <b>' + x.Q.answer + '</b>。<a href="' + path(x.L, "q" + x.Q.no) + '">この設問を開く</a></p></details></article>';
+    }).join("") + (list.length > 5 ? '<div class="btn-row"><button class="btn" data-act="trap-all">' + (trapAll[lv.key] ? '5つだけ表示' : 'すべて表示（' + list.length + '）') + '</button></div>' : '') + back;
+    return h;
+  }
+  function trapClick(el, rr) {
+    if (el.dataset.act !== "trap-all") return false;
+    trapAll[rr.level] = !trapAll[rr.level]; render(); return true;
   }
 
   // 見直しメモの一覧：kokugo:v2:revmemo を設問の種類ごとにまとめる（この級の分だけ）。書きかえ・消すもここでできる。
@@ -7222,6 +7269,7 @@
     if (el && el.dataset.act === "dl-print") { document.body.classList.add("printing-diary"); window.print(); document.body.classList.remove("printing-diary"); return; }
     if (el && rr.page === "oyako" && oyClick(el, rr)) return;
     if (el && rr.page === "revmemo" && rmlClick(el, rr)) return;
+    if (el && rr.page === "trap" && trapClick(el, rr)) return;
     if (el && rr.page === "saku" && skClick(el, rr)) return;
     if (el && rr.page === "pace" && paceClick(el, rr)) return;
     if (el && rr.page === "kcmp" && el.dataset.act === "kcmp-print") { document.body.classList.add("printing-kcmp"); window.print(); document.body.classList.remove("printing-kcmp"); return; }

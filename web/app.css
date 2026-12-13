@@ -1615,3 +1615,15 @@ body.has-flowbar .rb-float { bottom: 88px; }
 .ph-ev { list-style: none; padding-left: 0; }
 .ph-ev li { margin-bottom: 6px; }
 mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; padding: 0 1px; }
+/* ひっかけ選択肢ランキング */
+.trap-rank { list-style: none; margin: 0; padding: 0; }
+.trap-rank li { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.trap-k { flex: 0 0 9.5em; font-size: 13px; line-height: 1.3; }
+.trap-bar { flex: 1; height: 12px; background: var(--line); border-radius: 6px; overflow: hidden; min-width: 0; }
+.trap-bar i { display: block; height: 100%; background: var(--ng); opacity: .75; }
+.trap-n { flex: 0 0 3em; text-align: right; font-size: 13px; }
+.trap-h { font-size: 18px; margin: 18px 0 8px; }
+.trap-no { display: inline-block; min-width: 1.6em; height: 1.6em; line-height: 1.6em; text-align: center; border-radius: 50%; background: var(--ink); color: var(--paper); margin-right: 6px; font-size: 12px; }
+.trap-choice { font-size: 16px; line-height: 1.8; }
+.trap-bad { text-decoration: underline wavy var(--ng); text-underline-offset: 4px; background: rgba(200, 60, 40, .08); }
+.trap-item details summary { cursor: pointer; font-weight: 700; font-size: 14px; }
