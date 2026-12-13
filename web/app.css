@@ -1574,3 +1574,35 @@ body.has-flowbar .rb-float { bottom: 88px; }
 .wlog-a b { display: block; font-size: 24px; letter-spacing: .05em; }
 .wlog-list li.ng .wlog-a span { color: var(--ng); }
 .wlog-q { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }
+/* 1週間のふり返りカード */
+.wc-sheet { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 10px 0; }
+.wc-title { margin: 0 0 8px; font-size: 17px; }
+.wc-title span { display: block; font-size: 13px; font-weight: 400; color: var(--muted); }
+.wc-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.wc-day { border: 1px solid var(--line); border-radius: 8px; text-align: center; padding: 4px 0; min-width: 0; }
+.wc-day span { display: block; font-size: 13px; }
+.wc-day span small { display: block; font-size: 10px; color: var(--muted); }
+.wc-day b { display: block; height: 1.4em; color: var(--accent); font-size: 18px; }
+.wc-day > small { display: block; height: 1.3em; font-size: 10px; color: var(--muted); }
+.wc-sum { margin: 8px 0; font-size: 14px; }
+.wc-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+@media (min-width: 560px) { .wc-grid { grid-template-columns: 1fr 1fr; } }
+.wc-cell, .wc-write { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.wc-write { margin-top: 8px; position: relative; }
+.wc-cell h4, .wc-write h4 { margin: 2px 0 4px; font-size: 14px; }
+.wc-cell ul { margin: 0; padding-left: 1.2em; font-size: 14px; }
+.wc-cell small { color: var(--muted); }
+.wc-lines i { display: block; height: 1.6em; border-bottom: 1px solid var(--line); }
+.wc-lines.two { margin-right: 5em; }
+.wc-sign { position: absolute; right: 10px; bottom: 8px; width: 4em; height: 2.6em; border: 1px dashed var(--line); border-radius: 6px; font-size: 10px; color: var(--muted); text-align: center; }
+@media print {
+  body.printing-wc main > :not(.wc-box) { display: none !important; }
+  body.printing-wc .wc-box > :not(.wc-sheet) { display: none !important; }
+  body.printing-wc .wc-box { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-wc .wc-sheet, body.printing-wc .wc-sheet * { color: #000 !important; border-color: #000 !important; }
+  body.printing-wc .wc-sheet { border-width: 0.8pt; padding: 12pt; }
+  body.printing-wc .wc-title { font-size: 16pt; }
+  body.printing-wc .wc-grid { grid-template-columns: 1fr 1fr; }
+  body.printing-wc .wc-lines i { height: 2.2em; border-bottom: 0.5pt solid #000; }
+  body.printing-wc .wc-sign { height: 3.4em; width: 5em; }
+}

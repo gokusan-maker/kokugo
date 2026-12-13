@@ -2948,6 +2948,50 @@
       '<pre class="wr-text">' + esc(txt) + '</pre><div class="btn-row"><button class="btn primary small" data-act="tl-copy" data-text="' + esc(txt) + '">レポートをコピー</button></div></section>';
   }
 
+  // 保護者用：1週間のふり返りカード（月〜日）。学習した日・時間・よくできた回・気をつける×の種類を1枚にして印刷する
+  var wcWeek = 0;
+  function weekCard() {
+    var w = weekRange(), mon = new Date(w.mon); mon.setDate(mon.getDate() + wcWeek * 7);
+    var ds = [], wd = ["月", "火", "水", "木", "金", "土", "日"], days = studyDays(), tm = studyTimes(), nd = 0, sec = 0;
+    for (var i = 0; i < 7; i++) { var d = new Date(mon); d.setDate(mon.getDate() + i); ds.push(d); }
+    var from = ymd(ds[0]), to = ymd(ds[6]);
+    var cells = ds.map(function (d, i) {
+      var k = ymd(d), on = !!days[k] || (tm[k] || 0) >= 60, m = Math.round((tm[k] || 0) / 60);
+      if (on) nd++; sec += tm[k] || 0;
+      return '<div class="wc-day' + (on ? ' on' : '') + '"><span>' + wd[i] + '<small>' + (d.getMonth() + 1) + '/' + d.getDate() + '</small></span><b>' + (on ? '◎' : '') + '</b><small>' + (m ? m + '分' : '') + '</small></div>';
+    }).join("");
+    var log; try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    var wk = log.filter(function (x) { return x.d >= from && x.d <= to && x.no && x.n && /^(漢字|語句|長文)$/.test(x.k); });
+    var best = wk.slice().sort(function (a, b) { return b.ok / b.n - a.ok / a.n || b.n - a.n; }).filter(function (x) { return x.ok / x.n >= 0.7; }).slice(0, 3);
+    var fell = {}, seen = {};
+    wk.forEach(function (x) {
+      if (x.k !== "長文" || seen[x.lv + "|" + x.no]) return;
+      seen[x.lv + "|" + x.no] = 1;
+      var L = lessonOf(x.lv, x.no); if (!L) return;
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) { var q = st.q[Q.no]; if (q && q.graded) Q.choices.forEach(function (c) { if (!c.ok && q.pick === c.kana) fell[c.type] = (fell[c.type] || 0) + 1; }); });
+    });
+    var fk = Object.keys(fell).sort(function (a, b) { return fell[b] - fell[a]; }).slice(0, 2);
+    var md = function (d) { return (d.getMonth() + 1) + "/" + d.getDate(); }, name = curProfile().name;
+    var lvName = function (k) { var l = D.levels.filter(function (x) { return x.key === k; })[0]; return l ? l.name : ""; };
+    var sheet = '<div class="wc-sheet"><h3 class="wc-title">国語　1週間のふり返りカード<span>' + md(ds[0]) + '〜' + md(ds[6]) + (name ? '　' + esc(name) : '') + '</span></h3>' +
+      '<div class="wc-days">' + cells + '</div>' +
+      '<p class="wc-sum">学習した日 <b>' + nd + '</b> 日／7日　学習時間 <b>' + (sec >= 60 ? minutesLabel(sec) : '―') + '</b></p>' +
+      '<div class="wc-grid"><div class="wc-cell"><h4>よくできた回</h4>' + (best.length ? '<ul>' + best.map(function (x) {
+        var L = lessonOf(x.lv, x.no);
+        return '<li>' + esc(lvName(x.lv)) + ' ' + esc(L ? noLabel(L) : "第" + x.no + "回") + ' ' + esc(x.k) + '　<b>' + x.ok + '/' + x.n + '</b></li>';
+      }).join("") + '</ul>' : '<p class="muted small">この週の答え合わせの記録はまだありません。</p>') + '</div>' +
+      '<div class="wc-cell"><h4>気をつける×の種類</h4>' + (fk.length ? '<ul>' + fk.map(function (k) {
+        return '<li><b>' + k + ' ' + esc(TYPE[k].name) + '</b>（' + fell[k] + '回）<br><small>' + esc(TYPE[k].hint) + '</small></li>';
+      }).join("") + '</ul>' : '<p class="muted small">この週の長文で、選んでしまった×はありませんでした。</p>') + '</div></div>' +
+      '<div class="wc-write"><h4>自分のふり返り（がんばったこと・来週のめあて）</h4><div class="wc-lines"><i></i><i></i><i></i></div></div>' +
+      '<div class="wc-write"><h4>おうちの人から</h4><div class="wc-lines two"><i></i><i></i></div><span class="wc-sign">サイン</span></div></div>';
+    return '<section class="panel wc-box"><h2>🗓 1週間のふり返りカード</h2><p class="muted small">この端末の記録から、月曜〜日曜の1週間をカード1枚にまとめます。印刷して、お子さんのふり返りとおうちの方のひとことを書きこめます。</p>' +
+      '<div class="btn-row gb-week"><button class="btn small" data-act="wc-week" data-d="-1">← 前の週</button><b>' + md(ds[0]) + '〜' + md(ds[6]) + (wcWeek === 0 ? '（今週）' : '') + '</b>' +
+      (wcWeek < 0 ? '<button class="btn small" data-act="wc-week" data-d="1">次の週 →</button>' : '') + '</div>' + sheet +
+      '<div class="btn-row"><button class="btn" data-act="wc-print">カードを印刷する</button></div></section>';
+  }
+
   function renderTeachers(lv) {
     try { localStorage.setItem("kokugo:level", lv.key); } catch (e) { /* 保存できなくても続ける */ }
     var D2 = lv.downloads;
@@ -3002,6 +3046,7 @@
     h += '</tbody></table></div></section>';
 
     h += weekReport();
+    h += weekCard();
     h += distTable(lv);
     h += goalList(lv);
     h += answerKey(lv);
@@ -7130,6 +7175,8 @@
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
     if (el && /^tg-/.test(el.dataset.act || "") && tgClick(el)) return;
     if (el && /^hl-/.test(el.dataset.act || "") && hlClick(el)) return;
+    if (el && el.dataset.act === "wc-week") { wcWeek = Math.min(0, wcWeek + (+el.dataset.d)); var wcy = window.scrollY; render(); window.scrollTo(0, wcy); return; }
+    if (el && el.dataset.act === "wc-print") { document.body.classList.add("printing-wc"); window.print(); document.body.classList.remove("printing-wc"); return; }
     if (el && el.dataset.act === "ak-print") { var akd = view.querySelector(".ak-details"), ako = akd && akd.open; if (akd) akd.open = true; document.body.classList.add("printing-ak"); window.print(); document.body.classList.remove("printing-ak"); if (akd) akd.open = ako; return; }
     if (el && el.dataset.act === "rb-jump") { rbJump(el); return; }
     if (el && el.dataset.act === "rm-save" && rr.page === "lesson") { var rmL = lessonOf(rr.level, rr.n); if (rmL) { rmSave(rmL, +el.dataset.no); var ry = window.scrollY; render(); window.scrollTo(0, ry); } return; }
