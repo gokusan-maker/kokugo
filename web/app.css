@@ -1717,3 +1717,28 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .wcal-key .k.late { background: color-mix(in srgb, var(--ng) 12%, var(--card)); }
 .wcal-key .k.today { border: 2px solid var(--accent); }
 @media print { .wcal { display: none; } }
+/* まちがいの型ふり返りカード */
+.mt-box { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.mt-box summary { cursor: pointer; font-weight: 700; }
+.mt-sheet { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.mt-title { margin: 0 0 4px; font-size: 16px; }
+.mt-title small { font-weight: normal; font-size: 12px; }
+.mt-item { border-top: 1px dashed var(--line); padding: 8px 0 6px; }
+.mt-head { display: flex; justify-content: space-between; gap: 8px; }
+.mt-n { color: var(--ng); font-weight: 700; white-space: nowrap; }
+.mt-hint { margin: 4px 0; font-size: 14px; }
+.mt-ex { background: var(--paper); border-radius: 6px; padding: 6px 8px; font-size: 14px; }
+.mt-ex p { margin: 4px 0; }
+.mt-ex u { text-decoration-color: var(--ng); text-decoration-thickness: 2px; }
+.mt-why { color: var(--sub); }
+.mt-lines i { display: block; height: 1.7em; border-bottom: 1px solid var(--line); }
+@media print {
+  body.printing-mt main > :not(.mt-host) { display: none !important; }
+  body.printing-mt .mt-host { border: 0 !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; }
+  body.printing-mt .mt-host > :not(.mt-now) { display: none !important; }
+  body.printing-mt .mt-host .mt-now:not(.mt-host) { border: 0; padding: 0; margin: 0; }
+  body.printing-mt .mt-now > :not(.mt-sheet) { display: none !important; }
+  body.printing-mt .mt-sheet, body.printing-mt .mt-sheet * { color: #000 !important; border-color: #000 !important; background: none !important; }
+  body.printing-mt .mt-sheet { border-width: 0.8pt; }
+  body.printing-mt .mt-lines i { height: 2.2em; border-bottom: 0.5pt solid #000; }
+}

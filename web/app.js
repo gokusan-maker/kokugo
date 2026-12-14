@@ -2809,7 +2809,41 @@
     });
     h += '</div>';
     if (worst) h += '<p class="ts-tip">いちばん多いのは <b>' + worst.code + '　' + esc(worst.name) + '</b>。' + esc(worst.hint) + '</p>';
-    return h + '</section>';
+    return h + mtCard(lv) + '</section>';
+  }
+
+  // 選択肢の「まちがいの型」ふり返りカード：答えに選んでしまった×の選択肢を型（言いすぎ・逆・ない など）ごとに数え、
+  // 多い型から3つを、注意のしかたと、じっさいに選んだ選択肢の例（新しい回から1つ）といっしょに1枚にまとめて印刷する（記録は読むだけ）
+  function mtCard(lv) {
+    var by = {}, total = 0;
+    lv.lessons.slice().reverse().forEach(function (L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) {
+        var qs = st.q[Q.no];
+        if (!qs || !qs.graded || qs.pick === Q.answer) return;
+        var c = Q.choices.filter(function (x) { return x.kana === qs.pick; })[0];
+        if (!c || c.ok || !c.type) return;
+        var x = by[c.type] || (by[c.type] = { n: 0, ex: null });
+        x.n++; total++;
+        if (!x.ex) x.ex = { L: L, Q: Q, c: c };
+      });
+    });
+    var codes = Object.keys(by).sort(function (a, b) { return by[b].n - by[a].n; }).slice(0, 3);
+    if (!codes.length) return '';
+    var t = new Date();
+    var h = '<details class="mt-box"><summary>🗂 まちがいの型ふり返りカード（印刷用）</summary>' +
+      '<div class="mt-sheet"><h3 class="mt-title">まちがいの型ふり返りカード　<small>' + esc(lv.name) + '・' + (t.getMonth() + 1) + '/' + t.getDate() + '　名前（　　　　　　　）</small></h3>' +
+      '<p class="small">長文でまちがえて選んだ選択肢 ' + total + '問を、×の型ごとに数えました。多い順に3つです。</p>';
+    codes.forEach(function (code, i) {
+      var T = TYPE[code] || { name: code, hint: "" }, x = by[code], ex = x.ex;
+      h += '<div class="mt-item"><div class="mt-head"><b>' + (i + 1) + '．' + esc(code) + '　' + esc(T.name) + '</b><span class="mt-n">' + x.n + '回</span></div>' +
+        (T.hint ? '<p class="mt-hint">気をつけること：' + esc(T.hint) + '</p>' : '') +
+        '<div class="mt-ex"><span class="small">例：' + esc(noLabel(ex.L)) + '「' + esc(ex.L.passage.title) + '」問' + esc(String(ex.Q.kanji || ex.Q.no)) + 'で選んだ「' + esc(ex.c.kana) + '」</span>' +
+        '<p>' + ex.c.parts.map(function (pt, j) { return j === ex.c.bad ? '<u>' + esc(pt) + '</u>' : esc(pt); }).join("") + '</p>' +
+        (ex.c.why ? '<p class="small mt-why">なぜ×か：' + esc(ex.c.why) + '</p>' : '') + '</div>' +
+        '<div class="mt-write"><span class="small">次からどうする？（自分のことばで）</span><div class="mt-lines"><i></i><i></i></div></div></div>';
+    });
+    return h + '</div><div class="btn-row"><button class="btn" data-act="mt-print">このカードを印刷する</button></div></details>';
   }
 
   // 結果の画面の「今日の3行まとめ」：漢字・語句／長文／×の種類を、記録から自動で3行に
@@ -7554,6 +7588,14 @@
     if (el && /^hl-/.test(el.dataset.act || "") && hlClick(el)) return;
     if (el && el.dataset.act === "clc-print") { document.body.classList.add("printing-clc"); window.print(); document.body.classList.remove("printing-clc"); return; }
     if (el && el.dataset.act === "wc-week") { wcWeek = Math.min(0, wcWeek + (+el.dataset.d)); var wcy = window.scrollY; render(); window.scrollTo(0, wcy); return; }
+    if (el && el.dataset.act === "mt-print") {
+      var mtb = el.closest(".mt-box"), mth = mtb, mto = mtb && mtb.open;
+      while (mth && mth.parentNode && mth.parentNode !== view) mth = mth.parentNode;
+      if (mtb) { mtb.open = true; mtb.classList.add("mt-now"); } if (mth) mth.classList.add("mt-host");
+      document.body.classList.add("printing-mt"); window.print(); document.body.classList.remove("printing-mt");
+      if (mtb) { mtb.classList.remove("mt-now"); mtb.open = mto; } if (mth) mth.classList.remove("mt-host");
+      return;
+    }
     if (el && el.dataset.act === "wc-print") { document.body.classList.add("printing-wc"); window.print(); document.body.classList.remove("printing-wc"); return; }
     if (el && el.dataset.act === "ak-print") { var akd = view.querySelector(".ak-details"), ako = akd && akd.open; if (akd) akd.open = true; document.body.classList.add("printing-ak"); window.print(); document.body.classList.remove("printing-ak"); if (akd) akd.open = ako; return; }
     if (el && el.dataset.act === "rb-jump") { rbJump(el); return; }
