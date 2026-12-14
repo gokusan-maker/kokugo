@@ -654,6 +654,7 @@
     { k: "goal", name: "今週のめあて", f: function () { return renderGoal(); } },
     { k: "time", name: "学習時間の目標", f: function () { return renderTimeGoal(); } },
     { k: "cal", name: "学習カレンダー", f: function () { return renderCalendar(); } },
+    { k: "seal", name: "今週のがんばりシール", f: function () { return sealBoard(); } },
     { k: "badges", name: "バッジ", f: function () { return renderBadges(); } },
     { k: "review", name: "まちがい直しのお知らせ", f: function (lv) { return reviewBanner(lv); } },
     { k: "cards", name: "暗記カード", f: function (lv) {
@@ -687,6 +688,32 @@
     }
     return h + '</div>';
   }
+  // 今週のがんばりシール：月〜日の7日に、学習した日（学習日の記録か、学習時間1分以上）はシールをはる。
+  // おうちの人が「サイン」をおすと kokugo:v2:sealsign に { "YYYY-MM-DD": 1 } で残し、マスにサインの印をつける。印刷用の1枚もある
+  var SEALS = ["🌟", "🍎", "🐻", "🌈", "🎈", "🍀", "🐬"];
+  function sealSigns() { try { return JSON.parse(localStorage.getItem("kokugo:v2:sealsign")) || {}; } catch (e) { return {}; } }
+  function sealBoard() {
+    var w = weekRange(), days = studyDays(), tm = studyTimes(), sg = sealSigns(), today = ymd(new Date()), wd = ["月", "火", "水", "木", "金", "土", "日"], nd = 0, sec = 0;
+    var cells = wd.map(function (n, i) {
+      var d = new Date(w.mon); d.setDate(w.mon.getDate() + i);
+      var k = ymd(d), on = !!days[k] || (tm[k] || 0) >= 60, m = Math.round((tm[k] || 0) / 60), fut = k > today;
+      if (on) { nd++; sec += tm[k] || 0; }
+      return '<div class="seal-day' + (on ? ' on' : '') + (k === today ? ' today' : '') + (fut ? ' fut' : '') + '">' +
+        '<span class="seal-wd">' + n + '<small>' + (d.getMonth() + 1) + '/' + d.getDate() + '</small></span>' +
+        '<span class="seal-c" aria-label="' + (on ? 'シールあり' : 'シールなし') + '">' + (on ? SEALS[i] : '') + '</span>' +
+        '<small class="seal-m">' + (m ? m + '分' : on ? '◎' : '') + '</small>' +
+        (on ? (sg[k] ? '<button class="seal-sign done" data-act="seal-sign" data-d="' + k + '" aria-label="サインずみ（おすと取り消す）">✍済</button>' : '<button class="seal-sign" data-act="seal-sign" data-d="' + k + '">サイン</button>') : '<span class="seal-sign none"></span>') +
+        '</div>';
+    }).join("");
+    var msg = nd >= 6 ? "すばらしい！ ほぼ毎日がんばったね" : nd >= 4 ? "いい調子！ この調子で続けよう" : nd >= 2 ? "シールがふえてきたね" : nd ? "1枚目のシール、スタートできたね" : "今日学習すると、1枚目のシールがはられるよ";
+    var name = curProfile().name;
+    return '<section class="panel seal-box"><div class="seal-head"><h2>🎖 今週のがんばりシール</h2><span class="small"><b>' + nd + '</b> / 7日' + (sec >= 60 ? '・' + esc(minutesLabel(sec)) : '') + '</span></div>' +
+      '<div class="seal-sheet"><h3 class="seal-ptitle">今週のがんばりシール　' + (w.mon.getMonth() + 1) + '/' + w.mon.getDate() + '〜' + (w.sun.getMonth() + 1) + '/' + w.sun.getDate() + (name ? '　' + esc(name) : '') + '</h3>' +
+      '<div class="seal-row">' + cells + '</div><p class="small seal-msg">' + esc(msg) + '</p>' +
+      '<p class="seal-pnote">おうちの方のサイン（1週間分）<span class="seal-pbox"></span></p></div>' +
+      '<p class="muted small">シールの日は、おうちの方が「サイン」をおして「見たよ」を伝えられます。　<button class="linkbtn small" data-act="seal-print">🖨 印刷する</button></p></section>';
+  }
+
   function hlClick(el) {
     var act = el.dataset.act;
     if (!/^hl-/.test(act)) return false;
@@ -7678,6 +7705,14 @@
     if (el && /^pmm-/.test(el.dataset.act || "") && pmMemoClick(el)) return;
     if (el && /^tg-/.test(el.dataset.act || "") && tgClick(el)) return;
     if (el && /^hl-/.test(el.dataset.act || "") && hlClick(el)) return;
+    if (el && el.dataset.act === "seal-sign") {
+      var sgs = sealSigns(), sd = el.dataset.d, sy = window.scrollY;
+      if (sgs[sd]) delete sgs[sd]; else sgs[sd] = 1;
+      try { localStorage.setItem("kokugo:v2:sealsign", JSON.stringify(sgs)); } catch (e) { /* 続ける */ }
+      if (sgs[sd]) toast("✍ サインしました");
+      render(); window.scrollTo(0, sy); return;
+    }
+    if (el && el.dataset.act === "seal-print") { document.body.classList.add("printing-seal"); window.print(); document.body.classList.remove("printing-seal"); return; }
     if (el && el.dataset.act === "clc-print") { document.body.classList.add("printing-clc"); window.print(); document.body.classList.remove("printing-clc"); return; }
     if (el && el.dataset.act === "wc-week") { wcWeek = Math.min(0, wcWeek + (+el.dataset.d)); var wcy = window.scrollY; render(); window.scrollTo(0, wcy); return; }
     if (el && el.dataset.act === "kf-print") { var kfd = view.querySelector(".kf-det"), kfo = kfd && kfd.open; if (kfd) kfd.open = true; document.body.classList.add("printing-kf"); window.print(); document.body.classList.remove("printing-kf"); if (kfd) kfd.open = kfo; return; }

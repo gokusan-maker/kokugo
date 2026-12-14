@@ -1770,3 +1770,30 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
   body.printing-kf .kf-box1 i, body.printing-kf .kf-blank i { width: 13mm; height: 13mm; border: 0.6pt solid #000 !important; background-image: linear-gradient(#bbb, #bbb), linear-gradient(#bbb, #bbb); }
   body.printing-kf .kf-model { font-size: 22pt; }
 }
+/* 今週のがんばりシール */
+.seal-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.seal-head h2 { margin: 0; }
+.seal-ptitle, .seal-pnote { display: none; }
+.seal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 8px 0 4px; }
+.seal-day { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.seal-wd { font-size: 12px; text-align: center; line-height: 1.2; }
+.seal-wd small { display: block; font-size: 10px; color: var(--sub); }
+.seal-c { width: 40px; height: 40px; max-width: 100%; border-radius: 50%; border: 2px dashed var(--line); display: flex; align-items: center; justify-content: center; font-size: 22px; }
+.seal-day.on .seal-c { border: 2px solid var(--accent); background: var(--accent-soft); transform: rotate(-8deg); }
+.seal-day.today .seal-wd { font-weight: 700; color: var(--accent); }
+.seal-day.fut .seal-c { opacity: .5; }
+.seal-m { font-size: 10px; color: var(--sub); min-height: 1.2em; }
+.seal-sign { font-size: 10px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; }
+.seal-sign.done { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.seal-sign.none { border: 0; background: none; min-height: 1.6em; }
+.seal-msg { margin: 4px 0; }
+@media print {
+  body.printing-seal main > :not(.seal-box) { display: none !important; }
+  body.printing-seal .seal-box > :not(.seal-sheet), body.printing-seal .seal-head { display: none !important; }
+  body.printing-seal .seal-box { border: 0; box-shadow: none; padding: 0; }
+  body.printing-seal .seal-ptitle, body.printing-seal .seal-pnote { display: block; }
+  body.printing-seal .seal-sheet { border: 1pt solid #000; border-radius: 10pt; padding: 12pt; }
+  body.printing-seal .seal-c { width: 20mm; height: 20mm; font-size: 30pt; }
+  body.printing-seal .seal-sign:not(.done) { visibility: hidden; }
+  body.printing-seal .seal-pbox { display: inline-block; width: 30mm; height: 14mm; border: 0.8pt solid #000; vertical-align: middle; margin-left: 8pt; }
+}
