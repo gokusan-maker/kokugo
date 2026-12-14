@@ -5783,7 +5783,7 @@
         var k = d.cards.filter(function (c) { return known[c.id]; }).length;
         var pct = d.cards.length ? Math.round(k * 100 / d.cards.length) : 0;
         h += '<a class="deck" href="#/cards/' + lv.key + '/' + i + '"><b>' + esc(d.name) + '</b>' +
-          '<span>' + d.cards.length + '枚・覚えた ' + k + '枚</span><span class="bar"><i style="width:' + pct + '%"></i></span></a>';
+          '<span>' + d.cards.length + '枚・覚えた ' + k + '枚' + ((streakAll(lv)[lv.key + "/" + i] || {}).best ? '・連続○最高 ' + streakAll(lv)[lv.key + "/" + i].best + '枚' : '') + '</span><span class="bar"><i style="width:' + pct + '%"></i></span></a>';
       });
       h += '</div>';
       return h + '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
@@ -5832,7 +5832,7 @@
         (cardState.flipped && ttsOK() && cardSpeech(d.name, c.it) ? '<button class="btn say-btn" data-act="card-say" data-t="' + esc(cardSpeech(d.name, c.it)) + '" aria-label="読みを聞く">🔊</button>' : '') +
         '<button class="btn" data-act="card-again" data-id="' + esc(c.id) + '">もう一度</button>' +
         '<button class="btn primary" data-act="card-known" data-id="' + esc(c.id) + '">覚えた</button></div>' +
-        '<p class="muted small">' + (cardState.pos + 1) + ' / ' + cardState.order.length + ' 枚目　' + esc(d.inst) + '</p>';
+        '<p class="muted small">' + (cardState.pos + 1) + ' / ' + cardState.order.length + ' 枚目　' + esc(d.inst) + '</p>' + streakLine(lv);
     }
     h += '<div class="btn-row" style="margin-top:10px"><a class="btn" href="#/cards/' + lv.key + '/' + catRaw + '/test">📝 テストモード（10枚）</a><span class="muted small">答えを書いてから見て、自分で○×をつける</span></div>';
     var printCards = left.length ? left : d.cards;
@@ -5964,6 +5964,29 @@
     return a;
   }
 
+  // 暗記カードの連続正解記録：kokugo:v2:cardstreak:<レベル> に { "<分野のキー>": { name, cur, best, d } } で保存。
+  // 「覚えた」で1つふえ、「もう一度」で0にもどる。最高記録（3枚以上）を更新したら知らせる
+  function streakAll(lv) { try { return JSON.parse(localStorage.getItem("kokugo:v2:cardstreak:" + lv.key)) || {}; } catch (e) { return {}; } }
+  function streakBump(lv, ok) {
+    var k = cardState.key; if (!k) return;
+    var suf = k.split("/")[1], name = suf === "miss" ? "今日のまちがい" : suf === "nigate" ? "にがてカード" : (cardDecks(lv)[+suf] || {}).name;
+    if (!name) return;
+    var all = streakAll(lv), x = all[k] || (all[k] = { name: name, cur: 0, best: 0, d: "" });
+    x.name = name;
+    if (ok) {
+      if (!x.cur) x.from = x.best;
+      x.cur++;
+      if (x.cur > x.best) { x.best = x.cur; x.d = ymd(new Date()); }
+      if (x.cur >= 3 && x.cur === Math.max((x.from || 0) + 1, 3)) setTimeout(function () { toast("🏅 連続正解の最高記録を更新！ " + x.cur + "枚"); }, 0);
+    } else x.cur = 0;
+    try { localStorage.setItem("kokugo:v2:cardstreak:" + lv.key, JSON.stringify(all)); } catch (e) { /* 続ける */ }
+  }
+  function streakLine(lv) {
+    var x = streakAll(lv)[cardState.key];
+    if (!x || (!x.cur && !x.best)) return '';
+    return '<p class="small cs-line">🔥 連続○ <b>' + x.cur + '</b>枚　<span class="muted">この分野の最高 ' + x.best + '枚' + (x.d ? '（' + esc(x.d.slice(5).replace("-", "/")) + '）' : '') + '</span></p>';
+  }
+
   function cardsClick(el, r) {
     var lv = levelOf(r.level), act = el.dataset.act;
     if (cardTestClick(el, lv)) return true;
@@ -5975,10 +5998,12 @@
     }
     if (act === "card-say") { sayWord(el.dataset.t); return true; }
     if (act === "card-flip") { cardState.flipped = !cardState.flipped; render(); return true; }
+    if (act === "card-again" && el.dataset.id) streakBump(lv, false);
     if (act === "card-again" && el.dataset.id) { var ms = loadMiss(lv); ms[el.dataset.id] = (ms[el.dataset.id] || 0) + 1; saveMiss(lv, ms); addMissDay(lv, el.dataset.id); }
     if (act === "card-again") { cardState.pos = (cardState.pos + 1) % Math.max(1, cardState.order.length); cardState.flipped = false; render(); return true; }
     if (act === "card-known") {
       var k = loadKnown(lv); k[el.dataset.id] = ymd(new Date()); saveKnown(lv, k);
+      streakBump(lv, true);
       cardState.flipped = false; render(); return true;
     }
     if (act === "cards-reset") {

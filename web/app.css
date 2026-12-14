@@ -1692,3 +1692,6 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .kmon-low { background: color-mix(in srgb, var(--ng) 14%, transparent); }
 .kmon-high { background: var(--ok-soft); }
 .kmon-notes { margin: 8px 0 4px; padding-left: 1.2em; }
+/* 暗記カードの連続正解記録 */
+.cs-line { margin: 4px 0 0; }
+.cs-line b { font-size: 1.15em; color: var(--accent); }
