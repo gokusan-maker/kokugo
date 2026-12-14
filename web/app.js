@@ -79,7 +79,7 @@
 
   // 15秒ごとに、画面が見えていて、1分以内に操作があり、学習の画面（授業・カード・ドリルなど）なら15秒を足す。
   // kokugo:v2:studytime に { "日付": 秒 } で保存
-  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku", "oyako", "revmemo", "trap", "gyaku"];
+  var STUDY_PAGES = ["lesson", "cards", "quiz", "review", "drill", "typedrill", "kinddrill", "write", "words", "puzzle", "usage", "conj", "evgame", "rephrase", "reason", "pairs", "para", "feel", "over", "split", "titleq", "rewrite", "kcmp", "pace", "saku", "oyako", "revmemo", "trap", "gyaku", "exbook"];
   var lastActive = 0;
   ["pointerdown", "keydown", "scroll", "input"].forEach(function (t) { window.addEventListener(t, function () { lastActive = Date.now(); }, { passive: true, capture: true }); });
   function studyTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studytime")) || {}; } catch (e) { return {}; } }
@@ -343,6 +343,8 @@
     if (m) return { page: "gyaku", level: m[1] };
     m = location.hash.match(/^#\/trap\/([a-z]+)/);
     if (m) return { page: "trap", level: m[1] };
+    m = location.hash.match(/^#\/exbook\/([a-z]+)/);
+    if (m) return { page: "exbook", level: m[1] };
     m = location.hash.match(/^#\/revmemo\/([a-z]+)/);
     if (m) return { page: "revmemo", level: m[1] };
     m = location.hash.match(/^#\/saku\/([a-z]+)/);
@@ -431,6 +433,8 @@
       view.innerHTML = renderGyaku(levelOf(r.level));
     } else if (r.page === "trap") {
       view.innerHTML = renderTrap(levelOf(r.level));
+    } else if (r.page === "exbook") {
+      view.innerHTML = renderExBook(levelOf(r.level));
     } else if (r.page === "revmemo") {
       view.innerHTML = renderRevMemo(levelOf(r.level));
     } else if (r.page === "saku") {
@@ -506,7 +510,7 @@
   // ------------------------------------------------------------ 練習メニュー（ホームのたためる一覧）
 
   // 最後に開いた日は kokugo:v2:pmlast に { ページ名: 日付 }（レベルを問わずページごと）
-  var PM_PAGES = ["gyaku", "trap", "revmemo", "oyako", "saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
+  var PM_PAGES = ["exbook", "gyaku", "trap", "revmemo", "oyako", "saku", "pace", "kcmp", "rewrite", "titleq", "split", "over", "feel", "para", "typedrill", "kinddrill", "evgame", "reason", "rephrase", "quiz", "usage", "pairs", "write", "words"];
   function pmLast() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmlast")) || {}; } catch (e) { return {}; } }
   // 日ごとの回数は kokugo:v2:pmdays に { 日付: { ページ名: 開いた回数 } }（14日分だけ残す）
   function pmDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:pmdays")) || {}; } catch (e) { return {}; } }
@@ -596,6 +600,7 @@
         ["#/kinddrill/" + k, "設問の種類別ドリル", "心情・理由・内容説明などを種類ごとに"],
         ["#/gyaku/" + k, "🔄 意味から答える（語句の逆向き）", "意味を見て、ことわざ・慣用句・故事成語をまるごと書く"],
         ["#/trap/" + k, "🪤 ひっかけ選択肢ランキング", "自分が選んでしまった×の選択肢を、多い種類から読み直す"],
+        ["#/exbook/" + k, "✏️ 例文づくり帳", "語句テスト・カードで作った自分の例文を分野ごとに見直す・印刷"],
         ["#/revmemo/" + k, "📝 見直しメモの一覧", "書いた「次はこうする」を設問の種類ごとに見直す"],
         ["#/oyako/" + k, "👪 おうちの人と「親子で1問」", "おうちの人がヒントを出しながら1問いっしょに解く"],
         ["#/saku/" + k, "✍️ 語句の使い方作文カード", "まちがえたことわざ・慣用句で短い文を作る"],
@@ -1329,6 +1334,44 @@
     if (t.value.trim()) m[t.dataset.example] = t.value.trim(); else delete m[t.dataset.example];
     try { localStorage.setItem("kokugo:v2:examples", JSON.stringify(m)); } catch (err) { /* 続ける */ }
   });
+
+  // 語句の例文づくり帳：kokugo:v2:examples の例文を、ことわざ・慣用句・故事成語などの分野ごとに一覧にし、
+  // 意味といっしょに見直したり、書き直したり、印刷したりする（分野と意味は暗記カードのデータからさがす）
+  function exInfo(lv) {
+    var info = {}, lvs = [lv].concat(D.levels.filter(function (x) { return x.key !== lv.key; }));
+    lvs.forEach(function (l) {
+      cardDecks(l).forEach(function (d) {
+        if (!/ことわざ|慣用句|故事/.test(d.name)) return;
+        d.cards.forEach(function (c) { var ph = cardSpeech(d.name, c.it); if (ph && !info[ph]) info[ph] = { deck: d.name, mean: c.it.mean || "" }; });
+      });
+    });
+    return info;
+  }
+  function renderExBook(lv) {
+    var ex = examples(), info = exInfo(lv), groups = {}, order = [];
+    Object.keys(ex).forEach(function (ph) {
+      var g = (info[ph] || {}).deck || "その他";
+      if (!groups[g]) { groups[g] = []; order.push(g); }
+      groups[g].push(ph);
+    });
+    var pri = ["ことわざ", "慣用句", "故事成語"];
+    order.sort(function (a, b) { var ia = pri.indexOf(a), ib = pri.indexOf(b); return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib) || a.localeCompare(b, "ja"); });
+    var n = Object.keys(ex).length;
+    var h = '<section class="hero"><h1>✏️ 例文づくり帳</h1><p class="muted">語句テストの答え合わせのあとや暗記カードで作った、自分の例文の一覧です。意味と合った使い方になっているか、ときどき読み返そう。</p></section>';
+    if (!n) return h + '<p class="panel muted">まだ例文がありません。語句テストの答え合わせのあと、ことわざ・慣用句・故事成語の「✏️ 例文」に文を書くと、ここに集まります。</p>' +
+      '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+    h += '<p class="small">例文 <b>' + n + '</b>こ。ここで書き直すと、そのまま保存されます（消すと一覧からなくなります）。</p>' +
+      '<div class="btn-row"><button class="btn" data-act="exb-print">🖨 例文づくり帳を印刷する</button></div><div class="exb-sheet"><h2 class="exb-ptitle">例文づくり帳（' + esc(lv.name) + '）　名前（　　　　　　）</h2>';
+    order.forEach(function (g) {
+      h += '<section class="panel exb-g"><h3>' + esc(g) + '<small>（' + groups[g].length + '）</small></h3><ol class="exb-list">' + groups[g].sort(function (a, b) { return a.localeCompare(b, "ja"); }).map(function (ph) {
+        var m = (info[ph] || {}).mean;
+        return '<li><div class="exb-ph"><b>' + esc(ph) + '</b>' + (m ? '<span class="small exb-mean">意味：' + esc(m) + '</span>' : '') + '</div>' +
+          '<input type="text" class="exb-in" data-example="' + esc(ph) + '" value="' + esc(ex[ph]) + '" maxlength="80" aria-label="「' + esc(ph) + '」の例文">' +
+          '<p class="exb-ptext">' + esc(ex[ph]) + '</p><div class="exb-line"><span>もう一つ作ろう：</span><i></i></div></li>';
+      }).join("") + '</ol></section>';
+    });
+    return h + '</div><div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
+  }
 
   // まちがえた漢字の覚え方メモ（部首・形・まちがえたところなど）。kokugo:v2:kanjimemo に { 答えの語: メモ } で保存
   function kanjiMemos() { try { return JSON.parse(localStorage.getItem("kokugo:v2:kanjimemo")) || {}; } catch (e) { return {}; } }
@@ -7777,6 +7820,7 @@
     if (el && el.dataset.act === "dl-print") { document.body.classList.add("printing-diary"); window.print(); document.body.classList.remove("printing-diary"); return; }
     if (el && rr.page === "oyako" && oyClick(el, rr)) return;
     if (el && rr.page === "revmemo" && rmlClick(el, rr)) return;
+    if (el && rr.page === "exbook" && el.dataset.act === "exb-print") { render(); document.body.classList.add("printing-exb"); window.print(); document.body.classList.remove("printing-exb"); return; }
     if (el && rr.page === "trap" && trapClick(el, rr)) return;
     if (el && rr.page === "gyaku" && gyClick(el, rr)) return;
     if (el && rr.page === "saku" && skClick(el, rr)) return;
