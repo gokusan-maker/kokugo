@@ -1440,8 +1440,27 @@
     return h + '</div>';
   }
 
+  // 長文の「設問を先に読む」練習：本文の前に設問（問いの文だけ）を見せ、どこに注意して読むかを1行メモする。
+  // メモは kokugo:v2:premem に { "<回のキー>": { t, d } }、「毎回、本文の前に設問を見る」の設定は kokugo:v2:preread（"1"）に保存
+  var prSkip = {};
+  function preMemos() { try { return JSON.parse(localStorage.getItem("kokugo:v2:premem")) || {}; } catch (e) { return {}; } }
+  function preOn() { try { return localStorage.getItem("kokugo:v2:preread") === "1"; } catch (e) { return false; } }
+  function preRead(L) {
+    var k = key(L), m = preMemos()[k], on = preOn(), gate = on && !m && !prSkip[k];
+    var qs = '<ol class="pr-qs">' + L.passage.questions.map(function (Q) { return '<li><b>問' + Q.kanji + '</b>（' + esc(Q.kind) + '）' + esc(Q.prompt.replace(/を、次のア〜エから一つ選び、記号で答えなさい。$/, "を選ぶ。")) + '</li>'; }).join("") + '</ol>';
+    var form = '<label class="pr-lab small">どこに注意して読む？（1行メモ）<input type="text" class="pr-in" maxlength="60" value="' + esc(m ? m.t : "") + '" placeholder="例：「わたし」の気持ちが変わるところ"></label>' +
+      '<div class="btn-row"><button class="btn small primary" data-act="pr-save">' + (gate ? 'メモして本文へ進む' : 'メモを保存') + '</button>' +
+      (gate ? '<button class="btn small" data-act="pr-skip">メモせずに本文を読む</button>' : '') + '</div>';
+    var opt = '<label class="small pr-opt"><input type="checkbox" data-pr-on' + (on ? ' checked' : '') + '> 毎回、本文の前に設問を見る</label>';
+    var h = '<details class="panel pr-box"' + (gate ? ' open' : '') + '><summary>📝 設問を先に読む' + (m ? '　<span class="small pr-done">メモ：' + esc(m.t) + '</span>' : '') + '</summary>' +
+      '<p class="small muted">本文を読む前に、何がきかれるかを知っておくと、読みながら大事なところに気づきやすくなります。選択肢はまだ見ません。</p>' + qs + form + opt + '</details>';
+    return { html: h, gate: gate };
+  }
+
   function renderRead(L) {
-    return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' +
+    var pr = preRead(L);
+    if (pr.gate) return '<h2>4　長文を読む</h2><p class="muted">まず設問を読んで、どこに注意して読むかをメモしよう。</p>' + pr.html;
+    return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' + pr.html +
       renderTTS() + renderOndoku(L) + renderSpeed(L) +
       '<div class="btn-row"><button class="btn small" data-act="bigprint">🖨 本文だけを大きな文字で印刷</button><span class="muted small">音読や書きこみ用（縦書き・行番号つき）</span></div>' + renderBigPrint(L) +
       '<p class="muted small">本文の行をタップすると、しおり（🔖）をはさめます。もう一度タップで外れます。<a href="#/bookmarks">しおりの一覧</a></p>' +
@@ -7096,6 +7115,12 @@
   function speedGoal(lk) { try { var g = (JSON.parse(localStorage.getItem("kokugo:v2:speedgoal")) || {})[lk]; return g > 0 ? g : 0; } catch (e) { return 0; } }
   view.addEventListener("change", function (e) {
     var t = e.target;
+    if (!t.dataset || !("prOn" in t.dataset)) return;
+    try { if (t.checked) localStorage.setItem("kokugo:v2:preread", "1"); else localStorage.removeItem("kokugo:v2:preread"); } catch (e2) { /* 続ける */ }
+    toast(t.checked ? "これから、本文の前に設問を見ます" : "設問を先に見る設定を外しました");
+  });
+  view.addEventListener("change", function (e) {
+    var t = e.target;
     if (!t.dataset || !("kfHide" in t.dataset)) return;
     kfHide = t.checked; var y = window.scrollY; render(); window.scrollTo(0, y);
   });
@@ -7727,6 +7752,18 @@
     if (el && el.dataset.act === "wc-print") { document.body.classList.add("printing-wc"); window.print(); document.body.classList.remove("printing-wc"); return; }
     if (el && el.dataset.act === "ak-print") { var akd = view.querySelector(".ak-details"), ako = akd && akd.open; if (akd) akd.open = true; document.body.classList.add("printing-ak"); window.print(); document.body.classList.remove("printing-ak"); if (akd) akd.open = ako; return; }
     if (el && el.dataset.act === "rb-jump") { rbJump(el); return; }
+    if (el && /^pr-(save|skip)$/.test(el.dataset.act || "") && rr.page === "lesson") {
+      var prL = lessonOf(rr.level, rr.n); if (!prL) return;
+      if (el.dataset.act === "pr-skip") prSkip[key(prL)] = true;
+      else {
+        var prIn = view.querySelector(".pr-in"), prT = prIn ? prIn.value.trim() : "", pm = preMemos();
+        if (!prT) { toast("どこに注意して読むか、ひとことメモしよう"); if (prIn) prIn.focus(); return; }
+        pm[key(prL)] = { t: prT.slice(0, 60), d: ymd(new Date()) };
+        try { localStorage.setItem("kokugo:v2:premem", JSON.stringify(pm)); } catch (e) { /* 続ける */ }
+        toast("メモしました。本文で確かめながら読もう");
+      }
+      render(); return;
+    }
     if (el && el.dataset.act === "rm-save" && rr.page === "lesson") { var rmL = lessonOf(rr.level, rr.n); if (rmL) { rmSave(rmL, +el.dataset.no); var ry = window.scrollY; render(); window.scrollTo(0, ry); } return; }
     if (el && /^(cal-diary|diary-)/.test(el.dataset.act || "") && diaryClick(el)) return;
     if (el && el.dataset.act === "dl-month") { dlMonth = el.dataset.m; var yy = window.scrollY; render(); window.scrollTo(0, yy); return; }

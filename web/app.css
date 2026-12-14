@@ -1797,3 +1797,11 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
   body.printing-seal .seal-sign:not(.done) { visibility: hidden; }
   body.printing-seal .seal-pbox { display: inline-block; width: 30mm; height: 14mm; border: 0.8pt solid #000; vertical-align: middle; margin-left: 8pt; }
 }
+/* 設問を先に読む */
+.pr-box summary { cursor: pointer; font-weight: 700; }
+.pr-done { font-weight: normal; color: var(--sub); }
+.pr-qs { padding-left: 1.2em; margin: 6px 0; line-height: 1.7; font-size: 15px; }
+.pr-qs li { margin-bottom: 4px; }
+.pr-lab { display: block; margin: 6px 0; }
+.pr-in { display: block; width: 100%; box-sizing: border-box; font-size: 16px; padding: 6px 8px; margin-top: 4px; }
+.pr-opt { display: block; margin-top: 6px; }
