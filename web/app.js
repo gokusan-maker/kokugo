@@ -3334,6 +3334,7 @@
     h += renderMonthly();
     h += renderSpeedHistory(lv);
     h += kindMonthly(lv);
+    h += kanjiFixSheet(lv);
     h += renderPlanMaker(lv);
     h += renderAnswerSheet(lv);
     h += renderWeekQ(lv);
@@ -3908,6 +3909,51 @@
     }
     render();
     return true;
+  }
+
+  // ------------------------------------------------------------ 漢字テストのまちがい直しノート（印刷用）
+
+  // 答え合わせ済みの漢字テストの「書き取り」でまちがえた字を、新しい回から集め、
+  // 正しい字（手本）と、3回ずつ書けるマスをならべた1枚にして印刷する（記録は読むだけ）
+  var kfHide = false;
+  function kanjiFixList(lv) {
+    var out = [];
+    lv.lessons.slice().reverse().forEach(function (L) {
+      var st = load(L), s = st.kanji;
+      if (!s.graded) return;
+      var i = -1;
+      L.kanji.sections.forEach(function (sec) {
+        sec.items.forEach(function (it) {
+          i++;
+          if (!/書き取り/.test(sec.name)) return;
+          if (s.over[i] || isRight(it, s.ans[i])) return;
+          if (out.some(function (x) { return x.it.a === it.a; })) return;
+          out.push({ L: L, it: it, mine: s.ans[i] || "" });
+        });
+      });
+    });
+    return out;
+  }
+  function kanjiFixSheet(lv) {
+    var list = kanjiFixList(lv), PER = 12;
+    var h = '<section class="panel record kf-box"><h2>✏️ 漢字のまちがい直しノート</h2>';
+    if (!list.length) return h + '<p class="muted">漢字テストの「書き取り」でまちがえた字があると、3回ずつ書いて練習できるノートを印刷できます。</p></section>';
+    h += '<p class="small">書き取りでまちがえた字 <b>' + list.length + '字</b>（新しい回から・同じ字は1つ）。正しい字を見ながら、マスに3回ずつ書こう。</p>' +
+      '<div class="btn-row"><button class="btn" data-act="kf-print">ノートを印刷する（' + Math.ceil(list.length / PER) + '枚）</button>' +
+      '<label class="small"><input type="checkbox" data-kf-hide' + (kfHide ? ' checked' : '') + '> 正しい字をかくす（書けるかためす用）</label></div>';
+    h += '<details class="kf-det"><summary>ノートを画面で見る</summary>';
+    var sentence = function (it) { return it.q.map(function (g) { return g.u ? '<span class="kf-u">' + esc(g.t) + '</span>' : esc(g.t); }).join(""); };
+    for (var pg = 0; pg * PER < list.length; pg++) {
+      h += '<div class="kf-sheet' + (pg ? ' kf-more' : '') + '"><div class="kf-head"><b>漢字のまちがい直しノート</b>　' + esc(lv.name) + '　' + (pg + 1) + '/' + Math.ceil(list.length / PER) + '　名前（　　　　　　）</div>';
+      list.slice(pg * PER, pg * PER + PER).forEach(function (x) {
+        var n = Math.max(1, Array.from(x.it.a).length), box = '<span class="kf-box1">' + new Array(n + 1).join('<i></i>') + '</span>';
+        h += '<div class="kf-row"><div class="kf-q"><small>' + esc(noLabel(x.L)) + '</small>' + sentence(x.it) + '</div>' +
+          '<div class="kf-a">' + (kfHide ? '<span class="kf-blank">' + new Array(n + 1).join('<i></i>') + '</span>' : '<span class="kf-model">' + esc(x.it.a) + '</span>') + '</div>' +
+          '<div class="kf-w">' + box + box + box + '</div></div>';
+      });
+      h += '</div>';
+    }
+    return h + '</details></section>';
   }
 
   // ------------------------------------------------------------ 設問の種類別・月ごとの正答率
@@ -7023,6 +7069,11 @@
   function speedGoal(lk) { try { var g = (JSON.parse(localStorage.getItem("kokugo:v2:speedgoal")) || {})[lk]; return g > 0 ? g : 0; } catch (e) { return 0; } }
   view.addEventListener("change", function (e) {
     var t = e.target;
+    if (!t.dataset || !("kfHide" in t.dataset)) return;
+    kfHide = t.checked; var y = window.scrollY; render(); window.scrollTo(0, y);
+  });
+  view.addEventListener("change", function (e) {
+    var t = e.target;
     if (!t.dataset || !t.dataset.spg) return;
     var all = {}; try { all = JSON.parse(localStorage.getItem("kokugo:v2:speedgoal")) || {}; } catch (e2) { all = {}; }
     var v = Math.round(+t.value);
@@ -7629,6 +7680,7 @@
     if (el && /^hl-/.test(el.dataset.act || "") && hlClick(el)) return;
     if (el && el.dataset.act === "clc-print") { document.body.classList.add("printing-clc"); window.print(); document.body.classList.remove("printing-clc"); return; }
     if (el && el.dataset.act === "wc-week") { wcWeek = Math.min(0, wcWeek + (+el.dataset.d)); var wcy = window.scrollY; render(); window.scrollTo(0, wcy); return; }
+    if (el && el.dataset.act === "kf-print") { var kfd = view.querySelector(".kf-det"), kfo = kfd && kfd.open; if (kfd) kfd.open = true; document.body.classList.add("printing-kf"); window.print(); document.body.classList.remove("printing-kf"); if (kfd) kfd.open = kfo; return; }
     if (el && el.dataset.act === "mt-print") {
       var mtb = el.closest(".mt-box"), mth = mtb, mto = mtb && mtb.open;
       while (mth && mth.parentNode && mth.parentNode !== view) mth = mth.parentNode;

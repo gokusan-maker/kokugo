@@ -1746,3 +1746,27 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .evt-t td, .evt-t th { white-space: nowrap; }
 .evt-up { color: var(--ok); font-weight: 700; }
 .evt-dn { color: var(--ng); }
+/* 漢字のまちがい直しノート */
+.kf-det summary { cursor: pointer; font-weight: 700; margin-top: 6px; }
+.kf-sheet { border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin-top: 10px; }
+.kf-head { font-size: 13px; margin-bottom: 6px; }
+.kf-row { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "q a" "w w"; gap: 4px 8px; border-top: 1px dashed var(--line); padding: 6px 0; align-items: center; }
+.kf-q { grid-area: q; font-size: 14px; }
+.kf-q small { display: block; color: var(--sub); font-size: 11px; }
+.kf-u { text-decoration: underline; text-underline-offset: 3px; font-weight: 700; }
+.kf-a { grid-area: a; }
+.kf-model { font-family: var(--mincho); font-size: 26px; letter-spacing: .1em; }
+.kf-w { grid-area: w; display: flex; flex-wrap: wrap; gap: 8px; }
+.kf-box1, .kf-blank { display: inline-flex; }
+.kf-box1 i, .kf-blank i { display: inline-block; width: 34px; height: 34px; border: 1px solid var(--sub); margin-left: -1px; background-image: linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line)); background-size: 100% 1px, 1px 100%; background-position: center; background-repeat: no-repeat; }
+@media print {
+  body.printing-kf main > :not(.kf-box) { display: none !important; }
+  body.printing-kf .kf-box > :not(.kf-det), body.printing-kf .kf-det > summary { display: none !important; }
+  body.printing-kf .kf-box { border: 0; padding: 0; margin: 0; box-shadow: none; }
+  body.printing-kf .kf-sheet { border: 0; padding: 0; margin: 0; break-after: page; }
+  body.printing-kf .kf-sheet:last-child { break-after: auto; }
+  body.printing-kf .kf-sheet, body.printing-kf .kf-sheet * { color: #000 !important; border-color: #000 !important; }
+  body.printing-kf .kf-row { grid-template-columns: 1fr auto 3fr; grid-template-areas: "q a w"; padding: 4pt 0; break-inside: avoid; }
+  body.printing-kf .kf-box1 i, body.printing-kf .kf-blank i { width: 13mm; height: 13mm; border: 0.6pt solid #000 !important; background-image: linear-gradient(#bbb, #bbb), linear-gradient(#bbb, #bbb); }
+  body.printing-kf .kf-model { font-size: 22pt; }
+}
