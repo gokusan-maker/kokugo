@@ -3630,26 +3630,56 @@
   // 5問。正解の選択肢を見せ、根拠の行をタップするまでの時間をはかる（まちがえると5秒たす）。ベストは kokugo:v2:evgame に { レベル: 秒 }
   var evg = { lv: null, items: null, pos: 0, start: 0, total: 0, miss: 0, done: false, flash: null };
 
-  function evgNew(lv) {
+  // ふく習モード：答え合わせ済みの設問だけで出し、1問ごとのタイムを kokugo:v2:evtimes に
+  // { "<レベル>|<回>|<問>": { last, prev, best, d } } で残して、前回とくらべる（新しいキー）
+  function evgNew(lv, mode) {
     var all = [];
-    lv.lessons.forEach(function (L) { L.passage.questions.forEach(function (Q) { if (Q.evidence.length) all.push({ L: L, Q: Q }); }); });
-    evg = { lv: lv.key, items: shuffle(all).slice(0, 5), pos: 0, start: 0, total: 0, miss: 0, done: false, flash: null };
+    lv.lessons.forEach(function (L) {
+      var st = mode === "rev" ? load(L) : null;
+      L.passage.questions.forEach(function (Q) {
+        if (!Q.evidence.length) return;
+        if (st && !(st.q[Q.no] && st.q[Q.no].graded)) return;
+        all.push({ L: L, Q: Q });
+      });
+    });
+    evg = { lv: lv.key, mode: mode || "", items: shuffle(all).slice(0, 5), pos: 0, start: 0, total: 0, miss: 0, done: false, flash: null, qStart: 0, qMiss: 0, res: [] };
+  }
+  function evTimes() { try { return JSON.parse(localStorage.getItem("kokugo:v2:evtimes")) || {}; } catch (e) { return {}; } }
+  function evTimeKey(x) { return x.L.level + "|" + x.L.no + "|" + x.Q.no; }
+  function evRevCount(lv) {
+    var n = 0;
+    lv.lessons.forEach(function (L) { var st = load(L); L.passage.questions.forEach(function (Q) { if (Q.evidence.length && st.q[Q.no] && st.q[Q.no].graded) n++; }); });
+    return n;
   }
   function evgBest(lv) { try { return (JSON.parse(localStorage.getItem("kokugo:v2:evgame")) || {})[lv.key] || null; } catch (e) { return null; } }
 
   function renderEvGame(lv) {
     if (evg.lv !== lv.key || !evg.items) evgNew(lv);
-    var best = evgBest(lv);
-    var h = '<section class="hero"><h1>⏱ 根拠さがしタイムアタック</h1><p class="muted">正解の選択肢の内容が書いてある本文の行（根拠）を、できるだけ早くタップしよう。まちがえると5秒プラス。5問の合計タイムをきそいます。' +
-      (best ? '<br>ベスト：<b>' + best + '秒</b>' : '') + '</p></section>';
+    var best = evgBest(lv), rev = evg.mode === "rev";
+    var h = '<section class="hero"><h1>⏱ 根拠さがしタイムアタック' + (rev ? '<small>（ふく習モード）</small>' : '') + '</h1><p class="muted">正解の選択肢の内容が書いてある本文の行（根拠）を、できるだけ早くタップしよう。まちがえると5秒プラス。5問の合計タイムをきそいます。' +
+      (rev ? '<br>答え合わせした設問から出します。1問ごとのタイムを、前回とくらべます。' : best ? '<br>ベスト：<b>' + best + '秒</b>' : '') + '</p></section>';
     var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
     if (evg.done) {
+      var tbl = '';
+      if (rev && evg.res.length) {
+        var faster = evg.res.filter(function (r) { return r.prev != null && r.t < r.prev; }).length;
+        tbl = '<div class="table-wrap"><table class="dl-table evt-t"><thead><tr><th>設問</th><th>今回</th><th>前回</th><th></th></tr></thead><tbody>' + evg.res.map(function (r) {
+          var diff = r.prev == null ? '<span class="muted small">はじめて</span>' : r.t < r.prev ? '<span class="evt-up">' + (r.prev - r.t).toFixed(1) + '秒 速い</span>' : r.t > r.prev ? '<span class="evt-dn">' + (r.t - r.prev).toFixed(1) + '秒 おそい</span>' : '同じ';
+          return '<tr><td><a href="' + path(r.L, "q" + r.Q.no) + '">' + esc(noLabel(r.L)) + ' 問' + r.Q.kanji + '</a><br><small class="muted">' + esc(r.Q.kind) + '</small></td><td><b>' + r.t.toFixed(1) + '秒</b>' + (r.miss ? '<br><small class="muted">×' + r.miss + '</small>' : '') + '</td><td>' + (r.prev == null ? '―' : r.prev.toFixed(1) + '秒') + '</td><td>' + diff + '</td></tr>';
+        }).join("") + '</tbody></table></div>' +
+          (evg.res.some(function (r) { return r.prev != null; }) ? '<p class="small">前回より速くなった設問：<b>' + faster + '</b> / ' + evg.res.filter(function (r) { return r.prev != null; }).length + '問</p>' : '');
+      }
       return h + '<section class="panel"><h2>タイム：' + evg.total.toFixed(1) + '秒</h2><p class="muted">まちがえたタップ ' + evg.miss + '回（+' + evg.miss * 5 + '秒）</p>' +
-        (best && evg.total <= best ? '<p class="msg ok">ベスト記録です！</p>' : '') +
-        '<div class="btn-row"><button class="btn primary" data-act="evg-again">もう一度（ちがう問題）</button></div></section>' + back;
+        (!rev && best && evg.total <= best ? '<p class="msg ok">ベスト記録です！</p>' : '') + tbl +
+        '<div class="btn-row"><button class="btn primary" data-act="evg-again">もう一度（ちがう問題）</button>' +
+        (rev ? '<button class="btn" data-act="evg-normal">ふつうのモードへ</button>' : '') + '</div></section>' + back;
     }
     if (!evg.start) {
-      return h + '<div class="btn-row"><button class="btn primary" data-act="evg-start">スタート</button></div>' + back;
+      var nRev = evRevCount(lv);
+      if (rev && !evg.items.length) return h + '<p class="panel muted">答え合わせした長文の設問がまだありません。長文を解いて答え合わせをしてから使おう。</p><div class="btn-row"><button class="btn" data-act="evg-normal">ふつうのモードへ</button></div>' + back;
+      return h + '<div class="btn-row"><button class="btn primary" data-act="evg-start">スタート</button>' +
+        (rev ? '<button class="btn" data-act="evg-normal">ふつうのモードにする</button>' :
+          '<button class="btn" data-act="evg-rev"' + (nRev ? '' : ' disabled') + '>ふく習モード（答え合わせした設問' + nRev + '問から・前回とくらべる）</button>') + '</div>' + back;
     }
     var x = evg.items[evg.pos], L = x.L, Q = x.Q, P = L.passage, okc = Q.choices.filter(function (c) { return c.ok; })[0];
     var excerpt = { kind: P.kind, title: P.title, lines: P.lines.slice(Q.window[0] - 1, Q.window[1]) };
@@ -3663,23 +3693,34 @@
 
   function evgClick(el, rr) {
     var lv = levelOf(rr.level), act = el.dataset.act;
-    if (act === "evg-start") { evg.start = Date.now(); evg.total = 0; render(); return true; }
-    if (act === "evg-again") { evgNew(lv); render(); return true; }
+    if (act === "evg-start") { evg.start = Date.now(); evg.qStart = evg.start; evg.qMiss = 0; evg.total = 0; render(); return true; }
+    if (act === "evg-again") { evgNew(lv, evg.mode); render(); return true; }
+    if (act === "evg-rev") { evgNew(lv, "rev"); render(); return true; }
+    if (act === "evg-normal") { evgNew(lv); render(); return true; }
     if (act === "line" && evg.start && !evg.done) {
       var x = evg.items[evg.pos], no = +el.dataset.no;
       if (evidenceLines(x.Q)[no]) {
         evg.total = (Date.now() - evg.start) / 1000 + evg.miss * 5;
+        var qt = Math.round(((Date.now() - evg.qStart) / 1000 + evg.qMiss * 5) * 10) / 10, cmpMsg = "";
+        if (evg.mode === "rev") {
+          var ets = evTimes(), ek = evTimeKey(x), old = ets[ek] || null;
+          evg.res.push({ L: x.L, Q: x.Q, t: qt, prev: old ? old.last : null, miss: evg.qMiss });
+          ets[ek] = { last: qt, prev: old ? old.last : null, best: old && old.best != null && old.best < qt ? old.best : qt, d: ymd(new Date()) };
+          try { localStorage.setItem("kokugo:v2:evtimes", JSON.stringify(ets)); } catch (e) { /* 続ける */ }
+          cmpMsg = old ? (qt < old.last ? "（前回より " + (old.last - qt).toFixed(1) + "秒 速い）" : "（前回 " + old.last.toFixed(1) + "秒）") : "";
+        }
+        evg.qStart = Date.now(); evg.qMiss = 0;
         evg.pos++; evg.flash = null;
         if (evg.pos >= evg.items.length) {
           evg.done = true;
           var b = {};
           try { b = JSON.parse(localStorage.getItem("kokugo:v2:evgame")) || {}; } catch (e) { b = {}; }
           var t = Math.round(evg.total * 10) / 10;
-          if (!b[lv.key] || t < b[lv.key]) { b[lv.key] = t; try { localStorage.setItem("kokugo:v2:evgame", JSON.stringify(b)); } catch (e) { /* 続ける */ } }
+          if (evg.mode !== "rev" && (!b[lv.key] || t < b[lv.key])) { b[lv.key] = t; try { localStorage.setItem("kokugo:v2:evgame", JSON.stringify(b)); } catch (e) { /* 続ける */ } }
           markStudied();
-        } else toast("○ 根拠の行です！");
+        } else toast("○ 根拠の行です！" + (evg.mode === "rev" ? " " + qt.toFixed(1) + "秒" + cmpMsg : ""));
       } else {
-        evg.miss++; evg.flash = no;
+        evg.miss++; evg.qMiss++; evg.flash = no;
         toast("× その行ではありません（+5秒）");
       }
       render();

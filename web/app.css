@@ -1742,3 +1742,7 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
   body.printing-mt .mt-sheet { border-width: 0.8pt; }
   body.printing-mt .mt-lines i { height: 2.2em; border-bottom: 0.5pt solid #000; }
 }
+/* 根拠さがしタイムアタックのふく習モード */
+.evt-t td, .evt-t th { white-space: nowrap; }
+.evt-up { color: var(--ok); font-weight: 700; }
+.evt-dn { color: var(--ng); }
