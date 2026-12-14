@@ -3262,6 +3262,7 @@
     h += renderWeekly(lv);
     h += renderMonthly();
     h += renderSpeedHistory(lv);
+    h += kindMonthly(lv);
     h += renderPlanMaker(lv);
     h += renderAnswerSheet(lv);
     h += renderWeekQ(lv);
@@ -3795,6 +3796,59 @@
     }
     render();
     return true;
+  }
+
+  // ------------------------------------------------------------ 設問の種類別・月ごとの正答率
+
+  // 長文の設問を答え合わせした日を kokugo:v2:qklog に [{ lv, no, q, ok, d }] で残す（新しいキー・最新1000件）。
+  // このキーができる前の記録は、その回の「長文」の答え合わせ記録（kokugo:v2:log）のいちばん新しい日付の月に入れる
+  function qkLog() { try { return JSON.parse(localStorage.getItem("kokugo:v2:qklog")) || []; } catch (e) { return []; } }
+  function qkLogAdd(L, q, ok) {
+    var a = qkLog(); a.push({ lv: L.level, no: L.no, q: q, ok: ok ? 1 : 0, d: ymd(new Date()) });
+    if (a.length > 1000) a = a.slice(-1000);
+    try { localStorage.setItem("kokugo:v2:qklog", JSON.stringify(a)); } catch (e) { /* 続ける */ }
+  }
+  function kindMonthly(lv) {
+    var exact = {}, byLesson = {}, log;
+    qkLog().forEach(function (x) { if (x.lv === lv.key) exact[x.no + "|" + x.q] = x.d; });
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    log.forEach(function (x) { if (x.lv === lv.key && x.k === "長文" && x.d && (!byLesson[x.no] || x.d > byLesson[x.no])) byLesson[x.no] = x.d; });
+    var cell = {}, months = {}, kinds = [];
+    lv.lessons.forEach(function (L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) {
+        var qs = st.q[Q.no];
+        if (!qs || !qs.graded) return;
+        var d = exact[L.no + "|" + Q.no] || byLesson[L.no];
+        if (!d) return;
+        var m = d.slice(0, 7); months[m] = 1;
+        if (kinds.indexOf(Q.kind) < 0) kinds.push(Q.kind);
+        var c = cell[Q.kind + "|" + m] || (cell[Q.kind + "|" + m] = { ok: 0, n: 0 });
+        c.n++; if (qs.pick === Q.answer) c.ok++;
+      });
+    });
+    var ms = Object.keys(months).sort().slice(-4);
+    var h = '<section class="panel record kmon"><h2>設問の種類別・月ごとの正答率</h2>';
+    if (!ms.length) return h + '<p class="muted">長文の設問を答え合わせすると、ここに種類ごと・月ごとの正答率が出ます。</p></section>';
+    var rate = function (k, m) { var c = cell[k + "|" + m]; return c && c.n ? Math.round(c.ok / c.n * 100) : null; };
+    kinds.sort(function (a, b) { return a.localeCompare(b, "ja"); });
+    var up = null, low = null, lastM = ms[ms.length - 1], prevM = ms.length > 1 ? ms[ms.length - 2] : null;
+    h += '<div class="table-wrap"><table class="kmon-t"><thead><tr><th>種類</th>' + ms.map(function (m) { return '<th>' + (+m.slice(5)) + '月</th>'; }).join("") + '</tr></thead><tbody>';
+    kinds.forEach(function (k) {
+      h += '<tr><th>' + esc(k) + '</th>' + ms.map(function (m) {
+        var r = rate(k, m), c = cell[k + "|" + m];
+        return '<td' + (r === null ? ' class="muted"' : r < 50 ? ' class="kmon-low"' : r >= 80 ? ' class="kmon-high"' : '') + '>' + (r === null ? '―' : r + '%<small>（' + c.ok + '/' + c.n + '）</small>') + '</td>';
+      }).join("") + '</tr>';
+      var rl = rate(k, lastM), rp = prevM ? rate(k, prevM) : null;
+      if (rl !== null && rp !== null && rl - rp > 0 && (!up || rl - rp > up.diff)) up = { k: k, diff: rl - rp };
+      if (rl !== null && cell[k + "|" + lastM].n >= 2 && (!low || rl < low.r)) low = { k: k, r: rl };
+    });
+    h += '</tbody></table></div>';
+    var notes = [];
+    if (up) notes.push('先月よりのびた種類：<b>「' + esc(up.k) + '」</b>（+' + up.diff + 'ポイント）');
+    if (low && low.r < 80) notes.push('今月つまずいている種類：<b>「' + esc(low.k) + '」</b>（' + low.r + '%）　<a href="#/kinddrill/' + esc(lv.key) + '">種類別ドリルへ</a>');
+    if (notes.length) h += '<ul class="kmon-notes small">' + notes.map(function (x) { return '<li>' + x + '</li>'; }).join("") + '</ul>';
+    return h + '<p class="muted small">月は答え合わせをした日で分けています（以前の記録は、その回の長文をさいごに答え合わせした月）。問題数が少ない月は、数字が大きく動きます。</p></section>';
   }
 
   // ------------------------------------------------------------ 設問の種類別おすすめ順
@@ -7658,6 +7712,7 @@
       markStudied();
       var Qg = P.questions.filter(function (q) { return q.no === +d.no; })[0];
       logGrade({ lv: L.level, no: L.no, k: "長文", ok: qs.pick === Qg.answer ? 1 : 0, n: 1 });
+      qkLogAdd(L, +d.no, qs.pick === Qg.answer);
       save(L, st); render();
       var Q2 = P.questions.filter(function (q) { return q.no === +d.no; })[0];
       toast(qs.pick === Q2.answer ? "正解！ 解説を読んで根拠を確かめよう" : "答えは " + Q2.answer + "。解説で×の部分を確かめよう");

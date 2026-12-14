@@ -1684,3 +1684,11 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .spg input { width: 6em; font-size: 16px; padding: 4px 6px; }
 .spc-goal { stroke: var(--ok); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .spc-goal-t { font-size: 10px; fill: var(--ok); }
+/* 設問の種類別・月ごとの正答率 */
+.kmon-t { border-collapse: collapse; width: 100%; font-size: 14px; }
+.kmon-t th, .kmon-t td { border-bottom: 1px solid var(--line); padding: 4px 6px; text-align: center; white-space: nowrap; }
+.kmon-t tbody th { text-align: left; font-weight: normal; }
+.kmon-t small { display: block; font-size: 11px; color: var(--sub); }
+.kmon-low { background: color-mix(in srgb, var(--ng) 14%, transparent); }
+.kmon-high { background: var(--ok-soft); }
+.kmon-notes { margin: 8px 0 4px; padding-left: 1.2em; }
