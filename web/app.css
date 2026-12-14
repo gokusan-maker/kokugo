@@ -1695,3 +1695,25 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 /* 暗記カードの連続正解記録 */
 .cs-line { margin: 4px 0 0; }
 .cs-line b { font-size: 1.15em; color: var(--accent); }
+/* 冬休みの進み具合カレンダー */
+.wcal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.wcal-w { text-align: center; font-size: 12px; color: var(--sub); }
+.wcal-w.sun { color: var(--ng); }
+.wcal-w.sat { color: #3b6fc4; }
+.wcal-c { display: flex; flex-direction: column; align-items: center; min-height: 58px; padding: 2px 1px; border: 1px solid var(--line); border-radius: 6px; text-decoration: none; color: var(--ink); background: var(--card); font-size: 11px; line-height: 1.25; overflow: hidden; }
+.wcal-c.off { opacity: .4; border-style: dashed; }
+.wcal-c b { font-size: 11px; font-weight: 600; }
+.wcal-d { font-size: 10px; color: var(--sub); }
+.wcal-s { font-weight: bold; font-size: 12px; }
+.wcal-c small { font-size: 9px; color: var(--sub); }
+.wcal-c.done { background: var(--ok-soft); border-color: var(--ok); }
+.wcal-c.done .wcal-s { color: var(--ok); }
+.wcal-c.late { background: color-mix(in srgb, var(--ng) 12%, var(--card)); border-color: var(--ng); }
+.wcal-c.late .wcal-s { color: var(--ng); }
+.wcal-c.today, .wcal-c.is-today { border: 2px solid var(--accent); }
+.wcal-c.today .wcal-s { color: var(--accent); }
+.wcal-key .k { display: inline-block; padding: 0 5px; border-radius: 4px; margin-right: 2px; border: 1px solid var(--line); }
+.wcal-key .k.done { background: var(--ok-soft); }
+.wcal-key .k.late { background: color-mix(in srgb, var(--ng) 12%, var(--card)); }
+.wcal-key .k.today { border: 2px solid var(--accent); }
+@media print { .wcal { display: none; } }

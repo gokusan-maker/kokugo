@@ -803,7 +803,44 @@
     } else {
       h += '<span class="muted small">開始日を決めると、各日に日付が入り、「今日の分」をすぐ開けます。</span>';
     }
-    return h + renderFuriNote(lv) + '</div>' + renderStamps(lv) + renderCheckSheet(lv);
+    return h + renderFuriNote(lv) + '</div>' + winterCalendar(lv, start) + renderStamps(lv) + renderCheckSheet(lv);
+  }
+
+  // 冬休みテキストの進み具合カレンダー：開始日から20日分を、日曜はじまりのカレンダーのマスで見せる。
+  // 各マスに「第N日」と状態（済・途中・おくれ・今日）を出し、済の日は答え合わせをしたさいごの日付（kokugo:v2:log）もそえる
+  function winterCalendar(lv, start) {
+    if (!start) return '';
+    var log; try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    var fin = {};
+    log.forEach(function (x) { if (x.lv === lv.key && x.d && (!fin[x.no] || x.d > fin[x.no])) fin[x.no] = x.d; });
+    var today = ymd(new Date()), first = dateOfDay(start, 1), byDate = {}, nDone = 0, nLate = 0;
+    lv.lessons.forEach(function (L) {
+      var d = ymd(dateOfDay(start, L.no)), st = load(L), done = dayDone(L);
+      var started = st.kanji.graded || st.goku.graded || L.passage.questions.some(function (Q) { var x = st.q[Q.no]; return x && x.graded; });
+      var state = done ? "done" : d < today ? "late" : d === today ? "today" : started ? "part" : "";
+      if (done) nDone++; else if (d < today) nLate++;
+      byDate[d] = { L: L, state: state, started: started };
+    });
+    var cur = new Date(first); cur.setDate(cur.getDate() - cur.getDay());
+    var last = dateOfDay(start, lv.lessons.length), endW = new Date(last); endW.setDate(endW.getDate() + (6 - endW.getDay()));
+    var h = '<section class="panel wcal"><h3>📅 進み具合カレンダー</h3><div class="wcal-grid" role="table" aria-label="冬休みの進み具合カレンダー">' +
+      "日月火水木金土".split("").map(function (w, i) { return '<div class="wcal-w' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + w + '</div>'; }).join("");
+    var prevM = -1;
+    while (cur <= endW) {
+      var k = ymd(cur), x = byDate[k], md = (cur.getMonth() !== prevM ? (cur.getMonth() + 1) + '/' : '') + cur.getDate();
+      prevM = cur.getMonth();
+      if (!x) h += '<div class="wcal-c off"><span class="wcal-d">' + md + '</span></div>';
+      else {
+        var lab = x.state === "done" ? "済" : x.state === "late" ? (x.started ? "途中" : "まだ") : x.state === "today" ? "今日" : x.state === "part" ? "途中" : "";
+        var fd = x.state === "done" && fin[x.L.no] && fin[x.L.no] !== k ? '<small>' + (+fin[x.L.no].slice(5, 7)) + '/' + (+fin[x.L.no].slice(8)) + '済</small>' : '';
+        h += '<a class="wcal-c ' + (x.state || "next") + (k === today ? ' is-today' : '') + '" href="' + path(x.L, x.state === "done" ? "result" : "cover") + '" title="第' + x.L.no + '日（' + k + '）">' +
+          '<span class="wcal-d">' + md + '</span><b>' + x.L.no + '日目</b><span class="wcal-s">' + lab + '</span>' + fd + '</a>';
+      }
+      cur.setDate(cur.getDate() + 1);
+    }
+    h += '</div><p class="small wcal-key"><span class="k done">済</span>終わった日　<span class="k late">まだ・途中</span>予定の日をすぎた日　<span class="k today">今日</span></p>';
+    h += '<p class="small">' + nDone + '日分 終わりました' + (nLate ? '。予定の日をすぎた分が <b>' + nLate + '日</b> あります。1日に2日分進めて追いつこう。' : '。') + '</p>';
+    return h + '</section>';
   }
 
   // ------------------------------------------------------------ 冬休みのごほうびスタンプ・表彰状
