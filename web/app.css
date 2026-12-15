@@ -1825,3 +1825,8 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
   body.printing-exb .exb-line i { flex: 1; border-bottom: 0.5pt solid #000; height: 1.6em; }
   body.printing-exb .exb-sheet * { color: #000 !important; }
 }
+/* 先読みメモのふり返り */
+.prr-memo { background: var(--paper); border-left: 3px solid var(--accent); padding: 4px 8px; margin: 6px 0; }
+.prr-qs { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 14px; }
+.prr-qs .ok b { color: var(--ok); }
+.prr-qs .ng b { color: var(--ng); }

@@ -1500,6 +1500,29 @@
     return { html: h, gate: gate };
   }
 
+  // 設問の先読みメモのふり返り：結果の画面で、「設問を先に読む」で書いたメモと、その回の設問の○×をならべ、
+  // メモが役に立ったかを ○△× で記録する（kokugo:v2:premrate に { "<回のキー>": "o" | "s" | "x" }）。これまでの評価の数も出す
+  function preRates() { try { return JSON.parse(localStorage.getItem("kokugo:v2:premrate")) || {}; } catch (e) { return {}; } }
+  function preReview(L, st) {
+    var m = preMemos()[key(L)];
+    if (!m) return '';
+    var done = L.passage.questions.filter(function (Q) { return st.q[Q.no] && st.q[Q.no].graded; });
+    var rate = preRates()[key(L)], all = preRates(), cnt = { o: 0, s: 0, x: 0 };
+    Object.keys(all).forEach(function (k) { if (cnt[all[k]] != null) cnt[all[k]]++; });
+    var lab = { o: "○ 役に立った", s: "△ 少し役に立った", x: "× 役に立たなかった" };
+    var h = '<div class="panel prr-box"><h3>📝 先読みメモのふり返り</h3><p class="prr-memo">読む前のメモ：「' + esc(m.t) + '」</p>';
+    if (done.length) h += '<ul class="prr-qs">' + done.map(function (Q) {
+      var ok = st.q[Q.no].pick === Q.answer;
+      return '<li class="' + (ok ? 'ok' : 'ng') + '"><b>' + (ok ? '○' : '×') + '</b> 問' + Q.kanji + '（' + esc(Q.kind) + '）</li>';
+    }).join("") + '</ul>';
+    h += '<p class="small">メモしたところに注意して読めたかな？ 設問を解くのに役に立った？</p><div class="btn-row prr-rate">' +
+      ["o", "s", "x"].map(function (k) { return '<button class="btn small' + (rate === k ? ' primary' : '') + '" data-act="prr-rate" data-r="' + k + '" aria-pressed="' + (rate === k) + '">' + lab[k] + '</button>'; }).join("") + '</div>';
+    var tot = cnt.o + cnt.s + cnt.x;
+    if (tot) h += '<p class="small muted">これまでのふり返り：○ ' + cnt.o + '回・△ ' + cnt.s + '回・× ' + cnt.x + '回' +
+      (tot >= 3 && cnt.x > cnt.o ? '。メモは「だれの気持ちが変わるか」「筆者の意見はどこか」など、設問の種類に合わせて書いてみよう。' : '') + '</p>';
+    return h + '</div>';
+  }
+
   function renderRead(L) {
     var pr = preRead(L);
     if (pr.gate) return '<h2>4　長文を読む</h2><p class="muted">まず設問を読んで、どこに注意して読むかをメモしよう。</p>' + pr.html;
@@ -3212,6 +3235,7 @@
       '<div>○×の判断の正確さ<b>' + (judged ? Math.round(judgedOk / judged * 100) + "%" : "―") + '</b>' + (judged ? judgedOk + " / " + judged + " か所" : "区切りに○×をつけよう") + '</div>' +
       '</div>';
     h += threeLines(L, st, missed);
+    h += preReview(L, st);
     h += rmPanel(L, st);
     var taR = taAll()[key(L)];
     if (taR && taR.end) h += taDone(L, taR);
@@ -7795,6 +7819,13 @@
     if (el && el.dataset.act === "wc-print") { document.body.classList.add("printing-wc"); window.print(); document.body.classList.remove("printing-wc"); return; }
     if (el && el.dataset.act === "ak-print") { var akd = view.querySelector(".ak-details"), ako = akd && akd.open; if (akd) akd.open = true; document.body.classList.add("printing-ak"); window.print(); document.body.classList.remove("printing-ak"); if (akd) akd.open = ako; return; }
     if (el && el.dataset.act === "rb-jump") { rbJump(el); return; }
+    if (el && el.dataset.act === "prr-rate" && rr.page === "lesson") {
+      var prrL = lessonOf(rr.level, rr.n); if (!prrL) return;
+      var prr = preRates(), pk = key(prrL), py = window.scrollY;
+      if (prr[pk] === el.dataset.r) delete prr[pk]; else prr[pk] = el.dataset.r;
+      try { localStorage.setItem("kokugo:v2:premrate", JSON.stringify(prr)); } catch (e) { /* 続ける */ }
+      render(); window.scrollTo(0, py); return;
+    }
     if (el && /^pr-(save|skip)$/.test(el.dataset.act || "") && rr.page === "lesson") {
       var prL = lessonOf(rr.level, rr.n); if (!prL) return;
       if (el.dataset.act === "pr-skip") prSkip[key(prL)] = true;
