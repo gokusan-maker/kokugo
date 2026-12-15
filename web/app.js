@@ -89,7 +89,35 @@
     var t = studyTimes(), d = ymd(new Date());
     t[d] = (t[d] || 0) + 15;
     try { localStorage.setItem("kokugo:v2:studytime", JSON.stringify(t)); } catch (e) { /* 続ける */ }
+    // 時間帯：kokugo:v2:studyhour に { "時(0〜23)": 秒 } で足していく（新しいキー）
+    var hr = studyHours(), hk = String(new Date().getHours());
+    hr[hk] = (hr[hk] || 0) + 15;
+    try { localStorage.setItem("kokugo:v2:studyhour", JSON.stringify(hr)); } catch (e) { /* 続ける */ }
   }, 15000);
+  function studyHours() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studyhour")) || {}; } catch (e) { return {}; } }
+  // 学習時間の時間帯グラフ：1時間ごとの棒グラフ（記録を始めた日からの合計）
+  function hourChart() {
+    var hr = studyHours(), tot = 0, mx = 0, i;
+    for (i = 0; i < 24; i++) { var v = hr[i] || 0; tot += v; if (v > mx) mx = v; }
+    var h = '<section class="panel record hc-box"><h2>学習する時間帯</h2>';
+    if (tot < 60) return h + '<p class="muted">まだ時間帯の記録がありません。授業やカードで学習すると、何時ごろに学習しているかがここに出ます（この機能を入れた日から記録します）。</p></section>';
+    var bars = "";
+    for (i = 0; i < 24; i++) {
+      var s = hr[i] || 0, pc = mx ? Math.round(s / mx * 100) : 0;
+      bars += '<div class="hc-col' + (s && s === mx ? ' top' : '') + '" title="' + i + '時台 ' + minutesLabel(s) + '"><i style="height:' + pc + '%"></i><span>' + (i % 3 === 0 ? i : '') + '</span></div>';
+    }
+    var zones = [["朝（5〜11時）", 5, 11], ["昼（12〜16時）", 12, 16], ["夕方（17〜19時）", 17, 19], ["夜（20〜4時）", 20, 28]].map(function (z) {
+      var sec = 0; for (var j = z[1]; j <= z[2]; j++) sec += hr[j % 24] || 0;
+      return { n: z[0], sec: sec };
+    });
+    var top = zones.slice().sort(function (a, b) { return b.sec - a.sec; })[0];
+    var peak = 0; for (i = 1; i < 24; i++) if ((hr[i] || 0) > (hr[peak] || 0)) peak = i;
+    h += '<p class="small">いちばん多いのは <b>' + peak + '時台</b>（' + minutesLabel(hr[peak]) + '）。時間帯で見ると <b>' + esc(top.n.replace(/（.*）/, "")) + '</b> がいちばん多く、全体の ' + Math.round(top.sec / tot * 100) + '% です。</p>' +
+      '<div class="hc-chart" role="img" aria-label="1時間ごとの学習時間の棒グラフ">' + bars + '</div><p class="small muted hc-axis">（時）</p>' +
+      '<ul class="hc-zones">' + zones.map(function (z) { return '<li>' + esc(z.n) + '<b>' + (z.sec >= 60 ? minutesLabel(z.sec) : '―') + '</b></li>'; }).join("") + '</ul>' +
+      '<p class="small muted">合計 ' + minutesLabel(tot) + '。画面で手を動かしていた時間を、時刻ごとに足したものです。毎日同じ時間帯に学習すると、習慣になりやすくなります。</p></section>';
+    return h;
+  }
   function minutesLabel(sec) {
     var m = Math.round((sec || 0) / 60);
     return m >= 60 ? Math.floor(m / 60) + "時間" + (m % 60 ? m % 60 + "分" : "") : m + "分";
@@ -3445,6 +3473,7 @@
     h += '<p class="muted" style="margin-top:8px">記録は、このブラウザの中だけに保存されています。別の端末やブラウザの記録は表示されません。</p></section>';
     h += renderWeekly(lv);
     h += renderMonthly();
+    h += hourChart();
     h += renderSpeedHistory(lv);
     h += kindMonthly(lv);
     h += kanjiFixSheet(lv);
