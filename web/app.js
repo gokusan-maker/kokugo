@@ -4696,10 +4696,16 @@
   // 長文の最後の段落（主題が出やすいところ。長いときは最後の6行）を読み、題名を4つから選ぶ。
   // ほかの3つは同じレベル・なるべく同じ種類（物語文・説明文など）の長文の題名。ベストは kokugo:v2:titleq に { レベル: 正解数 }
   var tq = { lv: null, items: null, pos: 0, pick: null, ok: 0 };
-  function tqBest(lv) { try { return (JSON.parse(localStorage.getItem("kokugo:v2:titleq")) || {})[lv.key]; } catch (e) { return undefined; } }
-  function tqNew(lv) {
-    var ls = lv.lessons;
-    var items = shuffle(ls.slice()).slice(0, Math.min(10, ls.length)).map(function (L) {
+  // あらすじモード：答え合わせをした長文だけから、本文のかわりに「あらすじ（about）」を見せて題名を選ぶ。
+  // ベストは新しいキー kokugo:v2:titleqa に { レベル: 正解数 }
+  function tqKey(mode) { return mode === "about" ? "kokugo:v2:titleqa" : "kokugo:v2:titleq"; }
+  function tqBest(lv, mode) { try { return (JSON.parse(localStorage.getItem(tqKey(mode))) || {})[lv.key]; } catch (e) { return undefined; } }
+  function tqDoneLessons(lv) {
+    return lv.lessons.filter(function (L) { var st = load(L); return L.passage.about && L.passage.questions.some(function (Q) { return st.q[Q.no] && st.q[Q.no].graded; }); });
+  }
+  function tqNew(lv, mode) {
+    var ls = lv.lessons, pool = mode === "about" ? tqDoneLessons(lv) : ls;
+    var items = shuffle(pool.slice()).slice(0, Math.min(10, pool.length)).map(function (L) {
       var same = shuffle(ls.filter(function (x) { return x !== L && x.passage.kind === L.passage.kind && x.passage.title !== L.passage.title; }));
       var other = shuffle(ls.filter(function (x) { return x !== L && x.passage.kind !== L.passage.kind && x.passage.title !== L.passage.title; }));
       var ds = same.concat(other), titles = [];
@@ -4708,15 +4714,19 @@
       if (last.e - last.s < 2 && ps.length > 1) s0 = Math.max(ps[ps.length - 2].s, last.e - 5);
       return { L: L, opts: shuffle(titles.concat([L.passage.title])), s: s0, e: last.e };
     });
-    tq = { lv: lv.key, items: items, pos: 0, pick: null, ok: 0 };
+    tq = { lv: lv.key, mode: mode || "", items: items, pos: 0, pick: null, ok: 0 };
   }
   function renderTitleQ(lv) {
     if (tq.lv !== lv.key || !tq.items) tqNew(lv);
-    var best = tqBest(lv);
-    var h = '<section class="hero"><h1>🏷 題名あてクイズ</h1><p class="muted">長文の終わりの部分を読んで、その長文の題名を選ぼう。題名は、話や文章の中心（主題）を短く表していることが多いです。' +
-      (best !== undefined ? '<br>ベスト：<b>' + best + ' / ' + tq.items.length + '</b>' : '') + '</p></section>';
+    var ab = tq.mode === "about", best = tqBest(lv, tq.mode), nDone = tqDoneLessons(lv).length;
+    var h = '<section class="hero"><h1>🏷 題名あてクイズ' + (ab ? '<small>（あらすじから）</small>' : '') + '</h1><p class="muted">' +
+      (ab ? '答え合わせをした長文の「あらすじ」を読んで、その長文の題名を選ぼう。読んだ内容を思い出しながら、中心になっていることばをさがそう。' : '長文の終わりの部分を読んで、その長文の題名を選ぼう。題名は、話や文章の中心（主題）を短く表していることが多いです。') +
+      (best !== undefined ? '<br>ベスト：<b>' + best + ' / ' + tq.items.length + '</b>' : '') + '</p>' +
+      '<div class="btn-row tq-mode"><button class="btn small' + (ab ? '' : ' primary') + '" data-act="tq-mode" data-m="" aria-pressed="' + !ab + '">本文の終わりから</button>' +
+      '<button class="btn small' + (ab ? ' primary' : '') + '" data-act="tq-mode" data-m="about" aria-pressed="' + ab + '"' + (nDone ? '' : ' disabled') + '>あらすじから（答え合わせした' + nDone + '題）</button></div></section>';
     var back = '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
-    if (tq.items.length < 4) return h + '<p class="muted">このレベルには、まだ長文が足りません。</p>' + back;
+    if (ab && tq.items.length < 1) return h + '<p class="muted">答え合わせをした長文がまだありません。</p>' + back;
+    if (!ab && tq.items.length < 4) return h + '<p class="muted">このレベルには、まだ長文が足りません。</p>' + back;
     if (tq.pos >= tq.items.length) {
       return h + '<section class="panel"><h2>' + tq.items.length + '問中 ' + tq.ok + '問 正解</h2>' + (best !== undefined && tq.ok >= best ? '<p class="msg ok">ベスト記録です！</p>' : '') +
         '<p class="muted">説明文・論説文は最後の段落に筆者のまとめが、物語文は終わりの場面に主人公の気持ちの変化が出やすいです。そこから中心の言葉を見つけよう。</p>' +
@@ -4724,8 +4734,9 @@
     }
     var x = tq.items[tq.pos], P = x.L.passage, done = tq.pick !== null;
     h += '<p class="muted small drill-meta">' + (tq.pos + 1) + ' / ' + tq.items.length + '問　正解 ' + tq.ok + '　' + esc(P.kind) + '</p>' +
-      '<div class="panel"><p class="small muted">' + x.s + '〜' + x.e + '行目（文章の終わり）</p><div class="tq-text">';
-    P.lines.slice(x.s - 1, x.e).forEach(function (line) { h += esc(line.map(function (g) { return g.t; }).join("")); });
+      '<div class="panel"><p class="small muted">' + (ab ? 'あらすじ' : x.s + '〜' + x.e + '行目（文章の終わり）') + '</p><div class="tq-text' + (ab ? ' tq-about' : '') + '">';
+    if (ab) h += esc(P.about);
+    else P.lines.slice(x.s - 1, x.e).forEach(function (line) { h += esc(line.map(function (g) { return g.t; }).join("")); });
     h += '</div><p class="small">この長文の題名は？</p><div class="tq-opts">';
     x.opts.forEach(function (t, i) {
       var cls = "btn tq-opt";
@@ -4736,7 +4747,7 @@
     if (done) {
       var ok = x.opts[tq.pick] === P.title;
       h += '<p class="' + (ok ? "conj-ok" : "conj-ng") + '">' + (ok ? "○ 正解" : "× 正解は「" + esc(P.title) + "」") + '</p>' +
-        (P.about ? '<p class="small">📖 ' + esc(noLabel(x.L)) + '：' + esc(P.about) + '</p>' : '') +
+        (P.about && !ab ? '<p class="small">📖 ' + esc(noLabel(x.L)) + '：' + esc(P.about) + '</p>' : ab ? '<p class="small">📖 ' + esc(noLabel(x.L)) + '　' + esc(P.kind) + '「' + esc(P.title) + '」</p>' : '') +
         '<div class="btn-row"><button class="btn primary" data-act="tq-next">' + (tq.pos < tq.items.length - 1 ? "次へ" : "結果を見る") + '</button>' +
         '<a class="btn" href="' + path(x.L, "read") + '">本文を全部読む</a></div>';
     }
@@ -4746,14 +4757,15 @@
     var act = el.dataset.act;
     if (!/^tq-/.test(act)) return false;
     var lv = levelOf(rr.level);
-    if (act === "tq-again") tqNew(lv);
+    if (act === "tq-again") tqNew(lv, tq.mode);
+    else if (act === "tq-mode") tqNew(lv, el.dataset.m);
     else if (act === "tq-pick" && tq.pick === null) { tq.pick = +el.dataset.i; var x = tq.items[tq.pos]; if (x.opts[tq.pick] === x.L.passage.title) tq.ok++; }
     else if (act === "tq-next" && tq.pick !== null) {
       tq.pos++; tq.pick = null;
       if (tq.pos >= tq.items.length) {
         var b = {};
-        try { b = JSON.parse(localStorage.getItem("kokugo:v2:titleq")) || {}; } catch (e) { b = {}; }
-        if (b[lv.key] === undefined || tq.ok > b[lv.key]) { b[lv.key] = tq.ok; try { localStorage.setItem("kokugo:v2:titleq", JSON.stringify(b)); } catch (e) { /* 続ける */ } }
+        try { b = JSON.parse(localStorage.getItem(tqKey(tq.mode))) || {}; } catch (e) { b = {}; }
+        if (b[lv.key] === undefined || tq.ok > b[lv.key]) { b[lv.key] = tq.ok; try { localStorage.setItem(tqKey(tq.mode), JSON.stringify(b)); } catch (e) { /* 続ける */ } }
         markStudied();
         logGrade({ lv: lv.key, no: 0, k: "クイズ", ok: tq.ok, n: tq.items.length });
       }
