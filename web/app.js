@@ -59,7 +59,14 @@
     log.push(entry);
     if (log.length > 500) log = log.slice(-500);
     try { localStorage.setItem("kokugo:v2:log", JSON.stringify(log)); } catch (e) { /* 保存できなくても続ける */ }
+    // 時間帯ごとの正答率：kokugo:v2:gradehour に { "時(0〜23)": [正解数, 問題数] } で足していく（新しいキー）
+    if (entry.n > 0) {
+      var gh = gradeHours(), hk = String(new Date().getHours()), v = gh[hk] || [0, 0];
+      gh[hk] = [v[0] + (entry.ok || 0), v[1] + entry.n];
+      try { localStorage.setItem("kokugo:v2:gradehour", JSON.stringify(gh)); } catch (e) { /* 続ける */ }
+    }
   }
+  function gradeHours() { try { return JSON.parse(localStorage.getItem("kokugo:v2:gradehour")) || {}; } catch (e) { return {}; } }
 
   function markStudied() {
     var days = studyDays(), t = ymd(new Date());
@@ -94,10 +101,19 @@
     hr[hk] = (hr[hk] || 0) + 15;
     try { localStorage.setItem("kokugo:v2:studyhour", JSON.stringify(hr)); } catch (e) { /* 続ける */ }
   }, 15000);
+  // 時間帯ごとの正答率のひとこと（5問以上答え合わせした時間帯が2つ以上あるとき）
+  function hcRateNote(zones) {
+    var z = zones.filter(function (x) { return x.q >= 5; });
+    if (z.length < 2) return '<p class="small muted">正答率は、答え合わせを5問以上した時間帯だけ出します（この機能を入れた日から記録します）。</p>';
+    z.sort(function (a, b) { return b.ok / b.q - a.ok / a.q; });
+    var a = z[0], b = z[z.length - 1], d = Math.round((a.ok / a.q - b.ok / b.q) * 100);
+    return '<p class="small hc-note">' + (d >= 5 ? '<b>' + esc(a.n.replace(/（.*）/, "")) + '</b> の正答率がいちばん高く、<b>' + esc(b.n.replace(/（.*）/, "")) + '</b> より ' + d + 'ポイント高くなっています。集中しやすい時間帯かもしれません。'
+      : '時間帯による正答率の差は、あまりありません。') + '</p>';
+  }
   function studyHours() { try { return JSON.parse(localStorage.getItem("kokugo:v2:studyhour")) || {}; } catch (e) { return {}; } }
   // 学習時間の時間帯グラフ：1時間ごとの棒グラフ（記録を始めた日からの合計）
   function hourChart() {
-    var hr = studyHours(), tot = 0, mx = 0, i;
+    var hr = studyHours(), gh = gradeHours(), tot = 0, mx = 0, i;
     for (i = 0; i < 24; i++) { var v = hr[i] || 0; tot += v; if (v > mx) mx = v; }
     var h = '<section class="panel record hc-box"><h2>学習する時間帯</h2>';
     if (tot < 60) return h + '<p class="muted">まだ時間帯の記録がありません。授業やカードで学習すると、何時ごろに学習しているかがここに出ます（この機能を入れた日から記録します）。</p></section>';
@@ -108,13 +124,14 @@
     }
     var zones = [["朝（5〜11時）", 5, 11], ["昼（12〜16時）", 12, 16], ["夕方（17〜19時）", 17, 19], ["夜（20〜4時）", 20, 28]].map(function (z) {
       var sec = 0; for (var j = z[1]; j <= z[2]; j++) sec += hr[j % 24] || 0;
-      return { n: z[0], sec: sec };
+      var ok = 0, n = 0; for (j = z[1]; j <= z[2]; j++) { var g = gh[j % 24]; if (g) { ok += g[0]; n += g[1]; } }
+      return { n: z[0], sec: sec, ok: ok, q: n };
     });
     var top = zones.slice().sort(function (a, b) { return b.sec - a.sec; })[0];
     var peak = 0; for (i = 1; i < 24; i++) if ((hr[i] || 0) > (hr[peak] || 0)) peak = i;
     h += '<p class="small">いちばん多いのは <b>' + peak + '時台</b>（' + minutesLabel(hr[peak]) + '）。時間帯で見ると <b>' + esc(top.n.replace(/（.*）/, "")) + '</b> がいちばん多く、全体の ' + Math.round(top.sec / tot * 100) + '% です。</p>' +
       '<div class="hc-chart" role="img" aria-label="1時間ごとの学習時間の棒グラフ">' + bars + '</div><p class="small muted hc-axis">（時）</p>' +
-      '<ul class="hc-zones">' + zones.map(function (z) { return '<li>' + esc(z.n) + '<b>' + (z.sec >= 60 ? minutesLabel(z.sec) : '―') + '</b></li>'; }).join("") + '</ul>' +
+      '<ul class="hc-zones">' + zones.map(function (z) { return '<li><span>' + esc(z.n) + '</span><b>' + (z.sec >= 60 ? minutesLabel(z.sec) : '―') + '</b><small class="hc-rate">正答率 ' + (z.q >= 5 ? Math.round(z.ok / z.q * 100) + '%（' + z.q + '問）' : '―') + '</small></li>'; }).join("") + '</ul>' + hcRateNote(zones) +
       '<p class="small muted">合計 ' + minutesLabel(tot) + '。画面で手を動かしていた時間を、時刻ごとに足したものです。毎日同じ時間帯に学習すると、習慣になりやすくなります。</p></section>';
     return h;
   }
