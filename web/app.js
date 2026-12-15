@@ -707,6 +707,7 @@
     { k: "seal", name: "今週のがんばりシール", f: function () { return sealBoard(); } },
     { k: "badges", name: "バッジ", f: function () { return renderBadges(); } },
     { k: "review", name: "まちがい直しのお知らせ", f: function (lv) { return reviewBanner(lv); } },
+    { k: "redo", name: "長文の解き直し予定", f: function () { return redoBox(); } },
     { k: "cards", name: "暗記カード", f: function (lv) {
       return '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
         '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>';
@@ -738,6 +739,55 @@
     }
     return h + '</div>';
   }
+  // 長文の解き直し予定：答え合わせで×だった設問を、3日後・1週間後に解き直す。
+  // kokugo:v2:redo に { "レベル|回|問": { d: "×だった日／前に正解した日", s: 0〜1（すんだ回数） } }（新しいキー）
+  var REDO_GAP = [3, 7];
+  function redoAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:redo")) || {}; } catch (e) { return {}; } }
+  function redoSave(a) { try { localStorage.setItem("kokugo:v2:redo", JSON.stringify(a)); } catch (e) { /* 続ける */ } }
+  function redoDue(x) { var t = new Date(x.d + "T00:00:00"); t.setDate(t.getDate() + REDO_GAP[x.s] ); return ymd(t); }
+  function redoGraded(L, no, right) {
+    var a = redoAll(), k = L.level + "|" + L.no + "|" + no, x = a[k], today = ymd(new Date());
+    if (!x) { if (!right) { a[k] = { d: today, s: 0 }; redoSave(a); } return; }
+    if (today < redoDue(x)) return;          // 予定の日より前に解いた分は数えない
+    if (!right) a[k] = { d: today, s: 0 };
+    else if (x.s + 1 >= REDO_GAP.length) { delete a[k]; var dn = +(localStorage.getItem("kokugo:v2:redodone") || 0); try { localStorage.setItem("kokugo:v2:redodone", String(dn + 1)); } catch (e) { /* 続ける */ } toast("解き直し完了！ この問題はもうだいじょうぶ"); }
+    else a[k] = { d: today, s: x.s + 1 };
+    redoSave(a);
+  }
+  function redoList() {
+    var a = redoAll(), out = [];
+    Object.keys(a).forEach(function (k) {
+      var p = k.split("|"), L = lessonOf(p[0], +p[1]);
+      if (!L) return;
+      var Q = L.passage.questions.filter(function (q) { return q.no === +p[2]; })[0];
+      if (Q) out.push({ k: k, L: L, Q: Q, x: a[k], due: redoDue(a[k]) });
+    });
+    return out.sort(function (p, q) { return p.due < q.due ? -1 : p.due > q.due ? 1 : 0; });
+  }
+  function redoBox() {
+    var list = redoList(); if (!list.length) return "";
+    var today = ymd(new Date()), due = list.filter(function (x) { return x.due <= today; }), later = list.filter(function (x) { return x.due > today; });
+    var md = function (s) { var p = s.split("-"); return +p[1] + "/" + +p[2]; };
+    var h = '<section class="panel redo-box"><h2>🔁 長文の解き直し予定</h2>';
+    if (due.length) h += '<p class="small">今日解き直す問題が <b>' + due.length + '問</b> あります。×だった問題を、3日後と1週間後にもう一度解くと、根拠の見つけ方が身につきます。</p><ul class="redo-list">' +
+      due.slice(0, 5).map(function (x) {
+        return '<li><span><b>' + esc(x.L.levelName) + ' ' + esc(noLabel(x.L)) + ' 問' + esc(x.Q.kanji) + '</b><small>' + esc(x.L.passage.title) + '・' + (x.x.s ? '2回目（1週間後）' : '1回目（3日後）') + '</small></span>' +
+          '<button class="btn small primary" data-act="redo-go" data-k="' + esc(x.k) + '">解き直す</button></li>';
+      }).join("") + '</ul>' + (due.length > 5 ? '<p class="small muted">ほかに ' + (due.length - 5) + '問あります。</p>' : '');
+    else h += '<p class="small">今日の解き直しはありません。</p>';
+    if (later.length) h += '<p class="small muted">これからの予定：' + later.slice(0, 4).map(function (x) { return md(x.due) + ' ' + esc(noLabel(x.L)) + '問' + esc(x.Q.kanji); }).join("、") + (later.length > 4 ? ' ほか' + (later.length - 4) + '問' : '') + '</p>';
+    var dn = +(localStorage.getItem("kokugo:v2:redodone") || 0);
+    return h + (dn ? '<p class="small muted">これまでに解き直しを終えた問題：' + dn + '問</p>' : '') + '</section>';
+  }
+  view.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest('[data-act="redo-go"]');
+    if (!b) return;
+    var p = b.dataset.k.split("|"), L = lessonOf(p[0], +p[1]);
+    if (!L) return;
+    var st = load(L); if (st.q) delete st.q[p[2]]; save(L, st);
+    location.hash = path(L, "q" + p[2]);
+  });
+
   // 今週のがんばりシール：月〜日の7日に、学習した日（学習日の記録か、学習時間1分以上）はシールをはる。
   // おうちの人が「サイン」をおすと kokugo:v2:sealsign に { "YYYY-MM-DD": 1 } で残し、マスにサインの印をつける。印刷用の1枚もある
   var SEALS = ["🌟", "🍎", "🐻", "🌈", "🎈", "🍀", "🐬"];
@@ -8215,6 +8265,7 @@
       var Qg = P.questions.filter(function (q) { return q.no === +d.no; })[0];
       logGrade({ lv: L.level, no: L.no, k: "長文", ok: qs.pick === Qg.answer ? 1 : 0, n: 1 });
       qkLogAdd(L, +d.no, qs.pick === Qg.answer);
+      redoGraded(L, +d.no, qs.pick === Qg.answer);
       save(L, st); render();
       var Q2 = P.questions.filter(function (q) { return q.no === +d.no; })[0];
       toast(qs.pick === Q2.answer ? "正解！ 解説を読んで根拠を確かめよう" : "答えは " + Q2.answer + "。解説で×の部分を確かめよう");
