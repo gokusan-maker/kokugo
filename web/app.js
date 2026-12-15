@@ -7053,6 +7053,7 @@
     h += classQuestionStats(lv);
     h += classTypeDist(lv, sums);
     h += classGanbari(lv);
+    h += classHours();
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
       '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
@@ -7126,6 +7127,30 @@
           '<td>' + x.n + '日</td><td>' + (x.min ? x.min + '分' : '―') + '</td></tr>';
       }).join("") + '</tbody></table></div><p class="small muted gb-note">◎＝その日に学習した記録がある日。時間は、画面で手を動かしていた時間の目安です。</p></div>' +
       '<div class="btn-row"><button class="btn" data-act="gb-print">がんばり表を印刷する</button></div></section>';
+    return h;
+  }
+
+  // クラスの時間帯まとめ：生徒の kokugo:v2:studyhour を合わせて、クラス全体の1時間ごとの学習時間を棒グラフにする
+  function classHours() {
+    var hr = {}, tot = 0, mx = 0, have = 0, zp = { "朝": 0, "昼": 0, "夕方": 0, "夜": 0 }, i;
+    function zone(x) { return x >= 5 && x <= 11 ? "朝" : x >= 12 && x <= 16 ? "昼" : x >= 17 && x <= 19 ? "夕方" : "夜"; }
+    classFiles.forEach(function (f) {
+      var o; try { o = JSON.parse(f.data["kokugo:v2:studyhour"] || "null") || {}; } catch (e) { o = {}; }
+      var mine = 0, best = -1, bv = 0;
+      for (var j = 0; j < 24; j++) { var v = o[j] || 0; hr[j] = (hr[j] || 0) + v; mine += v; if (v > bv) { bv = v; best = j; } }
+      if (mine >= 60) { have++; zp[zone(best)]++; }
+    });
+    for (i = 0; i < 24; i++) { tot += hr[i]; if (hr[i] > mx) mx = hr[i]; }
+    var h = '<section class="panel record hc-box chc-box"><h2>クラスの学習する時間帯</h2>';
+    if (tot < 60) return h + '<p class="muted">読みこんだ記録に、まだ時間帯の記録がありません（時間帯の記録は2026年12月15日から始めました）。</p></section>';
+    var peak = 0; for (i = 1; i < 24; i++) if (hr[i] > hr[peak]) peak = i;
+    var bars = "";
+    for (i = 0; i < 24; i++) bars += '<div class="hc-col' + (hr[i] && hr[i] === mx ? ' top' : '') + '" title="' + i + '時台 ' + minutesLabel(hr[i]) + '"><i style="height:' + Math.round(hr[i] / mx * 100) + '%"></i><span>' + (i % 3 === 0 ? i : '') + '</span></div>';
+    h += '<p class="small">時間帯の記録がある生徒 <b>' + have + '人</b>／' + classFiles.length + '人。クラス全体でいちばん多いのは <b>' + peak + '時台</b>（合計 ' + minutesLabel(hr[peak]) + '）です。</p>' +
+      '<div class="hc-chart" role="img" aria-label="クラス全体の1時間ごとの学習時間の棒グラフ">' + bars + '</div><p class="small muted hc-axis">（時）</p>' +
+      '<ul class="hc-zones">' + [["朝", "5〜11時"], ["昼", "12〜16時"], ["夕方", "17〜19時"], ["夜", "20〜4時"]].map(function (z) {
+        return '<li><span>' + z[0] + '（' + z[1] + '）</span><b>' + zp[z[0]] + '人</b></li>';
+      }).join("") + '</ul><p class="small muted">「人」は、その時間帯にいちばん多く学習している生徒の人数です。宿題を出す時間や声かけの時間を決めるときの目安にできます。</p></section>';
     return h;
   }
 
