@@ -6056,7 +6056,7 @@
         h += '<a class="deck" href="#/cards/' + lv.key + '/' + i + '"><b>' + esc(d.name) + '</b>' +
           '<span>' + d.cards.length + '枚・覚えた ' + k + '枚' + ((streakAll(lv)[lv.key + "/" + i] || {}).best ? '・連続○最高 ' + streakAll(lv)[lv.key + "/" + i].best + '枚' : '') + '</span><span class="bar"><i style="width:' + pct + '%"></i></span></a>';
       });
-      h += '</div>';
+      h += '</div>' + cardDayCal();
       return h + '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
     }
     var d = decks[cat], key = lv.key + "/" + (nigateMode ? "nigate" : missMode ? "miss" : cat);
@@ -6258,6 +6258,33 @@
     return '<p class="small cs-line">🔥 連続○ <b>' + x.cur + '</b>枚　<span class="muted">この分野の最高 ' + x.best + '枚' + (x.d ? '（' + esc(x.d.slice(5).replace("-", "/")) + '）' : '') + '</span></p>';
   }
 
+  // 暗記カードの「今日の10枚」達成カレンダー：カードで「覚えた」「もう一度」をおした数を日ごとに
+  // kokugo:v2:cardday に { "YYYY-MM-DD": 枚数 } で数え（全レベル合計）、10枚以上の日に印をつけた月のカレンダーを出す
+  var cdOff = 0;
+  function cardDays() { try { return JSON.parse(localStorage.getItem("kokugo:v2:cardday")) || {}; } catch (e) { return {}; } }
+  function cardDayAdd() {
+    var m = cardDays(), t = ymd(new Date()), before = m[t] || 0;
+    m[t] = before + 1;
+    try { localStorage.setItem("kokugo:v2:cardday", JSON.stringify(m)); } catch (e) { /* 続ける */ }
+    if (before === 9) setTimeout(function () { toast("🎯 今日の10枚 達成！ カレンダーに印がつきました"); }, 0);
+  }
+  function cardDayCal() {
+    var m = cardDays(), now = new Date(), base = new Date(now.getFullYear(), now.getMonth() + cdOff, 1), y = base.getFullYear(), mo = base.getMonth();
+    var first = new Date(y, mo, 1).getDay(), nDays = new Date(y, mo + 1, 0).getDate(), today = ymd(now), hit = 0, cells = "";
+    for (var i = 0; i < first; i++) cells += '<span class="cdc-c off"></span>';
+    for (var dd = 1; dd <= nDays; dd++) {
+      var k = ymd(new Date(y, mo, dd)), n = m[k] || 0, ok = n >= 10;
+      if (ok) hit++;
+      cells += '<span class="cdc-c' + (ok ? ' ok' : n ? ' some' : '') + (k === today ? ' today' : '') + '" title="' + (mo + 1) + '/' + dd + '　' + n + '枚"><small>' + dd + '</small>' + (ok ? '<b>🎯</b>' : n ? '<i>' + n + '</i>' : '') + '</span>';
+    }
+    var tn = m[today] || 0;
+    return '<section class="panel cdc-box"><div class="cdc-head"><h3>🎯 「今日の10枚」達成カレンダー</h3>' +
+      '<span class="cdc-nav"><button class="btn small" data-act="cd-prev" aria-label="前の月">◀</button><b>' + y + '年' + (mo + 1) + '月</b><button class="btn small" data-act="cd-next" aria-label="次の月"' + (cdOff >= 0 ? ' disabled' : '') + '>▶</button></span></div>' +
+      '<div class="cdc-grid">' + "日月火水木金土".split("").map(function (w) { return '<span class="cdc-w">' + w + '</span>'; }).join("") + cells + '</div>' +
+      '<p class="small">' + (cdOff === 0 ? '今日は <b>' + tn + '</b>枚' + (tn >= 10 ? '（達成！）' : '（あと' + (10 - tn) + '枚で達成）') + '　' : '') + 'この月の達成：<b>' + hit + '</b>日</p>' +
+      '<p class="muted small">カードで「覚えた」「もう一度」をおした枚数を数えています（全レベルの合計）。</p></section>';
+  }
+
   function cardsClick(el, r) {
     var lv = levelOf(r.level), act = el.dataset.act;
     if (cardTestClick(el, lv)) return true;
@@ -6269,6 +6296,8 @@
     }
     if (act === "card-say") { sayWord(el.dataset.t); return true; }
     if (act === "card-flip") { cardState.flipped = !cardState.flipped; render(); return true; }
+    if (act === "cd-prev" || act === "cd-next") { cdOff += act === "cd-prev" ? -1 : 1; if (cdOff > 0) cdOff = 0; var cy = window.scrollY; render(); window.scrollTo(0, cy); return true; }
+    if ((act === "card-again" || act === "card-known") && el.dataset.id) cardDayAdd();
     if (act === "card-again" && el.dataset.id) streakBump(lv, false);
     if (act === "card-again" && el.dataset.id) { var ms = loadMiss(lv); ms[el.dataset.id] = (ms[el.dataset.id] || 0) + 1; saveMiss(lv, ms); addMissDay(lv, el.dataset.id); }
     if (act === "card-again") { cardState.pos = (cardState.pos + 1) % Math.max(1, cardState.order.length); cardState.flipped = false; render(); return true; }
