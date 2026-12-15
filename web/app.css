@@ -1843,3 +1843,5 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .cdc-c.ok { background: var(--ok-soft); border-color: var(--ok); }
 .cdc-c.today { border: 2px solid var(--accent); }
 .tq-about { line-height: 1.9; }
+.cgw-table td.cgw-d { color: var(--ok); font-weight: 700; }
+.cgw-table .small { white-space: nowrap; }

@@ -7000,6 +7000,7 @@
     }
     h += '</div></section>';
     h += classProgress(lv, sums);
+    h += classGrowth(lv, sums);
     h += classRephrase(lv);
     h += classPractice(lv);
     h += classLessonChart(lv);
@@ -7009,6 +7010,51 @@
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
       '<div class="pager"><a class="btn" href="#/teachers/' + lv.key + '">← 先生・保護者の方へ</a></div>';
+  }
+
+  // 伸びた生徒：取り組んだ回を前半・後半に分け、漢字・語句・長文を合わせた正答率が上がった生徒を名前つきで出す
+  function classGrowth(lv, sums) {
+    var unit = lv.unit || "回", up = [], few = [], flat = 0;
+    function rate(list) {
+      var ok = 0, n = 0, part = { k: [0, 0], g: [0, 0], c: [0, 0] };
+      list.forEach(function (x) {
+        var L = x.L, c = x.c;
+        if (c.k !== null) { var nk = testItems(L.kanji).length; ok += c.k; n += nk; part.k[0] += c.k; part.k[1] += nk; }
+        if (c.g !== null) { var ng = testItems(L.goku).length; ok += c.g; n += ng; part.g[0] += c.g; part.g[1] += ng; }
+        ok += c.ok; n += c.done; part.c[0] += c.ok; part.c[1] += c.done;
+      });
+      return { r: n ? ok / n : null, part: part };
+    }
+    sums.forEach(function (x) {
+      var done = [];
+      x.s.cells.forEach(function (c, i) { if (c) done.push({ L: lv.lessons[i], c: c }); });
+      if (done.length < 4) { few.push(x.name); return; }
+      var m = Math.floor(done.length / 2), a = rate(done.slice(0, m)), b = rate(done.slice(m));
+      if (a.r === null || b.r === null) { few.push(x.name); return; }
+      var d = Math.round((b.r - a.r) * 100);
+      if (d < 5) { flat++; return; }
+      var best = null, bd = -1, nm = { k: "漢字", g: "語句", c: "長文" };
+      ["k", "g", "c"].forEach(function (k) {
+        var p = a.part[k], q = b.part[k];
+        if (!p[1] || !q[1]) return;
+        var dd = q[0] / q[1] - p[0] / p[1];
+        if (dd > bd) { bd = dd; best = k; }
+      });
+      up.push({ name: x.name, a: a.r, b: b.r, d: d, n: done.length, from: done[0].L.no, fe: done[m - 1].L.no, mid: done[m].L.no, to: done[done.length - 1].L.no,
+        best: best && bd > 0 ? nm[best] + "（+" + Math.round(bd * 100) + "）" : "―" });
+    });
+    up.sort(function (p, q) { return q.d - p.d || (p.name < q.name ? -1 : 1); });
+    var h = '<section class="panel record cgw-box"><h2>伸びた生徒（' + esc(lv.name) + '）</h2>' +
+      '<p class="muted small">生徒ごとに、取り組んだ' + unit + 'を前半と後半に分けて、漢字・語句・長文を合わせた正答率をくらべました。後半が5ポイント以上上がった生徒をのせています。ほめる声かけに使えます。</p>';
+    if (!up.length) h += '<p class="muted">いまのところ、前半より5ポイント以上上がった生徒はいません。</p>';
+    else h += '<div class="table-wrap"><table class="dl-table cgw-table"><thead><tr><th>生徒</th><th>前半</th><th>後半</th><th>伸び</th><th>いちばん伸びた分野</th></tr></thead><tbody>' +
+      up.map(function (x) {
+        return '<tr><td>' + esc(x.name) + '</td><td>' + pct(x.a) + '<br><span class="small muted">第' + x.from + '〜' + x.fe + '</span></td><td>' + pct(x.b) +
+          '<br><span class="small muted">第' + x.mid + '〜' + x.to + '</span></td><td class="cgw-d">+' + x.d + '</td><td>' + x.best + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
+    h += '<p class="small muted">のせた生徒 ' + up.length + '人・横ばいか下がった生徒 ' + flat + '人' +
+      (few.length ? '・取り組んだ' + unit + 'が4つ未満でくらべられない生徒 ' + few.length + '人（' + few.map(esc).join("、") + '）' : '') + '。</p></section>';
+    return h;
   }
 
   // がんばり表：生徒ごとの1週間（月〜日）の学習した日と学習時間を、名前順に表にする（順位はつけない）
