@@ -1859,3 +1859,26 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .redo-list li span { display: flex; flex-direction: column; min-width: 0; }
 .redo-list li small { color: var(--sub); font-size: 12px; }
 .redo-list .btn { flex: none; }
+.ngt-peek { margin: 6px 0 4px; padding-left: 1.4em; }
+.ngt-peek li { margin: 2px 0; }
+.ngt-sheet { display: none; }
+@media print {
+  body.printing-ngt { background: #fff; }
+  body.printing-ngt main > :not(.ngt-box) { display: none !important; }
+  body.printing-ngt main > .ngt-box { border: 0; padding: 0; margin: 0; box-shadow: none; background: none; }
+  body.printing-ngt .ngt-box > :not(.ngt-sheet) { display: none !important; }
+  body.printing-ngt .ngt-sheet { display: block; color: #000; }
+  body.printing-ngt .ngt-page { page-break-after: always; break-after: page; }
+  body.printing-ngt .ngt-page:last-child { page-break-after: auto; break-after: auto; }
+  body.printing-ngt .ngt-title { font-size: 13pt; margin: 0 0 6pt; display: flex; justify-content: space-between; border-bottom: 1pt solid #000; padding-bottom: 3pt; }
+  body.printing-ngt .ngt-title span { font-size: 9.5pt; font-weight: normal; }
+  body.printing-ngt .ngt-qs { margin: 0; padding-left: 2em; font-size: 10.5pt; }
+  body.printing-ngt .ngt-qs li { display: flex; align-items: center; gap: 6pt; min-height: 7.6mm; border-bottom: 0.4pt dotted #888; break-inside: avoid; }
+  body.printing-ngt .ngt-k { flex: none; width: 22mm; font-size: 7.5pt; color: #444; }
+  body.printing-ngt .ngt-q { flex: 1; }
+  body.printing-ngt .ngt-mean { display: block; font-size: 7.5pt; color: #333; }
+  body.printing-ngt .ngt-box2 { flex: none; width: 42mm; height: 6mm; border: 0.6pt solid #000; }
+  body.printing-ngt .ngt-as { columns: 2; font-size: 10pt; padding-left: 2em; }
+  body.printing-ngt .ngt-as li { break-inside: avoid; margin: 2pt 0; }
+  body.printing-ngt .ngt-as small { margin-left: 6pt; color: #555; font-size: 8pt; }
+}

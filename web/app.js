@@ -6164,7 +6164,7 @@
         h += '<a class="deck" href="#/cards/' + lv.key + '/' + i + '"><b>' + esc(d.name) + '</b>' +
           '<span>' + d.cards.length + '枚・覚えた ' + k + '枚' + ((streakAll(lv)[lv.key + "/" + i] || {}).best ? '・連続○最高 ' + streakAll(lv)[lv.key + "/" + i].best + '枚' : '') + '</span><span class="bar"><i style="width:' + pct + '%"></i></span></a>';
       });
-      h += '</div>' + cardDayCal();
+      h += '</div>' + cardDayCal() + nigatePrintBox(lv, decks);
       return h + '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
     }
     var d = decks[cat], key = lv.key + "/" + (nigateMode ? "nigate" : missMode ? "miss" : cat);
@@ -6222,6 +6222,25 @@
   }
 
   // 印刷用：1ページに 3列×6行＝18枚。表のページのすぐあとに、同じ並びを左右反対にした裏のページ
+  // 苦手だけ小テスト：「もう一度」やテストの×が1回以上のカードを多い順に（最大30問）集め、A4の小テスト（答えつき）にして印刷する
+  function nigatePrintBox(lv, decks) {
+    var miss = loadMiss(lv), all = [];
+    decks.forEach(function (d) { d.cards.forEach(function (c) { if ((miss[c.id] || 0) >= 1) all.push({ c: c, d: d, n: miss[c.id] }); }); });
+    if (!all.length) return "";
+    all.sort(function (a, b) { return b.n - a.n; });
+    var list = all.slice(0, 30), name = curProfile().name;
+    var h = '<section class="panel ngt-box"><h2>🖨 苦手だけ小テスト</h2><p class="small">「もう一度」やテストで×にした回数が多いカードから <b>' + list.length + '問</b>' +
+      (all.length > 30 ? '（全' + all.length + '枚のうち多い順に30問）' : '') + 'を集めて、A4の小テストにします。答えは別のページに出ます。</p>' +
+      '<ol class="ngt-peek small">' + list.slice(0, 5).map(function (x) { return '<li>' + segHTML(x.c.it.q) + '<span class="muted">（×' + x.n + '）</span></li>'; }).join("") + '</ol>' +
+      (list.length > 5 ? '<p class="small muted">ほか ' + (list.length - 5) + '問</p>' : '') +
+      '<div class="btn-row"><button class="btn primary" data-act="ngt-print">苦手だけ小テストを印刷する</button></div>';
+    h += '<div class="ngt-sheet" aria-hidden="true"><div class="ngt-page"><h3 class="ngt-title">苦手だけ小テスト（' + esc(lv.name) + '）<span>' + ymd(new Date()) + (name ? '　' + esc(name) : '') + '　　　点 / ' + list.length + '</span></h3><ol class="ngt-qs">' +
+      list.map(function (x) { return '<li><span class="ngt-k">' + esc(x.d.name) + '</span><span class="ngt-q">' + segHTML(x.c.it.q) + (x.c.it.mean ? '<small class="ngt-mean">' + esc(x.c.it.mean) + '</small>' : '') + '</span><span class="ngt-box2"></span></li>'; }).join("") +
+      '</ol></div><div class="ngt-page ngt-ans"><h3 class="ngt-title">苦手だけ小テスト　答え</h3><ol class="ngt-as">' +
+      list.map(function (x) { return '<li><b>' + esc(x.c.it.a) + '</b><small>' + esc(noLabel(x.c.from)) + '</small></li>'; }).join("") + '</ol></div></div></section>';
+    return h;
+  }
+
   function renderCardsPrint(name, cards) {
     var COLS = 3, PER = 18, h = '<section class="cards-print" aria-hidden="true">';
     for (var i = 0; i < cards.length; i += PER) {
@@ -6396,6 +6415,12 @@
   function cardsClick(el, r) {
     var lv = levelOf(r.level), act = el.dataset.act;
     if (cardTestClick(el, lv)) return true;
+    if (act === "ngt-print") {
+      document.body.classList.add("printing-ngt");
+      window.print();
+      setTimeout(function () { document.body.classList.remove("printing-ngt"); }, 500);
+      return true;
+    }
     if (act === "cards-print") {
       document.body.classList.add("printing-cards");
       window.print();
