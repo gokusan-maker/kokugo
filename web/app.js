@@ -6199,7 +6199,7 @@
         h += '<a class="deck" href="#/cards/' + lv.key + '/' + i + '"><b>' + esc(d.name) + '</b>' +
           '<span>' + d.cards.length + '枚・覚えた ' + k + '枚' + ((streakAll(lv)[lv.key + "/" + i] || {}).best ? '・連続○最高 ' + streakAll(lv)[lv.key + "/" + i].best + '枚' : '') + '</span><span class="bar"><i style="width:' + pct + '%"></i></span></a>';
       });
-      h += '</div>' + cardDayCal() + nigatePrintBox(lv, decks);
+      h += '</div>' + recheckBox(lv, decks, known) + cardDayCal() + nigatePrintBox(lv, decks);
       return h + '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
     }
     var d = decks[cat], key = lv.key + "/" + (nigateMode ? "nigate" : missMode ? "miss" : cat);
@@ -6257,6 +6257,43 @@
   }
 
   // 印刷用：1ページに 3列×6行＝18枚。表のページのすぐあとに、同じ並びを左右反対にした裏のページ
+  // 「覚えた」ふり返りテスト：7日以上前に「覚えた」にしたカードから、日付で決まる10枚をもう一度確かめる。
+  // 結果は kokugo:v2:cardrecheck:<レベル> に { カードid: { d: 日付, ok: 1/0 } }（新しいキー）。わすれていたカードは「覚えた」を外し、にがての回数に1足す
+  var rcFlip = {};
+  function rcLoad(lv) { try { return JSON.parse(localStorage.getItem("kokugo:v2:cardrecheck:" + lv.key)) || {}; } catch (e) { return {}; } }
+  function rcSave(lv, a) { try { localStorage.setItem("kokugo:v2:cardrecheck:" + lv.key, JSON.stringify(a)); } catch (e) { /* 続ける */ } }
+  function recheckSet(lv, decks, known) {
+    var today = ymd(new Date()), lim = new Date(); lim.setDate(lim.getDate() - 7); var limS = ymd(lim);
+    var rc = rcLoad(lv), done = [], pool = [];
+    decks.forEach(function (d) { d.cards.forEach(function (c) {
+      var r = rc[c.id];
+      if (r && r.d === today) { done.push({ c: c, d: d, r: r }); return; }
+      var kd = known[c.id];
+      if (typeof kd !== "string" || kd > limS) return;            // 日付つきで7日以上前に覚えたものだけ
+      if (r && r.ok && r.d > ymd(new Date(Date.now() - 30 * 86400000))) return;   // 30日以内に確かめて覚えていたものは出さない
+      pool.push({ c: c, d: d });
+    }); });
+    var seed = 7; for (var i = 0; i < (today + lv.key).length; i++) seed = (seed * 31 + (today + lv.key).charCodeAt(i)) >>> 0;
+    pool.sort(function (a, b) { var x = (hs(a.c.id) ^ seed) >>> 0, y = (hs(b.c.id) ^ seed) >>> 0; return x - y; });
+    function hs(t) { var v = 0; for (var j = 0; j < t.length; j++) v = (v * 33 + t.charCodeAt(j)) >>> 0; return v; }
+    return { done: done, todo: pool.slice(0, Math.max(0, 10 - done.length)) };
+  }
+  function recheckBox(lv, decks, known) {
+    var S = recheckSet(lv, decks, known);
+    if (!S.done.length && !S.todo.length) return "";
+    var n = S.done.length + S.todo.length, ok = S.done.filter(function (x) { return x.r.ok; }).length;
+    var h = '<section class="panel rc-box"><h2>🔍 「覚えた」ふり返りテスト</h2><p class="small">1週間以上前に「覚えた」にしたカードを、本当に覚えているか確かめよう（' + S.done.length + ' / ' + n + '枚）。わすれていたカードは「覚えた」が外れて、もう一度練習に出てきます。</p>';
+    if (S.todo.length) {
+      var x = S.todo[0], open = rcFlip[x.c.id];
+      h += '<div class="rc-card"><span class="small muted">' + esc(x.d.name) + '</span><p class="rc-q">' + segHTML(x.c.it.q) + '</p>' + (x.c.it.mean ? '<p class="small">' + esc(x.c.it.mean) + '</p>' : '') +
+        (open ? '<p class="rc-a">答え：<b>' + esc(x.c.it.a) + '</b></p><div class="btn-row"><button class="btn primary" data-act="rc-ok" data-id="' + esc(x.c.id) + '">○ 覚えていた</button><button class="btn" data-act="rc-ng" data-id="' + esc(x.c.id) + '">× わすれていた</button></div>'
+          : '<div class="btn-row"><button class="btn primary" data-act="rc-flip" data-id="' + esc(x.c.id) + '">答えを見る</button></div>') + '</div>';
+    } else {
+      h += '<p class="rc-end"><b>今日のふり返り ' + ok + ' / ' + n + '枚 覚えていました！</b>' + (ok < n ? '　わすれていた ' + (n - ok) + '枚は、もう一度カードで練習しよう。' : '　しっかり身についているね。') + '</p>';
+    }
+    return h + '</section>';
+  }
+
   // 苦手だけ小テスト：「もう一度」やテストの×が1回以上のカードを多い順に（最大30問）集め、A4の小テスト（答えつき）にして印刷する
   function nigatePrintBox(lv, decks) {
     var miss = loadMiss(lv), all = [];
@@ -6461,6 +6498,12 @@
       window.print();
       document.body.classList.remove("printing-cards");
       return true;
+    }
+    if (act === "rc-flip") { rcFlip[el.dataset.id] = 1; var y0 = window.scrollY; render(); window.scrollTo(0, y0); return true; }
+    if (act === "rc-ok" || act === "rc-ng") {
+      var rc = rcLoad(lv); rc[el.dataset.id] = { d: ymd(new Date()), ok: act === "rc-ok" ? 1 : 0 }; rcSave(lv, rc);
+      if (act === "rc-ng") { var kn = loadKnown(lv); delete kn[el.dataset.id]; saveKnown(lv, kn); var ms2 = loadMiss(lv); ms2[el.dataset.id] = (ms2[el.dataset.id] || 0) + 1; saveMiss(lv, ms2); }
+      var y1 = window.scrollY; render(); window.scrollTo(0, y1); return true;
     }
     if (act === "card-say") { sayWord(el.dataset.t); return true; }
     if (act === "card-flip") { cardState.flipped = !cardState.flipped; render(); return true; }

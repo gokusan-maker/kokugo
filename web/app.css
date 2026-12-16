@@ -1887,3 +1887,7 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .ww-h { font-size: 13px; color: var(--accent); }
 .ww-t { margin: 2px 0 0; font-weight: 600; }
 .ww-s { margin: 4px 0 0; }
+.rc-card { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--paper); }
+.rc-q { font-size: 18px; margin: 4px 0; }
+.rc-a { margin: 6px 0; }
+.rc-end { margin: 6px 0 0; }
