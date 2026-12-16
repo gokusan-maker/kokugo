@@ -788,6 +788,25 @@
     location.hash = path(L, "q" + p[2]);
   });
 
+  // 先生・保護者ページ：長文の解き直し予定の残り（このレベル）と、これまでに終えた数
+  function redoTeacher(lv) {
+    var list = redoList().filter(function (x) { return x.L.level === lv.key; }), today = ymd(new Date());
+    var dn = +(localStorage.getItem("kokugo:v2:redodone") || 0);
+    var h = '<section class="panel record rdt-box"><h2>長文の解き直し予定（' + esc(lv.name) + '）</h2>';
+    if (!list.length && !dn) return h + '<p class="muted">まだ解き直しの予定はありません。長文で×だった設問は、3日後と1週間後に解き直す予定としてホームに出ます。</p></section>';
+    var due = list.filter(function (x) { return x.due <= today; }), late = due.filter(function (x) { return x.due < today; });
+    h += '<ul class="rdt-nums"><li>のこり<b>' + list.length + '問</b></li><li>今日まで<b>' + due.length + '問</b></li><li>終えた<small>（全レベル）</small><b>' + dn + '問</b></li></ul>';
+    if (list.length) {
+      var md = function (s) { var p = s.split("-"); return +p[1] + "/" + +p[2]; };
+      h += '<div class="table-wrap"><table class="dl-table rdt-table"><thead><tr><th>設問</th><th>段階</th><th>予定日</th></tr></thead><tbody>' +
+        list.slice(0, 15).map(function (x) {
+          return '<tr><td><a href="' + path(x.L, "q" + x.Q.no) + '">' + esc(noLabel(x.L)) + ' 問' + esc(x.Q.kanji) + '</a><br><small class="muted">' + esc(x.Q.kind) + '</small></td><td>' + (x.x.s ? '2回目' : '1回目') + '</td><td' + (x.due < today ? ' class="rdt-late"' : '') + '>' + md(x.due) + (x.due < today ? '（すぎています）' : x.due === today ? '（今日）' : '') + '</td></tr>';
+        }).join("") + '</tbody></table></div>' + (list.length > 15 ? '<p class="small muted">予定日の早い15問を表示しています。</p>' : '');
+    }
+    h += '<p class="small muted">×だった設問を、3日後（1回目）と1週間後（2回目）に解き直します。' + (late.length ? '予定日をすぎた設問が ' + late.length + '問あります。声をかけてあげてください。' : '') + '</p></section>';
+    return h;
+  }
+
   // 今週のがんばりシール：月〜日の7日に、学習した日（学習日の記録か、学習時間1分以上）はシールをはる。
   // おうちの人が「サイン」をおすと kokugo:v2:sealsign に { "YYYY-MM-DD": 1 } で残し、マスにサインの印をつける。印刷用の1枚もある
   var SEALS = ["🌟", "🍎", "🐻", "🌈", "🎈", "🍀", "🐬"];
@@ -3576,6 +3595,7 @@
     h += renderWeekly(lv);
     h += renderMonthly();
     h += hourChart();
+    h += redoTeacher(lv);
     h += renderSpeedHistory(lv);
     h += kindMonthly(lv);
     h += kanjiFixSheet(lv);

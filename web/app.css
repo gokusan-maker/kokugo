@@ -1891,3 +1891,8 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .rc-q { font-size: 18px; margin: 4px 0; }
 .rc-a { margin: 6px 0; }
 .rc-end { margin: 6px 0 0; }
+.rdt-table td.rdt-late { color: var(--ng); font-weight: 600; }
+.rdt-nums { list-style: none; padding: 0; margin: 6px 0 10px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rdt-nums li { border: 1px solid var(--line); border-radius: 10px; padding: 6px; text-align: center; font-size: 12px; background: var(--paper); }
+.rdt-nums small { display: block; font-size: 10px; color: var(--sub); }
+.rdt-nums b { display: block; font-size: 18px; }
