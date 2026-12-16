@@ -807,6 +807,25 @@
     return h;
   }
 
+  // 暗記カードの分野ごとの覚えた割合：分野（漢字の書き取り・ことわざ など）ごとに、覚えた枚数の割合を横棒グラフで見せる
+  function cardFieldChart(lv) {
+    var decks = cardDecks(lv), known = loadKnown(lv), tk = 0, tn = 0;
+    var rows = decks.map(function (d) {
+      var k = d.cards.filter(function (c) { return known[c.id]; }).length; tk += k; tn += d.cards.length;
+      return { name: d.name, k: k, n: d.cards.length, r: d.cards.length ? k / d.cards.length : 0 };
+    }).filter(function (x) { return x.n; });
+    if (!rows.length) return "";
+    var h = '<section class="panel record cfc-box"><h2>暗記カード 分野ごとの覚えた割合（' + esc(lv.name) + '）</h2>';
+    if (!tk) return h + '<p class="muted">まだ「覚えた」にしたカードがありません。暗記カードで「覚えた」を押すと、ここに分野ごとの割合が出ます。</p></section>';
+    var low = rows.slice().sort(function (a, b) { return a.r - b.r; })[0], high = rows.slice().sort(function (a, b) { return b.r - a.r; })[0];
+    h += '<p class="small">全体で <b>' + tk + ' / ' + tn + '枚（' + Math.round(tk / tn * 100) + '%）</b> 覚えました。いちばん進んでいるのは <b>' + esc(high.name) + '</b>、これからなのは <b>' + esc(low.name) + '</b> です。</p><ul class="cfc-bars">' +
+      rows.map(function (x) {
+        var pc = Math.round(x.r * 100);
+        return '<li class="' + (x === low ? 'low' : x === high ? 'high' : '') + '"><span class="cfc-k">' + esc(x.name) + '</span><span class="cfc-bar"><i style="width:' + pc + '%"></i></span><span class="cfc-n">' + pc + '%<small>' + x.k + '/' + x.n + '</small></span></li>';
+      }).join("") + '</ul><p class="small muted"><a href="#/cards/' + lv.key + '">暗記カードを開く</a>（これからの分野から始めるのがおすすめです）</p></section>';
+    return h;
+  }
+
   // 今週のがんばりシール：月〜日の7日に、学習した日（学習日の記録か、学習時間1分以上）はシールをはる。
   // おうちの人が「サイン」をおすと kokugo:v2:sealsign に { "YYYY-MM-DD": 1 } で残し、マスにサインの印をつける。印刷用の1枚もある
   var SEALS = ["🌟", "🍎", "🐻", "🌈", "🎈", "🍀", "🐬"];
@@ -3676,6 +3695,7 @@
     h += hourChart();
     h += redoTeacher(lv);
     h += evMemoLevel(lv);
+    h += cardFieldChart(lv);
     h += renderSpeedHistory(lv);
     h += kindMonthly(lv);
     h += kanjiFixSheet(lv);
