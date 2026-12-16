@@ -6612,6 +6612,9 @@
       rows.push({ done: x.doneToday, html: '<a href="' + path(x.L, "read") + '">' + noLabel(x.L) + '「' + esc(x.L.passage.title) + '」をもう一度読もう</a>' +
         '<span class="muted small">（解いてから' + x.days + '日）</span>' });
     });
+    // 長文の解き直し予定（今日まで）
+    var rdue = redoList().filter(function (x) { return x.due <= today; });
+    if (rdue.length) rows.push({ done: false, html: '長文の解き直し（' + rdue.length + '問）：' + rdue.slice(0, 3).map(function (x) { return esc(x.L.levelName) + ' ' + esc(noLabel(x.L)) + ' 問' + esc(x.Q.kanji); }).join("、") + (rdue.length > 3 ? ' ほか' : '') });
     // 4. めあて
     var g = getGoal();
     if (g) {
@@ -6623,7 +6626,23 @@
     var n = rows.filter(function (r) { return r.done; }).length;
     return '<section class="today-menu" aria-label="今日のメニュー"><div class="tm-head"><b>今日のメニュー</b><span class="muted small">' + n + ' / ' + rows.length + ' できた</span></div><ul>' +
       rows.map(function (r) { return '<li class="' + (r.done ? "done" : "") + '"><span class="tm-check" aria-hidden="true">' + (r.done ? "✓" : "") + '</span><span>' + r.html + '</span></li>'; }).join("") +
-      '</ul></section>' + pmMemoHome() + dayGoalHTML(todayLog);
+      '</ul><div class="btn-row tdl-btn"><button class="btn small" data-act="tdl-print">🖨 チェックリストを印刷</button></div>' + tdlSheet(rows) + '</section>' + pmMemoHome() + dayGoalHTML(todayLog);
+  }
+  view.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest('[data-act="tdl-print"]'); if (!b) return;
+    var sh = b.closest(".today-menu").querySelector(".tdl-sheet"), root = document.createElement("div");
+    root.id = "tdl-print-root"; root.innerHTML = sh.outerHTML; document.body.appendChild(root);
+    document.body.classList.add("printing-tdl"); window.print();
+    setTimeout(function () { document.body.classList.remove("printing-tdl"); if (root.parentNode) root.parentNode.removeChild(root); }, 500);
+  });
+  // 「今日やること」チェックリスト：今日のメニューを、チェックらんつきの1枚にして印刷する
+  function tdlSheet(rows) {
+    var d = new Date(), wd = "日月火水木金土".charAt(d.getDay()), name = curProfile().name;
+    var txt = function (h) { var t = document.createElement("div"); t.innerHTML = h; return t.textContent; };
+    return '<div class="tdl-sheet" aria-hidden="true"><h2>今日やること</h2><p class="tdl-date">' + (d.getMonth() + 1) + '月' + d.getDate() + '日（' + wd + '）' + (name ? '　' + esc(name) : '') + '</p><ol>' +
+      rows.map(function (r) { return '<li><span class="tdl-box">' + (r.done ? '✓' : '') + '</span>' + esc(txt(r.html)) + '</li>'; }).join("") +
+      '<li><span class="tdl-box"></span>（自分で決めたこと）<span class="tdl-line"></span></li></ol>' +
+      '<div class="tdl-memo"><b>できたこと・気づいたこと</b><i></i><i></i><i></i></div><div class="tdl-sign">おうちの人のサイン<span></span></div></div>';
   }
 
   // ------------------------------------------------------------ ホームのお知らせ（2つ以上あるときは1つにたたむ）

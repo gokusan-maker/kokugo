@@ -1897,3 +1897,20 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .rdt-nums small { display: block; font-size: 10px; color: var(--sub); }
 .rdt-nums b { display: block; font-size: 18px; }
 .crd-table td.crd-late { color: var(--ng); font-weight: 600; }
+.tdl-btn { margin-top: 6px; }
+.tdl-sheet { display: none; }
+@media print {
+  body.printing-tdl { background: #fff; }
+  body.printing-tdl > :not(#tdl-print-root) { display: none !important; }
+  body.printing-tdl #tdl-print-root .tdl-sheet { display: block; color: #000; font-size: 13pt; }
+  body.printing-tdl .tdl-sheet h2 { font-size: 22pt; margin: 0 0 4pt; border-bottom: 2pt solid #000; }
+  body.printing-tdl .tdl-date { margin: 0 0 12pt; font-size: 12pt; }
+  body.printing-tdl .tdl-sheet ol { list-style: none; padding: 0; margin: 0; }
+  body.printing-tdl .tdl-sheet li { display: flex; align-items: center; gap: 10pt; padding: 9pt 0; border-bottom: 0.6pt dotted #666; }
+  body.printing-tdl .tdl-box { flex: none; width: 16pt; height: 16pt; border: 1.2pt solid #000; text-align: center; line-height: 16pt; }
+  body.printing-tdl .tdl-line { flex: 1; border-bottom: 0.6pt solid #000; height: 14pt; }
+  body.printing-tdl .tdl-memo { margin-top: 18pt; }
+  body.printing-tdl .tdl-memo i { display: block; height: 26pt; border-bottom: 0.6pt solid #000; }
+  body.printing-tdl .tdl-sign { margin-top: 16pt; text-align: right; }
+  body.printing-tdl .tdl-sign span { display: inline-block; width: 40mm; height: 14mm; border: 0.8pt solid #000; vertical-align: middle; margin-left: 6pt; }
+}
