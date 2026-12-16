@@ -3305,6 +3305,40 @@
     }).join("、") + '</p>';
   }
 
+  // 冬休みテキストの「今日のひとこと」：その日の結果に合わせて、決まった文の中からはげましのことばを1つ出す（同じ日は同じ文）
+  var WW = {
+    left: ["あと少しで今日の分がおわるよ。のこりも、この調子でいこう。", "ここまでよくがんばったね。のこりを終わらせて、今日のシールをもらおう。"],
+    perfect: ["全部正解！ 今日のあなたは、まさに満点の冬休み。", "漢字も語句も長文も、ぜんぶできたね。この力を明日につなげよう。"],
+    chobun: ["長文が全問正解！ 根拠を見つける目が、しっかり育っているね。", "長文はばっちり。答えの理由を本文から言えるのは、大きな力だよ。"],
+    kanji: ["漢字が満点！ コツコツ覚えたことが、ちゃんと身についているね。", "漢字テストはパーフェクト。この調子で語句も仲間にしよう。"],
+    good: ["よくできたね。まちがえたところを解説で見直せば、もっと強くなれるよ。", "いい調子！ ×の種類を確かめておくと、次はもっと点がのびるよ。"],
+    tough: ["今日はむずかしかったね。でも、最後までやりきったことがいちばん大事。", "点数より、最後まで取り組んだことがえらい。解説を読んで、明日またチャレンジしよう。"],
+    first: "1日目、スタートおめでとう！ 20日間の冬休みテキスト、いっしょに進めていこう。",
+    half: "これで折り返し地点！ 半分まで来たあなたなら、最後まで行けるよ。",
+    last: "20日間、本当によくがんばりました！ 冬休みにつけた力は、新しい学期でもきっと役に立つよ。"
+  };
+  function winterWord(L, st, qOk) {
+    var nq = L.passage.questions.length, nk = testItems(L.kanji).length, ng = testItems(L.goku).length;
+    var k = st.kanji.graded ? testScore(L, st, "kanji") : null, g = st.goku.graded ? testScore(L, st, "goku") : null;
+    var lv = levelOf(L.level), total = lv.lessons.length, pick = function (a) { return a[(L.no - 1) % a.length]; }, t, sub = "";
+    if (!dayDone(L)) {
+      var rest = [];
+      if (!st.kanji.graded) rest.push("漢字テスト"); if (!st.goku.graded) rest.push(goName(L));
+      if (L.passage.questions.some(function (Q) { var x = st.q[Q.no]; return !x || !x.graded; })) rest.push("長文");
+      t = rest.length === 3 ? "今日の分は、まだこれから。一つずつ進めていこう！" : pick(WW.left); sub = "のこり：" + rest.join("・");
+    } else {
+      var rate = (k + g + qOk) / (nk + ng + nq);
+      if (k === nk && g === ng && qOk === nq) t = pick(WW.perfect);
+      else if (qOk === nq) t = pick(WW.chobun);
+      else if (k === nk) t = pick(WW.kanji);
+      else if (rate >= 0.6) t = pick(WW.good);
+      else t = pick(WW.tough);
+      if (L.no === 1) sub = WW.first; else if (L.no === Math.ceil(total / 2)) sub = WW.half; else if (L.no === total) sub = WW.last;
+      else { var dn = lv.lessons.filter(dayDone).length; sub = "冬休みテキスト " + dn + " / " + total + " 日分 おわったよ。"; }
+    }
+    return '<div class="panel ww-box"><span class="ww-icon" aria-hidden="true">⛄</span><div><b class="ww-h">今日のひとこと</b><p class="ww-t">' + esc(t) + '</p>' + (sub ? '<p class="small muted ww-s">' + esc(sub) + '</p>' : '') + '</div></div>';
+  }
+
   function renderResult(L, st) {
     var P = L.passage;
     var qOk = 0, judged = 0, judgedOk = 0, missed = {};
@@ -3329,6 +3363,7 @@
       '<div>長文（選択問題）<b>' + qOk + '</b>/ ' + P.questions.length + '</div>' +
       '<div>○×の判断の正確さ<b>' + (judged ? Math.round(judgedOk / judged * 100) + "%" : "―") + '</b>' + (judged ? judgedOk + " / " + judged + " か所" : "区切りに○×をつけよう") + '</div>' +
       '</div>';
+    if (L.winter) h += winterWord(L, st, qOk);
     h += threeLines(L, st, missed);
     h += preReview(L, st);
     h += rmPanel(L, st);

@@ -1882,3 +1882,8 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
   body.printing-ngt .ngt-as li { break-inside: avoid; margin: 2pt 0; }
   body.printing-ngt .ngt-as small { margin-left: 6pt; color: #555; font-size: 8pt; }
 }
+.ww-box { display: flex; gap: 10px; align-items: flex-start; background: var(--accent-soft); border-color: var(--accent); margin-top: 12px; }
+.ww-icon { font-size: 28px; line-height: 1; }
+.ww-h { font-size: 13px; color: var(--accent); }
+.ww-t { margin: 2px 0 0; font-weight: 600; }
+.ww-s { margin: 4px 0 0; }
