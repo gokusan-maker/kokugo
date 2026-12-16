@@ -933,6 +933,38 @@
       '<div class="wprog-days">' + lv.lessons.map(function (L) { return '<a href="' + path(L, "cover") + '" class="' + (dayDone(L) ? "on" : "") + '" title="第' + L.no + '日">' + L.no + '</a>'; }).join("") + '</div></div>';
   }
 
+  // 冬休みテキストの「ふり返りシート」：20日分の点数と「今日のひとこと」をならべた1枚を印刷する
+  function winterSheet(lv, start) {
+    var rows = [], dn = 0, sk = 0, nk = 0, sg = 0, ng = 0, sc = 0, nc = 0;
+    lv.lessons.forEach(function (L) {
+      var st = load(L), P = L.passage, q = 0, qd = 0;
+      P.questions.forEach(function (Q) { var x = st.q[Q.no]; if (x && x.graded) { qd++; if (x.pick === Q.answer) q++; } });
+      var k = st.kanji.graded ? testScore(L, st, "kanji") : null, g = st.goku.graded ? testScore(L, st, "goku") : null, done = dayDone(L);
+      if (done) dn++;
+      if (k !== null) { sk += k; nk += testItems(L.kanji).length; }
+      if (g !== null) { sg += g; ng += testItems(L.goku).length; }
+      sc += q; nc += qd;
+      var d = start ? dateOfDay(start, L.no) : null;
+      rows.push('<tr' + (done ? ' class="ws-done"' : '') + '><td>' + L.no + '日' + (d ? '<br><small>' + (d.getMonth() + 1) + '/' + d.getDate() + '</small>' : '') + '</td>' +
+        '<td>' + (k === null ? '' : k + '/' + testItems(L.kanji).length) + '</td><td>' + (g === null ? '' : g + '/' + testItems(L.goku).length) + '</td><td>' + (qd ? q + '/' + qd : '') + '</td>' +
+        '<td class="ws-w">' + (done ? esc(winterWordText(L, st, q).t) : '') + '</td></tr>');
+    });
+    var pc = function (a, b) { return b ? Math.round(a / b * 100) + '%' : '―'; }, name = curProfile().name;
+    return '<section class="panel ws-box"><h2>📝 冬休みのふり返りシート</h2><p class="small">' + lv.lessons.length + '日分の点数と「今日のひとこと」を1枚にまとめます。終わった日は ' + dn + ' / ' + lv.lessons.length + ' 日です。' +
+      '冬休みの最後に印刷して、おうちの人や先生に見せよう。</p><div class="btn-row"><button class="btn" data-act="ws-print">ふり返りシートを印刷する</button></div>' +
+      '<div class="ws-sheet" aria-hidden="true"><h2>冬休みのふり返りシート（' + esc(lv.name) + '）</h2><p class="ws-sub">' + (name ? esc(name) + '　' : '') + '作成日 ' + ymd(new Date()) + '　終えた日 ' + dn + ' / ' + lv.lessons.length + '日</p>' +
+      '<p class="ws-tot">正答率　漢字 <b>' + pc(sk, nk) + '</b>　語句 <b>' + pc(sg, ng) + '</b>　長文 <b>' + pc(sc, nc) + '</b></p>' +
+      '<table class="ws-table"><thead><tr><th>日</th><th>漢字</th><th>語句</th><th>長文</th><th>今日のひとこと</th></tr></thead><tbody>' + rows.join("") + '</tbody></table>' +
+      '<div class="ws-memo"><div><b>冬休みにがんばったこと</b><i></i><i></i></div><div><b>3学期のめあて</b><i></i><i></i></div></div><div class="ws-sign">おうちの人・先生から<span></span></div></div></section>';
+  }
+  view.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest('[data-act="ws-print"]'); if (!b) return;
+    var sh = b.closest(".ws-box").querySelector(".ws-sheet"), root = document.createElement("div");
+    root.id = "ws-print-root"; root.innerHTML = sh.outerHTML; document.body.appendChild(root);
+    document.body.classList.add("printing-ws"); window.print();
+    setTimeout(function () { document.body.classList.remove("printing-ws"); if (root.parentNode) root.parentNode.removeChild(root); }, 500);
+  });
+
   function renderWinterDates(lv) {
     var start = getStart(lv), h = '<div class="panel winter-dates">' + winterProgress(lv, start) +
       '<label>冬休みの学習を始める日 <input type="date" class="start-date" data-level="' + lv.key + '" value="' + esc(start) + '"></label>';
@@ -949,7 +981,7 @@
     } else {
       h += '<span class="muted small">開始日を決めると、各日に日付が入り、「今日の分」をすぐ開けます。</span>';
     }
-    return h + renderFuriNote(lv) + '</div>' + winterCalendar(lv, start) + renderStamps(lv) + renderCheckSheet(lv);
+    return h + renderFuriNote(lv) + '</div>' + winterCalendar(lv, start) + winterSheet(lv, start) + renderStamps(lv) + renderCheckSheet(lv);
   }
 
   // 冬休みテキストの進み具合カレンダー：開始日から20日分を、日曜はじまりのカレンダーのマスで見せる。
@@ -3336,7 +3368,7 @@
     half: "これで折り返し地点！ 半分まで来たあなたなら、最後まで行けるよ。",
     last: "20日間、本当によくがんばりました！ 冬休みにつけた力は、新しい学期でもきっと役に立つよ。"
   };
-  function winterWord(L, st, qOk) {
+  function winterWordText(L, st, qOk) {
     var nq = L.passage.questions.length, nk = testItems(L.kanji).length, ng = testItems(L.goku).length;
     var k = st.kanji.graded ? testScore(L, st, "kanji") : null, g = st.goku.graded ? testScore(L, st, "goku") : null;
     var lv = levelOf(L.level), total = lv.lessons.length, pick = function (a) { return a[(L.no - 1) % a.length]; }, t, sub = "";
@@ -3355,6 +3387,10 @@
       if (L.no === 1) sub = WW.first; else if (L.no === Math.ceil(total / 2)) sub = WW.half; else if (L.no === total) sub = WW.last;
       else { var dn = lv.lessons.filter(dayDone).length; sub = "冬休みテキスト " + dn + " / " + total + " 日分 おわったよ。"; }
     }
+    return { t: t, sub: sub };
+  }
+  function winterWord(L, st, qOk) {
+    var w = winterWordText(L, st, qOk), t = w.t, sub = w.sub;
     return '<div class="panel ww-box"><span class="ww-icon" aria-hidden="true">⛄</span><div><b class="ww-h">今日のひとこと</b><p class="ww-t">' + esc(t) + '</p>' + (sub ? '<p class="small muted ww-s">' + esc(sub) + '</p>' : '') + '</div></div>';
   }
 
