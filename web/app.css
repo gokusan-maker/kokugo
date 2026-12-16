@@ -1931,3 +1931,5 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
   body.printing-ws .ws-sign { margin-top: 8pt; text-align: right; }
   body.printing-ws .ws-sign span { display: inline-block; width: 60mm; height: 14mm; border: 0.8pt solid #000; vertical-align: middle; margin-left: 6pt; }
 }
+.emr-table td.emr-ok { color: var(--ok); font-weight: 600; }
+.emr-table td.emr-ng { color: var(--ng); font-weight: 600; }

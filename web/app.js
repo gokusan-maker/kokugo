@@ -3394,6 +3394,48 @@
     return '<div class="panel ww-box"><span class="ww-icon" aria-hidden="true">⛄</span><div><b class="ww-h">今日のひとこと</b><p class="ww-t">' + esc(t) + '</p>' + (sub ? '<p class="small muted ww-s">' + esc(sub) + '</p>' : '') + '</div></div>';
   }
 
+  // 根拠メモのふり返り：設問ごとに、自分で印をつけた行（根拠メモ）と正しい根拠の行をくらべ、重なった行とずれた行数を出す
+  function evMemoCmp(Q, qs) {
+    var ev = evidenceLines(Q), evs = Object.keys(ev).map(Number).sort(function (a, b) { return a - b; }), mk = (qs.marks || []).slice().sort(function (a, b) { return a - b; });
+    var hit = mk.filter(function (n) { return ev[n]; }), gap = null;
+    if (mk.length && !hit.length) mk.forEach(function (n) { evs.forEach(function (e) { var d = Math.abs(n - e); if (gap === null || d < gap) gap = d; }); });
+    return { mk: mk, evs: evs, hit: hit, gap: hit.length ? 0 : gap };
+  }
+  function lnRange(a) {
+    if (!a.length) return "―";
+    var out = [], s0 = a[0], p = a[0];
+    for (var i = 1; i <= a.length; i++) { if (i < a.length && a[i] === p + 1) { p = a[i]; continue; } out.push(s0 === p ? String(s0) : s0 + "〜" + p); if (i < a.length) { s0 = p = a[i]; } }
+    return out.join("・") + "行";
+  }
+  function evMemoReview(L, st) {
+    var rows = [], nm = 0, nh = 0;
+    L.passage.questions.forEach(function (Q) {
+      var qs = st.q[Q.no]; if (!qs || !qs.graded) return;
+      var c = evMemoCmp(Q, qs); if (c.mk.length) { nm++; if (c.hit.length) nh++; }
+      rows.push('<tr><td>問' + esc(Q.kanji) + '</td><td>' + lnRange(c.mk) + '</td><td>' + lnRange(c.evs) + '</td><td class="' + (c.hit.length ? 'emr-ok' : c.mk.length ? 'emr-ng' : '') + '">' +
+        (!c.mk.length ? '印なし' : c.hit.length ? '◎ 重なった' : c.gap + '行ずれ') + '</td></tr>');
+    });
+    if (!rows.length) return "";
+    var msg = !nm ? '本文の行をタップして根拠に印をつけてから答えると、ここで正しい根拠とくらべられます。' : nh === nm ? '印をつけた設問は、すべて根拠と重なりました。根拠を見つける力がついています！' : 'ずれた設問は、正しい根拠の行を本文で読み直して、どこに書いてあったかを確かめよう。';
+    return '<div class="panel emr-box"><h3>根拠メモのふり返り</h3><div class="table-wrap"><table class="dl-table emr-table"><thead><tr><th>設問</th><th>自分の印</th><th>正しい根拠</th><th>くらべ</th></tr></thead><tbody>' + rows.join("") + '</tbody></table></div><p class="small muted">' + msg + '</p></div>';
+  }
+  // 先生・保護者ページ：このレベルの根拠メモのまとめ（印をつけた設問のうち、根拠と重なった割合と、ずれの平均）
+  function evMemoLevel(lv) {
+    var n = 0, hit = 0, gs = 0, gn = 0, none = 0;
+    lv.lessons.forEach(function (L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) {
+        var qs = st.q[Q.no]; if (!qs || !qs.graded) return;
+        var c = evMemoCmp(Q, qs); if (!c.mk.length) { none++; return; }
+        n++; if (c.hit.length) hit++; else { gs += c.gap; gn++; }
+      });
+    });
+    if (!n && !none) return "";
+    return '<section class="panel record emr-lv"><h2>根拠メモ（' + esc(lv.name) + '）</h2>' + (n ?
+      '<p>印をつけて答えた設問 <b>' + n + '問</b> のうち、正しい根拠と重なったのは <b>' + hit + '問（' + Math.round(hit / n * 100) + '%）</b>' + (gn ? '、ずれた設問は平均 <b>' + (Math.round(gs / gn * 10) / 10) + '行</b> はなれていました' : '') + '。</p>' : '') +
+      (none ? '<p class="small muted">印をつけずに答えた設問：' + none + '問。本文の根拠の行に印をつけてから答えるようにすすめてください。</p>' : '') + '</section>';
+  }
+
   function renderResult(L, st) {
     var P = L.passage;
     var qOk = 0, judged = 0, judgedOk = 0, missed = {};
@@ -3421,6 +3463,7 @@
     if (L.winter) h += winterWord(L, st, qOk);
     h += threeLines(L, st, missed);
     h += preReview(L, st);
+    h += evMemoReview(L, st);
     h += rmPanel(L, st);
     var taR = taAll()[key(L)];
     if (taR && taR.end) h += taDone(L, taR);
@@ -3632,6 +3675,7 @@
     h += renderMonthly();
     h += hourChart();
     h += redoTeacher(lv);
+    h += evMemoLevel(lv);
     h += renderSpeedHistory(lv);
     h += kindMonthly(lv);
     h += kanjiFixSheet(lv);
