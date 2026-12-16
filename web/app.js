@@ -7679,15 +7679,17 @@
           if (q.pick === Q.answer) ok++; else { picks[q.pick] = (picks[q.pick] || 0) + 1; who.push(f.name); }
         });
         if (!n) return;
-        var worst = Object.keys(picks).sort(function (a, b) { return picks[b] - picks[a]; })[0];
+        picks[Q.answer] = ok;
+        var worst = Object.keys(picks).filter(function (k) { return k !== Q.answer; }).sort(function (a, b) { return picks[b] - picks[a]; })[0];
         var wc = worst ? Q.choices.filter(function (c) { return c.kana === worst; })[0] : null;
-        rows.push({ L: L, Q: Q, n: n, ok: ok, worst: worst, wn: worst ? picks[worst] : 0, wc: wc, who: who });
+        rows.push({ L: L, Q: Q, n: n, ok: ok, worst: worst, wn: worst ? picks[worst] : 0, wc: wc, who: who, picks: picks });
       });
     });
     var h = classQRank(rows) + '<section class="panel record"><h2>設問ごとの正答率</h2>';
     if (!rows.length) return h + '<p class="muted">長文の設問の答え合わせの記録がまだありません。</p></section>';
     h += '<p class="muted small">正答率の低い順。「多かったまちがい」は、いちばん多く選ばれた×の選択肢と、その×の種類です。授業でとり上げる設問を選ぶのに使えます。</p>' +
       '<div class="table-wrap"><table class="dl-table qstat"><thead><tr><th>回・問</th><th>種類</th><th>正答率</th><th>多かったまちがい</th></tr></thead><tbody>';
+    var sheet = cqsSheet(lv, rows.slice());
     rows.sort(function (a, b) { return a.ok / a.n - b.ok / b.n || b.n - a.n; });
     rows.forEach(function (r) {
       var rate = Math.round(r.ok / r.n * 100);
@@ -7695,8 +7697,27 @@
         '<td><span class="qs-bar"><i style="width:' + rate + '%"></i></span>' + rate + '%<span class="muted small">（' + r.ok + '/' + r.n + '）</span></td>' +
         '<td>' + (r.worst ? r.worst + '（' + r.wn + '人）' + (r.wc && r.wc.type ? ' ' + esc(r.wc.type + ' ' + TYPE[r.wc.type].name) : '') : '―') + '</td></tr>';
     });
-    return h + '</tbody></table></div></section>';
+    return h + '</tbody></table></div><div class="btn-row"><button class="btn" data-act="cqs-print">回ごと・設問ごとの正答率表を印刷する（A4）</button></div>' + sheet + '</section>';
   }
+  // 印刷用：回の順に、設問ごとの正答率と、ア〜エそれぞれを選んだ人数をならべた表（A4）
+  function cqsSheet(lv, rows) {
+    var unit = lv.unit || "回", body = "", prev = null;
+    rows.forEach(function (r) {
+      var rate = Math.round(r.ok / r.n * 100), first = prev !== r.L.no; prev = r.L.no;
+      body += '<tr' + (first ? ' class="cqs-first"' : '') + '><td>' + (first ? '第' + r.L.no + unit : '') + '</td><td>問' + esc(r.Q.kanji) + '</td><td class="cqs-k">' + esc(r.Q.kind) + '</td>' +
+        ["ア", "イ", "ウ", "エ"].map(function (k) { var v = r.picks[k] || 0; return '<td class="' + (k === r.Q.answer ? 'cqs-ans' : '') + '">' + (v || '') + (k === r.Q.answer ? '◯' : '') + '</td>'; }).join("") +
+        '<td class="' + (rate < 50 ? 'cqs-low' : '') + '"><b>' + rate + '%</b></td><td>' + r.n + '</td></tr>';
+    });
+    return '<div class="cqs-sheet" aria-hidden="true"><h2>設問ごとの正答率（' + esc(lv.name) + '・' + classFiles.length + '人）</h2><p class="cqs-sub">作成日 ' + ymd(new Date()) + '　◯＝正解の記号。数字はその記号を選んだ人数。正答率50%未満は太わく。</p>' +
+      '<table class="cqs-table"><thead><tr><th>' + unit + '</th><th>問</th><th>種類</th><th>ア</th><th>イ</th><th>ウ</th><th>エ</th><th>正答率</th><th>人数</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+  }
+  view.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest('[data-act="cqs-print"]'); if (!b) return;
+    var sh = b.closest("section").querySelector(".cqs-sheet"), root = document.createElement("div");
+    root.id = "cqs-print-root"; root.innerHTML = sh.outerHTML; document.body.appendChild(root);
+    document.body.classList.add("printing-cqs"); window.print();
+    setTimeout(function () { document.body.classList.remove("printing-cqs"); if (root.parentNode) root.parentNode.removeChild(root); }, 500);
+  });
 
   // よくまちがえる設問ランキング：まちがえた人数の多い順に5問。多かった×の選択肢の×の区切りと解説、まちがえた生徒も出す
   function classQRank(rows) {

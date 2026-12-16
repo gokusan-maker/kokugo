@@ -1933,3 +1933,19 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 }
 .emr-table td.emr-ok { color: var(--ok); font-weight: 600; }
 .emr-table td.emr-ng { color: var(--ng); font-weight: 600; }
+.cqs-sheet { display: none; }
+@media print {
+  body.printing-cqs { background: #fff; }
+  body.printing-cqs > :not(#cqs-print-root) { display: none !important; }
+  body.printing-cqs #cqs-print-root .cqs-sheet { display: block; color: #000; font-size: 8.5pt; }
+  body.printing-cqs .cqs-sheet h2 { font-size: 13pt; margin: 0 0 2pt; border-bottom: 1.2pt solid #000; }
+  body.printing-cqs .cqs-sub { margin: 2pt 0 4pt; font-size: 8pt; }
+  body.printing-cqs .cqs-table { width: 100%; border-collapse: collapse; }
+  body.printing-cqs .cqs-table th, body.printing-cqs .cqs-table td { border: 0.4pt solid #000; padding: 1pt 3pt; text-align: center; line-height: 1.2; }
+  body.printing-cqs .cqs-table thead { display: table-header-group; }
+  body.printing-cqs .cqs-table tr { break-inside: avoid; }
+  body.printing-cqs .cqs-table tr.cqs-first td { border-top: 1pt solid #000; }
+  body.printing-cqs .cqs-table td.cqs-k { text-align: left; }
+  body.printing-cqs .cqs-table td.cqs-ans { background: #eee; font-weight: 700; }
+  body.printing-cqs .cqs-table td.cqs-low { outline: 1.5pt solid #000; outline-offset: -2pt; }
+}
