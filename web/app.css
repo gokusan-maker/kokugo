@@ -1896,3 +1896,4 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .rdt-nums li { border: 1px solid var(--line); border-radius: 10px; padding: 6px; text-align: center; font-size: 12px; background: var(--paper); }
 .rdt-nums small { display: block; font-size: 10px; color: var(--sub); }
 .rdt-nums b { display: block; font-size: 18px; }
+.crd-table td.crd-late { color: var(--ng); font-weight: 600; }

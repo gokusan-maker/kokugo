@@ -7220,6 +7220,7 @@
     h += '</div></section>';
     h += classProgress(lv, sums);
     h += classGrowth(lv, sums);
+    h += classRedo(lv);
     h += classRephrase(lv);
     h += classPractice(lv);
     h += classLessonChart(lv);
@@ -7275,6 +7276,33 @@
     h += '<p class="small muted">のせた生徒 ' + up.length + '人・横ばいか下がった生徒 ' + flat + '人' +
       (few.length ? '・取り組んだ' + unit + 'が4つ未満でくらべられない生徒 ' + few.length + '人（' + few.map(esc).join("、") + '）' : '') + '。</p></section>';
     return h;
+  }
+
+  // クラスの解き直しまとめ：生徒ごとに、このレベルの解き直し予定の残り・予定日をすぎた数・終えた数（全レベル）を名前順に表にする
+  function classRedo(lv) {
+    var today = ymd(new Date()), any = false;
+    var rows = classFiles.map(function (f) {
+      var a; try { a = JSON.parse(f.data["kokugo:v2:redo"] || "null") || {}; } catch (e) { a = {}; }
+      var left = 0, due = 0, late = 0, old = null;
+      Object.keys(a).forEach(function (k) {
+        if (k.split("|")[0] !== lv.key || !a[k] || !a[k].d) return;
+        var d = redoDue({ d: a[k].d, s: a[k].s ? 1 : 0 });
+        left++; if (d <= today) due++; if (d < today) { late++; if (!old || d < old) old = d; }
+      });
+      var done = +(f.data["kokugo:v2:redodone"] || 0) || 0;
+      if (left || done) any = true;
+      return { name: f.name, left: left, due: due, late: late, old: old, done: done };
+    }).sort(function (a, b) { return a.name.localeCompare(b.name, "ja"); });
+    var h = '<section class="panel record crd-box"><h2>長文の解き直し（' + esc(lv.name) + '）</h2>';
+    if (!any) return h + '<p class="muted">読みこんだ記録に、解き直しの予定はまだありません（解き直し予定は2026年12月15日から記録しています）。</p></section>';
+    var md = function (s) { var p = s.split("-"); return +p[1] + "/" + +p[2]; };
+    h += '<p class="muted small">長文で×だった設問を、3日後と1週間後に解き直す予定の進み具合です。「すぎた」が多い生徒には声をかけてあげてください。</p>' +
+      '<div class="table-wrap"><table class="dl-table crd-table"><thead><tr><th>生徒</th><th>のこり</th><th>今日まで</th><th>すぎた</th><th>終えた<br><small>全レベル</small></th></tr></thead><tbody>' +
+      rows.map(function (x) {
+        return '<tr><td>' + esc(x.name) + '</td><td>' + x.left + '</td><td>' + x.due + '</td><td' + (x.late ? ' class="crd-late"' : '') + '>' + x.late + (x.old ? '<br><small>' + md(x.old) + '〜</small>' : '') + '</td><td>' + x.done + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
+    var tl = rows.reduce(function (n, x) { return n + x.late; }, 0), tn = rows.filter(function (x) { return x.late; }).length;
+    return h + '<p class="small">' + (tl ? '予定日をすぎた設問があるのは <b>' + tn + '人</b>（合計 ' + tl + '問）です。' : '予定日をすぎた設問はありません。') + '</p></section>';
   }
 
   // がんばり表：生徒ごとの1週間（月〜日）の学習した日と学習時間を、名前順に表にする（順位はつけない）
