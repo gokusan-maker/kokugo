@@ -770,6 +770,9 @@
     var today = ymd(new Date()), due = list.filter(function (x) { return x.due <= today; }), later = list.filter(function (x) { return x.due > today; });
     var md = function (s) { var p = s.split("-"); return +p[1] + "/" + +p[2]; };
     var h = '<section class="panel redo-box"><h2>🔁 長文の解き直し予定</h2>';
+    var kinds = {}; due.forEach(function (x) { kinds[x.Q.kind] = (kinds[x.Q.kind] || 0) + 1; });
+    var kk = Object.keys(kinds).filter(function (k) { return kinds[k] >= 2; });
+    if (kk.length) h += '<div class="redo-kinds"><span class="small">同じ種類をまとめて解く：</span>' + kk.map(function (k) { return '<button class="btn small" data-act="redo-kind" data-kind="' + esc(k) + '">' + esc(k) + '（' + kinds[k] + '問）</button>'; }).join("") + '</div>';
     if (due.length) h += '<p class="small">今日解き直す問題が <b>' + due.length + '問</b> あります。×だった問題を、3日後と1週間後にもう一度解くと、根拠の見つけ方が身につきます。</p><ul class="redo-list">' +
       due.slice(0, 5).map(function (x) {
         return '<li><span><b>' + esc(x.L.levelName) + ' ' + esc(noLabel(x.L)) + ' 問' + esc(x.Q.kanji) + '</b><small>' + esc(x.L.passage.title) + '・' + (x.x.s ? '2回目（1週間後）' : '1回目（3日後）') + '</small></span>' +
@@ -780,6 +783,33 @@
     var dn = +(localStorage.getItem("kokugo:v2:redodone") || 0);
     return h + (dn ? '<p class="small muted">これまでに解き直しを終えた問題：' + dn + '問</p>' : '') + '</section>';
   }
+  // 同じ種類をまとめて解く：今日までの解き直しのうち、選んだ種類の設問を順番に開く（画面を閉じると終わる）
+  var redoQ = null;
+  function redoOpen(k) {
+    var p = k.split("|"), L = lessonOf(p[0], +p[1]); if (!L) return;
+    var st = load(L); if (st.q) delete st.q[p[2]]; save(L, st);
+    location.hash = path(L, "q" + p[2]);
+  }
+  function redoQBar(L, no, qs) {
+    if (!redoQ) return "";
+    var k = L.level + "|" + L.no + "|" + no, i = redoQ.keys.indexOf(k);
+    if (i < 0) return "";
+    var left = redoQ.keys.length - i - 1;
+    return '<div class="panel redoq-bar"><b>🔁 「' + esc(redoQ.kind) + '」をまとめて解き直し中　' + (i + 1) + ' / ' + redoQ.keys.length + '問</b>' +
+      (qs.graded ? (left ? '<button class="btn small primary" data-act="redoq-next" data-i="' + (i + 1) + '">次の「' + esc(redoQ.kind) + '」へ（あと' + left + '問）</button>' : '<span class="small">これで最後です。おつかれさま！</span><button class="btn small" data-act="redoq-end">おわる</button>') : '<span class="small muted">答え合わせをすると、次の問題に進めます。</span>') + '</div>';
+  }
+  view.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest('[data-act="redo-kind"],[data-act="redoq-next"],[data-act="redoq-end"]');
+    if (!b) return;
+    var act = b.dataset.act;
+    if (act === "redo-kind") {
+      var today = ymd(new Date()), kind = b.dataset.kind;
+      var keys = redoList().filter(function (x) { return x.due <= today && x.Q.kind === kind; }).map(function (x) { return x.k; });
+      if (!keys.length) return;
+      redoQ = { kind: kind, keys: keys }; redoOpen(keys[0]);
+    } else if (act === "redoq-next" && redoQ) redoOpen(redoQ.keys[+b.dataset.i]);
+    else if (act === "redoq-end") { redoQ = null; location.hash = "#/"; }
+  });
   view.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest('[data-act="redo-go"]');
     if (!b) return;
@@ -2387,6 +2417,7 @@
       evLines: qs.graded ? evidenceLines(Q) : null,
       note: "行をタップすると印をつけられます。" });
     var own = loadOwn(L, no), hideChoices = ownMode() && !qs.graded && !own.open;
+    h += redoQBar(L, no, qs);
     h += '<div class="panel ws"><h2>問' + Q.kanji + '　' + esc(Q.kind) + '</h2><p>' + esc(Q.prompt) + '</p>' + (qs.graded ? '' : rmHint(L, Q)) +
       (qs.graded ? '' : '<label class="hide-mean-toggle"><input type="checkbox" data-act="ownmode"' + (ownMode() ? " checked" : "") + '> 自分のことばで先に答える<span class="muted small">　選択肢を見る前に、答えを短く書いてみる</span></label>');
     if (hideChoices) {

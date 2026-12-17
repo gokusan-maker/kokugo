@@ -1968,3 +1968,5 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .cu-box p { margin: 4px 0; }
 .cu-list { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 3px; font-size: 13px; }
 .cu-list li span { display: inline-block; min-width: 5.5em; color: var(--sub); }
+.redo-kinds { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; }
+.redoq-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; background: var(--accent-soft); border-color: var(--accent); }
