@@ -917,8 +917,22 @@
     if (due) hints.push({ k: "解き直し", s: "解き直しの日が来た長文の設問が " + due + "問あります。", v: "「前に×だった問題、今ならできるか試してみる？」と、ゲーム感覚で声をかけましょう。できたら大いにほめてください。" });
     var name = curProfile().name;
     return '<section class="panel record vh-box"><h2>💬 声かけのヒント（' + esc(lv.name) + '）</h2><p class="small muted">' + (name ? esc(name) + 'さんの' : '') + '今週（月曜〜今日）と先週の同じ日数のようすから、声かけの例を出しています。点数よりも、続けたこと・考え方をほめるのがコツです。</p>' +
-      '<ul class="vh-list">' + hints.map(function (x) { return '<li><span class="vh-k">' + esc(x.k) + '</span><div><p class="vh-s">' + esc(x.s) + '</p><p class="vh-v">' + esc(x.v) + '</p></div></li>'; }).join("") + '</ul></section>';
+      '<ul class="vh-list">' + hints.map(function (x) { return '<li><span class="vh-k">' + esc(x.k) + '</span><div><p class="vh-s">' + esc(x.s) + '</p><p class="vh-v">' + esc(x.v) + '</p></div></li>'; }).join("") + '</ul>' +
+      '<div class="btn-row"><button class="btn small" data-act="vh-print">🖨 A4 1枚に印刷（冷蔵庫などにはれます）</button></div>' +
+      '<div class="vh-sheet"><h2>今週の声かけメモ' + (name ? '　' + esc(name) + 'さん' : '') + '</h2>' +
+      '<p class="vh-sub">' + (w.mon.getMonth() + 1) + '/' + w.mon.getDate() + '〜' + (w.sun.getMonth() + 1) + '/' + w.sun.getDate() + '　' + esc(lv.name) + '　作成日 ' + ymd(today) + '</p>' +
+      '<ol class="vh-plist">' + hints.map(function (x) { return '<li><b>【' + esc(x.k) + '】</b>' + esc(x.s) + '<p>' + esc(x.v) + '</p></li>'; }).join("") + '</ol>' +
+      '<div class="vh-pmemo"><b>今週ほめたこと・話したこと</b><span></span><span></span><span></span></div>' +
+      '<p class="vh-pnote">点数よりも、続けたこと・考え方をほめるのがコツです。</p></div></section>';
   }
+  view.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest('[data-act="vh-print"]'); if (!b) return;
+    var sh = b.closest(".vh-box").querySelector(".vh-sheet"); if (!sh) return;
+    var root = document.createElement("div");
+    root.id = "vh-print-root"; root.innerHTML = sh.outerHTML; document.body.appendChild(root);
+    document.body.classList.add("printing-vh"); window.print();
+    setTimeout(function () { document.body.classList.remove("printing-vh"); if (root.parentNode) root.parentNode.removeChild(root); }, 500);
+  });
 
   // 先生・保護者ページ：長文の解き直し予定の残り（このレベル）と、これまでに終えた数
   function redoTeacher(lv) {

@@ -2002,3 +2002,17 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .vh-s, .vh-v { margin: 0; }
 .vh-s { font-size: .9em; }
 .vh-v { margin-top: 4px; line-height: 1.6; border-left: 3px solid var(--accent); padding-left: 8px; }
+.vh-sheet { display: none; }
+@media print {
+  body.printing-vh { background: #fff; }
+  body.printing-vh > :not(#vh-print-root) { display: none !important; }
+  body.printing-vh #vh-print-root .vh-sheet { display: block; color: #000; font-size: 12pt; line-height: 1.6; }
+  body.printing-vh .vh-sheet h2 { font-size: 18pt; margin: 0 0 2pt; border-bottom: 1.5pt solid #000; }
+  body.printing-vh .vh-sub { margin: 2pt 0 10pt; font-size: 10pt; }
+  body.printing-vh .vh-plist { padding-left: 1.4em; margin: 0; }
+  body.printing-vh .vh-plist li { margin-bottom: 10pt; break-inside: avoid; }
+  body.printing-vh .vh-plist p { margin: 3pt 0 0; padding: 4pt 8pt; border-left: 3pt solid #000; font-size: 13pt; }
+  body.printing-vh .vh-pmemo { margin-top: 14pt; border: 1pt solid #000; padding: 6pt 8pt; }
+  body.printing-vh .vh-pmemo span { display: block; height: 22pt; border-bottom: 0.5pt dashed #000; }
+  body.printing-vh .vh-pnote { font-size: 9.5pt; margin-top: 8pt; }
+}
