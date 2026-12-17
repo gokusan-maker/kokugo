@@ -372,7 +372,7 @@
     if (m) return { page: "lesson", level: m[1], n: +m[2], step: m[3] };
     m = location.hash.match(/^#\/lesson\/(\d+)\/(\w+)/);   // レベル導入前のURL（基礎）
     if (m) return { page: "lesson", level: "kiso", n: +m[1], step: m[2] };
-    m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today|nigate|miss))?(\/test)?/);
+    m = location.hash.match(/^#\/cards\/([a-z]+)(?:\/(\d+|today|nigate|miss|weak))?(\/test)?/);
     if (m) return { page: "cards", level: m[1], cat: m[2] === undefined ? null : /^\d+$/.test(m[2]) ? +m[2] : m[2], test: !!m[3] };
     m = location.hash.match(/^#\/words(?:\/(cards))?/);
     if (m) return { page: "words", level: lastLevel(), cards: !!m[1] };
@@ -711,7 +711,7 @@
     { k: "redo", name: "長文の解き直し予定", f: function () { return redoBox(); } },
     { k: "cards", name: "暗記カード", f: function (lv) {
       return '<a class="teacher-banner cards-banner" href="#/cards/' + lv.key + '"><b>暗記カード（' + esc(lv.name) + '）</b>' +
-        '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>';
+        '<span>これまでの回の漢字・語句をカードにしました。めくって答えを確かめ、「覚えた」をつけていこう。</span></a>' + weakHome(lv);
     } },
     { k: "pmenu", name: "練習メニュー", f: function (lv) { return practiceMenu(lv); } }
   ];
@@ -6376,10 +6376,37 @@
     return { name: "今日の10枚", inst: "いろいろな分野から10枚。毎日入れかわります。", cards: pool.slice(0, 10) };
   }
 
+  // にがて分野の今日の5枚：覚えた割合がいちばん低い分野（5枚以上・のこりあり）から、日付で決まる5枚（今日覚えた分も今日はのこす）
+  function weakDeck(lv, decks, known) {
+    var today = ymd(new Date()), best = null;
+    decks.forEach(function (d) {
+      if (d.cards.length < 5) return;
+      var left = d.cards.filter(function (c) { return !known[c.id] || known[c.id] === today; });
+      if (!left.length) return;
+      var r = (d.cards.length - left.length) / d.cards.length;
+      if (!best || r < best.r) best = { d: d, r: r, left: left };
+    });
+    if (!best) return null;
+    var seed = 0, t = today + lv.key + best.d.name;
+    for (var i = 0; i < t.length; i++) seed = (seed * 31 + t.charCodeAt(i)) >>> 0;
+    var pool = best.left.slice();
+    for (var j = pool.length - 1; j > 0; j--) { seed = (seed * 1103515245 + 12345) >>> 0; var k = Math.floor(seed / 4294967296 * (j + 1)); var x = pool[j]; pool[j] = pool[k]; pool[k] = x; }
+    var cards = pool.slice(0, 5);
+    return { name: "にがて分野「" + best.d.name + "」今日の5枚", field: best.d.name, inst: best.d.inst, pct: Math.round(best.r * 100), cards: cards,
+      left: cards.filter(function (c) { return !known[c.id]; }).length };
+  }
+  function weakHome(lv) {
+    var w = weakDeck(lv, cardDecks(lv), loadKnown(lv));
+    if (!w) return "";
+    return '<a class="deck today-deck weak-deck" href="#/cards/' + lv.key + '/weak"><b>🎯 にがて分野のおすすめ：' + esc(w.field) + '</b><span>' +
+      (w.left ? '覚えた割合 ' + w.pct + '%。今日の5枚（のこり ' + w.left + ' 枚）でのばそう' : '今日の5枚はぜんぶ覚えました！ また明日') + '</span></a>';
+  }
+
   function renderCards(lv, cat, testMode) {
     var decks = cardDecks(lv), known = loadKnown(lv);
-    var catRaw = cat, nigateMode = cat === "nigate", missMode = cat === "miss";
+    var catRaw = cat, nigateMode = cat === "nigate", missMode = cat === "miss", weakMode = cat === "weak";
     if (cat === "today") { decks = decks.concat([todayDeck(lv, decks, known)]); cat = decks.length - 1; }
+    else if (weakMode) { var wd = weakDeck(lv, decks, known) || { name: "にがて分野", cards: [] }; decks = decks.concat([wd]); cat = decks.length - 1; }
     else if (nigateMode) { decks = decks.concat([nigateDeck(lv, decks, known)]); cat = decks.length - 1; }
     else if (missMode) { decks = decks.concat([missDayDeck(lv, decks, known)]); cat = decks.length - 1; }
     var h = '<section class="hero"><h1>暗記カード（' + esc(lv.name) + '）</h1>' +
@@ -6390,6 +6417,7 @@
         (tdLeft ? 'のこり ' + tdLeft + ' 枚' : '今日の10枚はぜんぶ覚えました！') + '</span></a>';
       var ng = nigateDeck(lv, decks, known);
       var md = missDayDeck(lv, decks, known);
+      h += weakHome(lv);
       if (md.cards.length) h += '<a class="deck today-deck miss-deck" href="#/cards/' + lv.key + '/miss"><b>🔁 今日のまちがい</b><span>今日「もう一度」・×にしたカード ' + md.cards.length + ' 枚をもう一度めくる</span></a>';
       if (ng.cards.length) h += '<a class="deck today-deck nigate-deck" href="#/cards/' + lv.key + '/nigate"><b>にがてカード</b><span>「もう一度」を2回以上押したカード ' + ng.cards.length + ' 枚</span></a>';
       h += '<a class="deck today-deck write-deck" href="#/write/' + lv.key + '"><b>✍ 漢字を手で書く</b><span>書き取りの問題を、画面に指で書いて練習（なぞり書きもできます）</span></a>';
@@ -6405,7 +6433,7 @@
       h += '</div>' + recheckBox(lv, decks, known) + cardDayCal() + nigatePrintBox(lv, decks);
       return h + '<div class="pager"><a class="btn" href="#/level/' + lv.key + '">← 学習の一覧へ</a></div>';
     }
-    var d = decks[cat], key = lv.key + "/" + (nigateMode ? "nigate" : missMode ? "miss" : cat);
+    var d = decks[cat], key = lv.key + "/" + (nigateMode ? "nigate" : missMode ? "miss" : weakMode ? "weak" : cat);
     if (testMode) return h + renderCardTest(lv, d, catRaw, known);
     var left = d.cards.filter(function (c) { return !known[c.id]; });
     var opt = cardOpt();
@@ -6429,6 +6457,8 @@
       '<option value="rev"' + (opt.dir === "rev" ? " selected" : "") + '>答え→問題</option></select></label></div>';
     if (!cardState.order.length && missMode) {
       h += '<div class="panel"><p>今日のまちがいカードは、いまはありません。今日「もう一度」を押したカードや、テストモードで×にしたカードがここに集まります。</p></div>';
+    } else if (!cardState.order.length && weakMode) {
+      h += '<div class="panel"><p>今日の「にがて分野」5枚は、ぜんぶ覚えました！ また明日、新しい5枚が出ます。</p><div class="btn-row"><a class="btn" href="#/cards/' + lv.key + '">分野の一覧へ</a></div></div>';
     } else if (!cardState.order.length && nigateMode) {
       h += '<div class="panel"><p>にがてカードはありません。「もう一度」を2回以上押したカードがここに集まります。</p></div>';
     } else if (!cardState.order.length) {

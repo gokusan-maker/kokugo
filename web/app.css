@@ -1986,3 +1986,5 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
   body.printing-cws .cws-table td.cws-memo { width: 45mm; }
   body.printing-cws .cws-table tr { break-inside: avoid; }
 }
+.weak-deck { border-color: var(--accent, #c77d00); }
+.cards-banner + .weak-deck { margin-top: 8px; }
