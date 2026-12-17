@@ -819,6 +819,42 @@
     location.hash = path(L, "q" + p[2]);
   });
 
+  // 読む前の予想：題名と最初の段落だけを見て、どんな話かを1行で予想する。結果の画面で、読み終えたあとの自分の感想とくらべる。
+  // kokugo:v2:yoso に { "レベル|回": { t: 予想, d: 日付, r: 0〜2（読んだあとの自己評価：ぴったり・半分・ちがった） } }（新しいキー）
+  function yosoAll() { try { return JSON.parse(localStorage.getItem("kokugo:v2:yoso")) || {}; } catch (e) { return {}; } }
+  function yosoSave(a) { try { localStorage.setItem("kokugo:v2:yoso", JSON.stringify(a)); } catch (e) { /* 続ける */ } }
+  var YOSO_R = ["ぴったり当たった", "半分くらい当たった", "思っていた話とちがった"];
+  function yosoBox(L) {
+    var y = yosoAll()[L.level + "|" + L.no], pa = paragraphs(L.passage)[0];
+    var first = L.passage.lines.slice(pa.s - 1, pa.e).map(function (line) { return line.map(function (g) { return g.t; }).join(""); }).join("");
+    var h = '<details class="panel ys-box"' + (y ? '' : ' open') + '><summary>🔮 読む前の予想' + (y ? '　<span class="small ys-done">予想：' + esc(y.t) + '</span>' : '') + '</summary>' +
+      '<p class="small muted">題名と最初の段落だけを読んで、どんな話（文章）になりそうか、1行で予想しよう。読み終えたら、結果の画面でくらべます。</p>' +
+      '<div class="ys-first"><b>' + esc(L.passage.kind) + '「' + esc(L.passage.title) + '」</b><p>' + esc(first) + '</p></div>' +
+      '<label class="small ys-lab">予想（1行）<input type="text" class="ys-in" maxlength="60" value="' + esc(y ? y.t : "") + '" placeholder="例：主人公が友だちとけんかして、仲直りする話"></label>' +
+      '<div class="btn-row"><button class="btn small primary" data-act="ys-save" data-lv="' + L.level + '" data-no="' + L.no + '">予想を保存</button></div></details>';
+    return h;
+  }
+  function yosoReview(L) {
+    var y = yosoAll()[L.level + "|" + L.no];
+    if (!y) return "";
+    var r = typeof y.r === "number" ? y.r : -1;
+    var msg = r === 0 ? '題名と書き出しから、話の中心をつかめていました。この読み方を続けよう。' : r === 1 ? '大まかな方向は合っていました。どこからずれたのか、本文で話が変わるところをさがしてみよう。' : r === 2 ? '予想とちがった所こそ、筆者や作者が伝えたかった所かもしれません。どこで「あれ？」と思ったかを思い出そう。' : '読み終えた今、予想は当たっていましたか？ 近いものを選ぼう。';
+    return '<div class="panel ys-rev"><h3>🔮 読む前の予想とくらべよう</h3><p>読む前の予想：<b>' + esc(y.t) + '</b></p><div class="btn-row ys-rate">' +
+      YOSO_R.map(function (t, i) { return '<button class="btn small' + (i === r ? ' primary' : '') + '" data-act="ys-rate" data-lv="' + L.level + '" data-no="' + L.no + '" data-r="' + i + '" aria-pressed="' + (i === r) + '">' + t + '</button>'; }).join("") +
+      '</div><p class="small muted">' + msg + '</p></div>';
+  }
+  view.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest('[data-act="ys-save"],[data-act="ys-rate"]');
+    if (!b) return;
+    var a = yosoAll(), k = b.dataset.lv + "|" + b.dataset.no, y = window.scrollY;
+    if (b.dataset.act === "ys-save") {
+      var inp = b.closest(".ys-box").querySelector(".ys-in"), t = inp ? inp.value.trim() : "";
+      if (!t) { toast("予想を1行で書こう"); if (inp) inp.focus(); return; }
+      a[k] = { t: t, d: ymd(new Date()), r: a[k] && typeof a[k].r === "number" ? a[k].r : undefined }; yosoSave(a); toast("予想を保存しました。読み終えたら結果の画面でくらべよう");
+    } else { if (!a[k]) return; a[k].r = +b.dataset.r; yosoSave(a); }
+    render(); window.scrollTo(0, y);
+  });
+
   // 先生・保護者ページ：長文の解き直し予定の残り（このレベル）と、これまでに終えた数
   function redoTeacher(lv) {
     var list = redoList().filter(function (x) { return x.L.level === lv.key; }), today = ymd(new Date());
@@ -1773,7 +1809,7 @@
   function renderRead(L) {
     var pr = preRead(L);
     if (pr.gate) return '<h2>4　長文を読む</h2><p class="muted">まず設問を読んで、どこに注意して読むかをメモしよう。</p>' + pr.html;
-    return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' + pr.html +
+    return '<h2>4　長文を読む</h2><p class="muted">傍線部①②③に注意しながら、最後まで読みましょう。本文は横にスクロールできます。</p>' + yosoBox(L) + pr.html +
       renderTTS() + renderOndoku(L) + renderSpeed(L) +
       '<div class="btn-row"><button class="btn small" data-act="bigprint">🖨 本文だけを大きな文字で印刷</button><span class="muted small">音読や書きこみ用（縦書き・行番号つき）</span></div>' + renderBigPrint(L) +
       '<p class="muted small">本文の行をタップすると、しおり（🔖）をはさめます。もう一度タップで外れます。<a href="#/bookmarks">しおりの一覧</a></p>' +
@@ -3566,6 +3602,7 @@
     h += threeLines(L, st, missed);
     h += preReview(L, st);
     h += evMemoReview(L, st);
+    h += yosoReview(L);
     h += rmPanel(L, st);
     var taR = taAll()[key(L)];
     if (taR && taR.end) h += taDone(L, taR);

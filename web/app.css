@@ -1988,3 +1988,10 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 }
 .weak-deck { border-color: var(--accent, #c77d00); }
 .cards-banner + .weak-deck { margin-top: 8px; }
+.ys-box summary { cursor: pointer; font-weight: bold; }
+.ys-done { font-weight: normal; color: var(--muted, #666); }
+.ys-first { background: var(--accent-soft); border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+.ys-first p { margin: 4px 0 0; font-size: .95em; line-height: 1.7; }
+.ys-lab { display: block; }
+.ys-in { width: 100%; box-sizing: border-box; margin-top: 4px; }
+.ys-rate { flex-wrap: wrap; }
