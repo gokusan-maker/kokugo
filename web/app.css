@@ -1958,3 +1958,9 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .cfc-bars li.low .cfc-k { color: var(--ng); font-weight: 600; }
 .cfc-n { text-align: right; font-weight: 600; }
 .cfc-n small { display: block; font-weight: normal; font-size: 10px; color: var(--sub); }
+.wcmp-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.wcmp-table th, .wcmp-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: center; }
+.wcmp-table tbody th { text-align: left; font-weight: normal; color: var(--sub); }
+.wcmp-table tr.up td:last-child { background: var(--ok-soft); }
+.wcmp-up { color: var(--ok); font-size: 12px; }
+.wcmp-msg { margin: 8px 0 0; }

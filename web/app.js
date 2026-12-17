@@ -705,6 +705,7 @@
     { k: "time", name: "学習時間の目標", f: function () { return renderTimeGoal(); } },
     { k: "cal", name: "学習カレンダー", f: function () { return renderCalendar(); } },
     { k: "seal", name: "今週のがんばりシール", f: function () { return sealBoard(); } },
+    { k: "wcmp", name: "先週とくらべて", f: function () { return weekCompare(); } },
     { k: "badges", name: "バッジ", f: function () { return renderBadges(); } },
     { k: "review", name: "まちがい直しのお知らせ", f: function (lv) { return reviewBanner(lv); } },
     { k: "redo", name: "長文の解き直し予定", f: function () { return redoBox(); } },
@@ -824,6 +825,39 @@
         return '<li class="' + (x === low ? 'low' : x === high ? 'high' : '') + '"><span class="cfc-k">' + esc(x.name) + '</span><span class="cfc-bar"><i style="width:' + pc + '%"></i></span><span class="cfc-n">' + pc + '%<small>' + x.k + '/' + x.n + '</small></span></li>';
       }).join("") + '</ul><p class="small muted"><a href="#/cards/' + lv.key + '">暗記カードを開く</a>（これからの分野から始めるのがおすすめです）</p></section>';
     return h;
+  }
+
+  // 先週とくらべて：今週（月曜〜今日）と、先週の同じ曜日まで（月曜〜同じ曜日）の学習日数・時間・正答率をならべ、のびたところをほめる
+  function weekCompare() {
+    var w = weekRange(), today = new Date(), days = studyDays(), tm = studyTimes(), log;
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    var span = Math.floor((new Date(ymd(today)) - new Date(ymd(w.mon))) / 86400000) + 1;
+    function sum(off) {
+      var from = new Date(w.mon); from.setDate(from.getDate() + off);
+      var r = { d: 0, sec: 0, ok: 0, n: 0 }, ks = {};
+      for (var i = 0; i < span; i++) {
+        var d = new Date(from); d.setDate(from.getDate() + i); var k = ymd(d); ks[k] = 1;
+        if (days[k] || (tm[k] || 0) >= 60) r.d++; r.sec += tm[k] || 0;
+      }
+      log.forEach(function (x) { if (ks[x.d] && x.n) { r.ok += x.ok || 0; r.n += x.n; } });
+      return r;
+    }
+    var a = sum(-7), b = sum(0);
+    if (!a.d && !b.d && !a.n && !b.n) return "";
+    var ra = a.n ? Math.round(a.ok / a.n * 100) : null, rb = b.n ? Math.round(b.ok / b.n * 100) : null;
+    var items = [
+      { k: "学習した日", a: a.d + "日", b: b.d + "日", up: b.d > a.d },
+      { k: "学習時間", a: a.sec >= 60 ? minutesLabel(a.sec) : "―", b: b.sec >= 60 ? minutesLabel(b.sec) : "―", up: b.sec - a.sec >= 300 },
+      { k: "正答率", a: ra === null ? "―" : ra + "%", b: rb === null ? "―" : rb + "%", up: ra !== null && rb !== null && rb - ra >= 5 && b.n >= 5 },
+      { k: "答え合わせした問題", a: a.n + "問", b: b.n + "問", up: b.n > a.n }
+    ];
+    var ups = items.filter(function (x) { return x.up; }).map(function (x) { return x.k; });
+    var wd = "日月火水木金土".charAt(today.getDay());
+    var msg = ups.length ? '先週より <b>' + esc(ups.join("・")) + '</b> がのびています。すごい！' : (b.d ? '先週と同じくらいのペースです。この調子で続けよう。' : '今週はまだこれから。今日から取り組んで、先週をこえよう！');
+    return '<section class="panel wcmp-box"><h2>📈 先週とくらべて</h2><p class="small muted">月曜〜' + wd + '曜日の同じ日数でくらべています。</p>' +
+      '<table class="wcmp-table"><thead><tr><th></th><th>先週</th><th>今週</th></tr></thead><tbody>' +
+      items.map(function (x) { return '<tr' + (x.up ? ' class="up"' : '') + '><th>' + x.k + '</th><td>' + x.a + '</td><td><b>' + x.b + '</b>' + (x.up ? ' <span class="wcmp-up">▲</span>' : '') + '</td></tr>'; }).join("") +
+      '</tbody></table><p class="wcmp-msg">' + msg + '</p></section>';
   }
 
   // 今週のがんばりシール：月〜日の7日に、学習した日（学習日の記録か、学習時間1分以上）はシールをはる。
