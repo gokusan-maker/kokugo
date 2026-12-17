@@ -7429,6 +7429,7 @@
     h += classQuestionStats(lv);
     h += classTypeDist(lv, sums);
     h += classGanbari(lv);
+    h += classWeekSheet(lv);
     h += classHours();
     return h + '<div class="btn-row"><button class="btn" data-act="print">この画面を印刷する</button>' +
       '<button class="btn" data-act="class-csv">CSVで保存（表計算ソフト用）</button></div>' +
@@ -7532,6 +7533,38 @@
       '<div class="btn-row"><button class="btn" data-act="gb-print">がんばり表を印刷する</button></div></section>';
     return h;
   }
+
+  // クラスの今週のようす：がんばり表と同じ週について、1人1行で学習日数・時間・答え合わせした問題数・正答率・進めた回をまとめ、A4で印刷する
+  function classWeekSheet(lv) {
+    var w = weekRange(), mon = new Date(w.mon); mon.setDate(mon.getDate() + gbWeek * 7);
+    var ks = {}, ds = []; for (var i = 0; i < 7; i++) { var d = new Date(mon); d.setDate(mon.getDate() + i); ks[ymd(d)] = 1; ds.push(d); }
+    function get(data, k, def) { try { return JSON.parse(data[k] || "null") || def; } catch (e) { return def; } }
+    var rows = classFiles.map(function (f) {
+      var days = get(f.data, DAYS_KEY, {}), tm = get(f.data, "kokugo:v2:studytime", {}), log = get(f.data, "kokugo:v2:log", []);
+      var nd = 0, sec = 0, ok = 0, n = 0, les = {};
+      Object.keys(ks).forEach(function (k) { if (days[k] || (tm[k] || 0) >= 60) nd++; sec += tm[k] || 0; });
+      (Array.isArray(log) ? log : []).forEach(function (x) { if (!x || !ks[x.d] || !x.n) return; ok += x.ok || 0; n += x.n; if (x.lv === lv.key && x.no) les[x.no] = 1; });
+      return { name: f.name, nd: nd, min: Math.round(sec / 60), ok: ok, n: n, les: Object.keys(les).map(Number).sort(function (a, b) { return a - b; }) };
+    }).sort(function (a, b) { return a.name.localeCompare(b.name, "ja"); });
+    var md = function (d) { return (d.getMonth() + 1) + "/" + d.getDate(); }, range = md(ds[0]) + "〜" + md(ds[6]), unit = lv.unit || "回";
+    var tot = rows.reduce(function (a, x) { a.nd += x.nd; a.min += x.min; a.ok += x.ok; a.n += x.n; return a; }, { nd: 0, min: 0, ok: 0, n: 0 });
+    var body = rows.map(function (x) {
+      return '<tr><td>' + esc(x.name) + '</td><td>' + x.nd + '日</td><td>' + (x.min ? x.min + '分' : '―') + '</td><td>' + (x.n || '―') + '</td><td>' + (x.n ? Math.round(x.ok / x.n * 100) + '%' : '―') + '</td><td class="cws-les">' +
+        (x.les.length ? x.les.map(function (no) { return no; }).join("・") : '―') + '</td><td class="cws-memo"></td></tr>';
+    }).join("");
+    var avg = rows.length ? '<tr class="cws-avg"><td>平均</td><td>' + (Math.round(tot.nd / rows.length * 10) / 10) + '日</td><td>' + Math.round(tot.min / rows.length) + '分</td><td>' + Math.round(tot.n / rows.length) + '</td><td>' + (tot.n ? Math.round(tot.ok / tot.n * 100) + '%' : '―') + '</td><td></td><td></td></tr>' : '';
+    var table = '<table class="dl-table cws-table"><thead><tr><th>名前</th><th>学習日</th><th>時間</th><th>問題数</th><th>正答率</th><th>進めた' + unit + '（' + esc(lv.name) + '）</th><th>メモ</th></tr></thead><tbody>' + body + avg + '</tbody></table>';
+    return '<section class="panel record cws-box"><h2>クラスの今週のようす（' + range + '）</h2><p class="muted small">がんばり表と同じ週について、1人1行にまとめました。「問題数・正答率」は、その週に答え合わせしたすべての問題（漢字・語句・長文・練習）です。週はがんばり表の「前の週／次の週」で変わります。</p>' +
+      '<div class="table-wrap">' + table + '</div><div class="btn-row"><button class="btn" data-act="cws-print">この表をA4で印刷する</button></div>' +
+      '<div class="cws-sheet" aria-hidden="true"><h2>クラスの今週のようす（' + esc(lv.name) + '・' + rows.length + '人）</h2><p class="cws-sub">' + range + '　作成日 ' + ymd(new Date()) + '</p>' + table + '</div></section>';
+  }
+  view.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest('[data-act="cws-print"]'); if (!b) return;
+    var sh = b.closest(".cws-box").querySelector(".cws-sheet"), root = document.createElement("div");
+    root.id = "cws-print-root"; root.innerHTML = sh.outerHTML; document.body.appendChild(root);
+    document.body.classList.add("printing-cws"); window.print();
+    setTimeout(function () { document.body.classList.remove("printing-cws"); if (root.parentNode) root.parentNode.removeChild(root); }, 500);
+  });
 
   // クラスの時間帯まとめ：生徒の kokugo:v2:studyhour を合わせて、クラス全体の1時間ごとの学習時間を棒グラフにする
   function classHours() {
