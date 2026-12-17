@@ -934,6 +934,29 @@
     setTimeout(function () { document.body.classList.remove("printing-vh"); if (root.parentNode) root.parentNode.removeChild(root); }, 500);
   });
 
+  // 先生・保護者ページ：読む前の予想のふり返り一覧（このレベル）。回ごとの予想と自己評価、「ぴったり・半分・ちがった」の割合
+  function yosoTeacher(lv) {
+    var a = yosoAll(), rows = [];
+    lv.lessons.forEach(function (L) { var y = a[L.level + "|" + L.no]; if (y && y.t) rows.push({ L: L, y: y }); });
+    if (!rows.length) return "";
+    var cnt = [0, 0, 0], rated = 0;
+    rows.forEach(function (x) { if (typeof x.y.r === "number" && cnt[x.y.r] !== undefined) { cnt[x.y.r]++; rated++; } });
+    var lab = ["ぴったり", "半分", "ちがった"];
+    var h = '<section class="panel record ys-teacher"><h2>🔮 読む前の予想のふり返り（' + esc(lv.name) + '）</h2>' +
+      '<p class="small">予想を書いた長文 <b>' + rows.length + '題</b>' + (rated ? '。ふり返りをした ' + rated + '題の内訳：' : '') + '</p>';
+    if (rated) h += '<div class="ys-bars">' + cnt.map(function (n, i) {
+      var pc = Math.round(n / rated * 100);
+      return '<div class="ys-bar-row"><span>' + lab[i] + '</span><span class="ys-bar"><i class="r' + i + '" style="width:' + pc + '%"></i></span><span>' + n + '題（' + pc + '%）</span></div>';
+    }).join("") + '</div>';
+    h += '<div class="table-wrap"><table class="dl-table ys-table"><thead><tr><th>' + (lv.unit || '回') + '</th><th>長文</th><th>読む前の予想</th><th>ふり返り</th></tr></thead><tbody>' +
+      rows.map(function (x) {
+        var r = typeof x.y.r === "number" ? x.y.r : -1;
+        return '<tr><td>' + noLabel(x.L) + '</td><td>' + esc(x.L.passage.kind) + '「' + esc(x.L.passage.title) + '」</td><td>' + esc(x.y.t) + '</td><td class="ys-r' + r + '">' + (r >= 0 ? lab[r] : '<span class="muted">まだ</span>') + '</td></tr>';
+      }).join("") + '</tbody></table></div>';
+    var msg = !rated ? '結果の画面で「ぴったり・半分・ちがった」を選ぶと、ここに割合が出ます。' : cnt[0] / rated >= 0.5 ? '題名と書き出しから話の中心をつかむ力がついています。予想の理由をたずねてみてください。' : cnt[2] / rated >= 0.5 ? '予想がはずれやすいようです。題名のことばに注目して、「何についての話か」を一言で言う練習をすすめてください。' : '予想と本文をくらべる習慣がついてきています。ちがった所はどこかを話し合うと読みが深まります。';
+    return h + '<p class="small muted">' + msg + '</p></section>';
+  }
+
   // 先生・保護者ページ：長文の解き直し予定の残り（このレベル）と、これまでに終えた数
   function redoTeacher(lv) {
     var list = redoList().filter(function (x) { return x.L.level === lv.key; }), today = ymd(new Date());
@@ -3895,6 +3918,7 @@
     h += hourChart();
     h += redoTeacher(lv);
     h += evMemoLevel(lv);
+    h += yosoTeacher(lv);
     h += cardFieldChart(lv);
     h += renderSpeedHistory(lv);
     h += kindMonthly(lv);
