@@ -1964,3 +1964,7 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .wcmp-table tr.up td:last-child { background: var(--ok-soft); }
 .wcmp-up { color: var(--ok); font-size: 12px; }
 .wcmp-msg { margin: 8px 0 0; }
+.cu-box { margin-top: 10px; padding: 10px 12px; border: 1px dashed var(--accent); border-radius: 10px; background: var(--accent-soft); }
+.cu-box p { margin: 4px 0; }
+.cu-list { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 3px; font-size: 13px; }
+.cu-list li span { display: inline-block; min-width: 5.5em; color: var(--sub); }

@@ -983,7 +983,25 @@
     }
     return '<div class="wprog"><div class="wprog-head"><b>' + done + ' / ' + total + '日 終わった</b><span class="muted small">' + note + '</span></div>' +
       '<div class="wprog-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + total + '" aria-valuenow="' + done + '"><i style="width:' + pctv + '%"></i></div>' +
-      '<div class="wprog-days">' + lv.lessons.map(function (L) { return '<a href="' + path(L, "cover") + '" class="' + (dayDone(L) ? "on" : "") + '" title="第' + L.no + '日">' + L.no + '</a>'; }).join("") + '</div></div>';
+      '<div class="wprog-days">' + lv.lessons.map(function (L) { return '<a href="' + path(L, "cover") + '" class="' + (dayDone(L) ? "on" : "") + '" title="第' + L.no + '日">' + L.no + '</a>'; }).join("") + '</div></div>' +
+      (start ? catchUpPlan(lv, start) : '');
+  }
+  // おくれ取りもどしプラン：予定よりおくれているとき、のこりの日数（今日をふくむ）で終わるための1日あたりの量と、日ごとの割りふりを出す
+  function catchUpPlan(lv, start) {
+    var total = lv.lessons.length, today = new Date(ymd(new Date())), end = dateOfDay(start, total);
+    var daysLeft = Math.floor((new Date(ymd(end)) - today) / 86400000) + 1;
+    var planned = Math.min(total, Math.max(0, Math.floor((today - new Date(start)) / 86400000) + 1));
+    var rest = lv.lessons.filter(function (L) { return !dayDone(L); });
+    if (daysLeft < 1 || !rest.length || rest.length <= total - planned + 1) return "";   // 今日の分がまだなだけなら出さない
+    var per = Math.ceil(rest.length / daysLeft), wd = "日月火水木金土", plan = [], i = 0, d = 0;
+    while (i < rest.length && d < daysLeft) {
+      var n = Math.ceil((rest.length - i) / (daysLeft - d)), day = new Date(today); day.setDate(today.getDate() + d);
+      plan.push({ day: day, ls: rest.slice(i, i + n) }); i += n; d++;
+    }
+    return '<div class="cu-box"><b>🏃 おくれ取りもどしプラン</b><p class="small">のこり <b>' + rest.length + '日分</b> を、最終日までの <b>' + daysLeft + '日</b> で終わらせるには、1日 <b>' + (per > 1 ? '最大' + per + '日分' : '1日分') + '</b> 進めればだいじょうぶ。</p><ul class="cu-list">' +
+      plan.slice(0, 5).map(function (x, k) {
+        return '<li><span>' + (k === 0 ? '今日' : (x.day.getMonth() + 1) + '/' + x.day.getDate()) + '（' + wd.charAt(x.day.getDay()) + '）</span>' + x.ls.map(function (L) { return '<a href="' + path(L, "cover") + '">第' + L.no + '日</a>'; }).join("・") + '</li>';
+      }).join("") + '</ul>' + (plan.length > 5 ? '<p class="small muted">そのあとも同じペースで進めよう。</p>' : '') + '</div>';
   }
 
   // 冬休みテキストの「ふり返りシート」：20日分の点数と「今日のひとこと」をならべた1枚を印刷する
