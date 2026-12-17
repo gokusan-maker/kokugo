@@ -855,6 +855,71 @@
     render(); window.scrollTo(0, y);
   });
 
+  // 保護者向け「声かけのヒント」：今週（月曜〜今日）と先週の同じ日数のようす、冬休みのおくれ、今週ひっかかった×の種類、解き直しの予定から、声かけの例を出す
+  var VOICE_TYPE = {
+    A: "「その答え、本文のどこに書いてあった？ 指でさしてみて」と、根拠の場所をいっしょにさがす声かけを。",
+    B: "「本文では、うれしかったの？ くやしかったの？」と、気持ちの向きを一言で言わせてみましょう。",
+    C: "「『必ず』『すべて』みたいな強いことばが入ってない？」と、選択肢の言いきりに気づかせる声かけを。",
+    D: "「この気持ちになったのは、だれ？」と、主語（だれが）を確かめる習慣をほめながら続けましょう。",
+    E: "「どうしてそうなったの？ 『から』でつないで言ってみて」と、理由のつながりを口で説明させてみましょう。",
+    F: "「それは、どの場面のこと？ 前？ あと？」と、傍線部のまわりの場面にしぼる声かけを。"
+  };
+  function voiceHints(lv) {
+    var w = weekRange(), today = new Date(), days = studyDays(), tm = studyTimes(), log;
+    try { log = JSON.parse(localStorage.getItem("kokugo:v2:log")) || []; } catch (e) { log = []; }
+    var span = Math.floor((new Date(ymd(today)) - new Date(ymd(w.mon))) / 86400000) + 1;
+    function sum(off) {
+      var from = new Date(w.mon); from.setDate(from.getDate() + off);
+      var r = { d: 0, sec: 0, ok: 0, n: 0, nos: {} }, ks = {};
+      for (var i = 0; i < span; i++) {
+        var d = new Date(from); d.setDate(from.getDate() + i); var k = ymd(d); ks[k] = 1;
+        if (days[k] || (tm[k] || 0) >= 60) r.d++; r.sec += tm[k] || 0;
+      }
+      log.forEach(function (x) { if (ks[x.d] && x.n) { r.ok += x.ok || 0; r.n += x.n; if (x.lv === lv.key && x.no) r.nos[x.no] = 1; } });
+      return r;
+    }
+    var a = sum(-7), b = sum(0), hints = [];
+    var ra = a.n >= 5 ? Math.round(a.ok / a.n * 100) : null, rb = b.n >= 5 ? Math.round(b.ok / b.n * 100) : null;
+    // ペース
+    if (!b.d) hints.push({ k: "ペース", s: "今週はまだ学習の記録がありません。", v: "「今日は1つだけ、漢字テストだけやってみようか」と、小さく始める声かけを。いっしょに画面を開くのも効果的です。" });
+    else if (b.d > a.d) hints.push({ k: "ペース", s: "先週より学習した日がふえています（" + a.d + "日 → " + b.d + "日）。", v: (b.d >= 4 ? "「今週は毎日のように開いているね」" : "「先週よりたくさん取り組めているね」") + "と、続けていること自体をほめましょう。点数より回数をほめると習慣になります。" });
+    else if (b.d < a.d) hints.push({ k: "ペース", s: "先週より学習した日が少なめです（" + a.d + "日 → " + b.d + "日）。", v: "「今週いそがしかったね。どの時間ならできそう？」と、責めずに時間をいっしょに決めましょう。" });
+    else hints.push({ k: "ペース", s: "先週と同じくらいのペースです（" + b.d + "日）。", v: "「先週と同じだけ続いているね」と、安定していることを認める声かけを。" });
+    // 冬休みのおくれ
+    if (lv.winter || lv.unit === "日") {
+      var st0 = getStart(lv);
+      if (st0) {
+        var total = lv.lessons.length, done = lv.lessons.filter(dayDone).length;
+        var planned = Math.min(total, Math.max(0, Math.floor((new Date(ymd(today)) - new Date(st0)) / 86400000) + 1));
+        if (planned - done >= 2) hints.push({ k: "おくれ", s: "冬休みテキストが予定より " + (planned - done) + "日分おくれています。", v: "「全部取りもどさなくていいよ。今日は1日分＋漢字だけにしよう」と、目標を小さく区切ってあげましょう（「おくれ取りもどしプラン」も参考に）。" });
+        else if (done && done >= planned) hints.push({ k: "おくれ", s: "冬休みテキストは予定どおり進んでいます（" + done + " / " + total + "日）。", v: "「計画どおりだね、すごい」と、計画を守れていることをほめましょう。" });
+      }
+    }
+    // のびた所
+    if (ra !== null && rb !== null && rb - ra >= 5) hints.push({ k: "のびた所", s: "答え合わせの正答率が上がっています（" + ra + "% → " + rb + "%）。", v: "「正しく選べる問題がふえたね。どうやって選んだの？」と、やり方を本人に説明してもらうと、力が定着します。" });
+    else if (b.sec - a.sec >= 600) hints.push({ k: "のびた所", s: "学習時間がふえています（" + minutesLabel(a.sec) + " → " + minutesLabel(b.sec) + "）。", v: "「集中してやる時間が長くなったね」と、取り組む姿勢をほめましょう。" });
+    else if (ra !== null && rb !== null && ra - rb >= 10) hints.push({ k: "正答率", s: "正答率が先週より下がっています（" + ra + "% → " + rb + "%）。", v: "「むずかしい回だったのかな。どの問題でまよった？」と、点数ではなく、まよった所を聞く声かけを。" });
+    // 今週ひっかかった×の種類
+    var fell = {}, nos = Object.keys(b.nos), src = "今週";
+    function countFell(L) {
+      var st = load(L);
+      L.passage.questions.forEach(function (Q) {
+        var qs = st.q[Q.no]; if (!qs || !qs.graded) return;
+        Q.choices.forEach(function (c) { if (!c.ok && qs.pick === c.kana) fell[c.type] = (fell[c.type] || 0) + 1; });
+      });
+    }
+    nos.forEach(function (no) { var L = lessonOf(lv.key, +no); if (L) countFell(L); });
+    if (!Object.keys(fell).length) { src = "これまで"; lv.lessons.forEach(countFell); }
+    var worst = Object.keys(fell).sort(function (x, y) { return fell[y] - fell[x]; })[0];
+    if (worst && TYPE[worst] && VOICE_TYPE[worst]) hints.push({ k: "多い×", s: src + "いちばん多くひっかかった×の種類は「" + worst + "　" + TYPE[worst].name + "」（" + fell[worst] + "回）です。", v: VOICE_TYPE[worst] });
+    // 解き直し
+    var due = redoList().filter(function (x) { return x.L.level === lv.key && x.due <= ymd(today); }).length;
+    if (due) hints.push({ k: "解き直し", s: "解き直しの日が来た長文の設問が " + due + "問あります。", v: "「前に×だった問題、今ならできるか試してみる？」と、ゲーム感覚で声をかけましょう。できたら大いにほめてください。" });
+    var name = curProfile().name;
+    return '<section class="panel record vh-box"><h2>💬 声かけのヒント（' + esc(lv.name) + '）</h2><p class="small muted">' + (name ? esc(name) + 'さんの' : '') + '今週（月曜〜今日）と先週の同じ日数のようすから、声かけの例を出しています。点数よりも、続けたこと・考え方をほめるのがコツです。</p>' +
+      '<ul class="vh-list">' + hints.map(function (x) { return '<li><span class="vh-k">' + esc(x.k) + '</span><div><p class="vh-s">' + esc(x.s) + '</p><p class="vh-v">' + esc(x.v) + '</p></div></li>'; }).join("") + '</ul></section>';
+  }
+
   // 先生・保護者ページ：長文の解き直し予定の残り（このレベル）と、これまでに終えた数
   function redoTeacher(lv) {
     var list = redoList().filter(function (x) { return x.L.level === lv.key; }), today = ymd(new Date());
@@ -3789,6 +3854,7 @@
     });
     h += '</tbody></table></div></section>';
 
+    h += voiceHints(lv);
     h += weekReport();
     h += weekCard();
     h += distTable(lv);

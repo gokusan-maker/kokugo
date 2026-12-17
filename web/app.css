@@ -1995,3 +1995,10 @@ mark.ph-same { background: var(--ev); color: inherit; border-radius: 3px; paddin
 .ys-lab { display: block; }
 .ys-in { width: 100%; box-sizing: border-box; margin-top: 4px; }
 .ys-rate { flex-wrap: wrap; }
+.vh-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; }
+.vh-list li { display: grid; grid-template-columns: 4.5em 1fr; gap: 8px; align-items: start; border-top: 1px dashed var(--line, #ddd); padding-top: 8px; }
+.vh-list li:first-child { border-top: 0; padding-top: 0; }
+.vh-k { font-size: .8em; font-weight: bold; text-align: center; background: var(--accent-soft); border-radius: 6px; padding: 3px 2px; }
+.vh-s, .vh-v { margin: 0; }
+.vh-s { font-size: .9em; }
+.vh-v { margin-top: 4px; line-height: 1.6; border-left: 3px solid var(--accent); padding-left: 8px; }
